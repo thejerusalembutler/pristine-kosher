@@ -755,6 +755,9 @@ function openBooking(id){
       <div class="dsec">Appointment</div>
       <div class="drow"><span class="k">Date</span><span class="v">${fmtDate(b.date)}</span></div>
       <div class="drow"><span class="k">Time</span><span class="v">${esc(b.time)} · ${b.flex==='exact'?'exact':'±1 hr flexible'}</span></div>
+      ${b._raw && b._raw.filed_at ? `<div class="dsec">Filed</div>
+      <div class="drow"><span class="k">Status</span><span class="v">✓ Filed ${esc(fmtDate((b._raw.filed_at||'').slice(0,10)))}${b._raw.pay_total!=null?` · worker earned $${Math.round(b._raw.pay_total)}`:''}</span></div>
+      <div class="drow"><span class="k"></span><span class="v"><button class="btn secondary" onclick="staffUndoFile('${b.id}')">Undo filing (send back to open)</button></span></div>` : ''}
       <div class="dsec">Worker assignment</div>
       ${assignmentSection(b)}
       <div class="dsec">Workiz sync</div>
@@ -773,6 +776,20 @@ function openBooking(id){
         </div>`}`;
   openDrawer();
 }
+window.staffUndoFile=async(id)=>{
+  if(!confirm('Undo filing for this job? It goes back to “open” and the worker’s locked pay is cleared. They (or you) can re-file it afterward.')) return;
+  try{
+    const res = await fetch(`${SUPABASE_URL}/functions/v1/staff-undo-file`, {
+      method:'POST',
+      headers:{ 'Content-Type':'application/json', 'apikey':SUPABASE_KEY, 'Authorization':`Bearer ${localStorage.getItem('pk_staff_token')||SUPABASE_KEY}` },
+      body: JSON.stringify({ booking_id:id })
+    });
+    const d = await res.json().catch(()=>({}));
+    if(!res.ok || !d.ok){ alert('Could not undo the filing: '+(d.error||('HTTP '+res.status))); return; }
+    await loadBookings();     // refresh so the drawer shows it as open
+    openBooking(id);
+  }catch(e){ alert('Could not reach the server to undo the filing. Check your connection and try again.'); }
+};
 window.setBooking=async(id,status)=>{
   const bk = bookings.find(b=>b.id===id), was = bk.status;
   bk.status=status; renderAll(); closeDrawer();
