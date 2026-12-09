@@ -1,0 +1,2 @@
+{"user":{"id":"u1","email":"x@example.com"},"tables":{},
+ "functions":{"stripe-pay":{"ok":true,"last4":"4242","booking_id":"ignored"},"send-email":{"ok":true},"workiz-push-job":{"workiz_job_id":"JOB-FAKE"},"workiz-push-payment":{"ok":true},"best-times":{"recommended":["09:00","10:30"]},"referral":{"ok":true}}}

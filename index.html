@@ -78,6 +78,8 @@
   .themebtn{background:none; border:1px solid var(--line); color:var(--muted); border-radius:8px; width:34px;height:34px; cursor:pointer; font-size:15px; display:grid; place-items:center}
   .themebtn:hover{border-color:var(--teal); color:var(--teal)}
 
+  .crc-bar{display:flex;align-items:center;gap:10px;justify-content:center;text-align:center;background:var(--teal-soft);color:var(--teal-dark);font-size:13px;line-height:1.4;padding:10px 20px;border-bottom:1px solid var(--line)}
+  .crc-bar b{font-weight:700}
   .panel{flex:1; display:grid; place-items:center; padding:40px}
   .card-q{width:100%; max-width:var(--maxw)}
   .eyebrow{color:var(--teal); font-size:12px; font-weight:700; letter-spacing:.18em; text-transform:uppercase; margin:0 0 10px}
@@ -230,6 +232,7 @@
       <div class="bar"><i id="bar"></i></div>
       <button class="themebtn" id="theme" title="Switch light / dark" aria-label="Switch theme">◑</button>
     </div>
+    <div class="crc-bar">🛡️ <span>Every kitchen we kasher follows the rules &amp; guidelines of the <b>cRc — Chicago Rabbinical Council</b>, by certified mashgichim.</span></div>
     <div class="panel"><div class="card-q anim-in" id="slot"></div></div>
     <nav class="nav">
       <button class="btn ghost" id="back">Back</button>
@@ -242,7 +245,7 @@
 /* ---------------- Supabase connection ---------------- */
 const SUPABASE_URL = 'https://qkgdobpazyoxesyiznus.supabase.co';
 const SUPABASE_KEY = 'sb_publishable_cjaMPpEPhe-HxUd616SSRg_ShraAso2';
-const STRIPE_PK = 'pk_test_51LsrmUDBHCYBg3clYbL2wdPnjq9OCeaUK0e1meG2BhcD6fCkUkOLioVoRktjQhI6XIorsMf62aKqk3Gtl7VCrRBG002bKO3tqg';
+const STRIPE_PK = 'pk_live_51LsrmUDBHCYBg3cl8S4fJPlst3WTnRcLOrRqy3BTk87QnqKHVMEsJrkcQoMUZIHKUoMu1GJyKYyToPMFAZJQwO6O00q5Cad00B';
 let stripe=null, cardElement=null;
 function initStripe(){
   if(!window.Stripe) return;
@@ -278,7 +281,9 @@ function attachAddressAutocomplete(){
 
 /* Saves the finished booking into the Supabase `bookings` table.
    Returns true on success, false on failure (booking still shows either way). */
-async function saveBooking(){
+// Builds the booking record (with a client-made id). The server creates it only
+// after the card is saved + deposit charged (see handlePayment / stripe-pay).
+function buildBookingRecord(){
   const record = {
     status:'new',
     customer_name: state.name,
@@ -302,22 +307,8 @@ async function saveBooking(){
     lng: state.lng || null
   };
   // generate the id client-side so we know it without needing SELECT permission back
-  const newId = (crypto.randomUUID ? crypto.randomUUID() : ('x'+Date.now()+Math.random()));
-  record.id = newId;
-  try{
-    const res = await fetch(`${SUPABASE_URL}/rest/v1/bookings`, {
-      method:'POST',
-      headers:{
-        'Content-Type':'application/json',
-        'apikey': SUPABASE_KEY,
-        'Authorization': `Bearer ${SUPABASE_KEY}`,
-        'Prefer':'return=minimal'
-      },
-      body: JSON.stringify(record)
-    });
-    if(!res.ok){ console.error('Save failed:', res.status, await res.text()); return null; }
-    return newId;   // booking id, for attaching payment
-  }catch(err){ console.error('Save error:', err); return null; }
+  record.id = (crypto.randomUUID ? crypto.randomUUID() : ('x'+Date.now()+Math.random()));
+  return record;
 }
 
 /* ---------------- Crunch-week booking guardrails ----------------
@@ -910,14 +901,14 @@ async function handlePayment(){
     });
     if(error){ if(err) err.textContent=error.message; btn.disabled=false; paintNav(); return; }
 
-    // 2. save the booking first so we have an id to attach payment to
-    const bookingId = await saveBooking();
-
-    // 3. charge deposit + save card on file (server-side)
+    // 2. charge the deposit + save the card on file; the SERVER creates the booking
+    //    only if that succeeds (so no booking ever exists without a saved card).
+    const record = buildBookingRecord();
+    const bookingId = record.id;
     const res = await fetch(`${SUPABASE_URL}/functions/v1/stripe-pay`,{
       method:'POST',
       headers:{ apikey:SUPABASE_KEY, Authorization:`Bearer ${SUPABASE_KEY}`, 'Content-Type':'application/json' },
-      body: JSON.stringify({ action:'setup', payment_method:paymentMethod.id, email:state.email, name:state.name, booking_id:bookingId })
+      body: JSON.stringify({ action:'setup', payment_method:paymentMethod.id, email:state.email, name:state.name, booking:record })
     });
     const data = await res.json();
     if(!data.ok){ if(err) err.textContent = data.error || 'Payment failed — please try another card.'; btn.disabled=false; paintNav(); return; }
@@ -1000,5 +991,18 @@ render();
 <script async
   src="https://maps.googleapis.com/maps/api/js?key=AIzaSyDiFIE0_u7OuBN0k9PkyUgNBLWVsAlz20I&libraries=places&callback=gmapsReady">
 </script>
+<!--Start of Tawk.to Script-->
+<script type="text/javascript">
+var Tawk_API=Tawk_API||{}, Tawk_LoadStart=new Date();
+(function(){
+var s1=document.createElement("script"),s0=document.getElementsByTagName("script")[0];
+s1.async=true;
+s1.src='https://embed.tawk.to/6b0ccfe3fb23f33cbb5ddcef/1k8l0o4d2';
+s1.charset='UTF-8';
+s1.setAttribute('crossorigin','*');
+s0.parentNode.insertBefore(s1,s0);
+})();
+</script>
+<!--End of Tawk.to Script-->
 </body>
 </html>

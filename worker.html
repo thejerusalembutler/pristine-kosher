@@ -76,6 +76,69 @@
   .donebadge{width:100%;text-align:center;background:var(--teal-soft);color:var(--teal-dark);font-weight:700;padding:13px;border-radius:11px;font-size:14.5px}
   .donebadge button{background:none;border:none;color:var(--teal-dark);text-decoration:underline;cursor:pointer;font-family:inherit;font-size:13px;margin-left:8px}
 
+
+  /* --- view toggle, earnings, celebration (filing project) --- */
+  .earned{margin-left:auto;background:rgba(47,189,182,.16);border:1px solid rgba(47,189,182,.45);color:#fff;border-radius:99px;padding:5px 12px;font-size:13px;font-weight:700;white-space:nowrap}
+  .earned span{color:var(--teal);font-weight:800}
+  .viewbar{display:flex;gap:6px;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:4px;margin-bottom:14px}
+  .viewbar button{flex:1;font-family:inherit;font-size:13.5px;font-weight:600;padding:9px 6px;border:none;border-radius:9px;background:none;color:var(--muted);cursor:pointer}
+  .viewbar button.sel{background:var(--teal);color:#fff}
+  .jobnav{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:12px}
+  .jobnav button{font-family:inherit;font-size:13.5px;font-weight:700;padding:9px 14px;border:1.5px solid var(--line);border-radius:10px;background:var(--card);color:inherit;cursor:pointer}
+  .jobnav button:disabled{opacity:.35;cursor:default}
+  .jobnav .mid{text-align:center;font-size:13px;color:var(--muted);font-weight:600}
+  .dots{display:flex;gap:6px;justify-content:center;margin-top:4px}
+  .dots i{width:9px;height:9px;border-radius:50%;background:var(--line);display:block}
+  .dots i.filed{background:var(--green)} .dots i.cur{outline:2px solid var(--teal);outline-offset:2px}
+  .job.filedcard{opacity:1}
+  .chkrow .iprice{margin-left:auto;font-weight:700;color:var(--muted);font-size:13.5px}
+  .chkrow .iname{flex:1}
+  .reason{font-size:12.5px;color:var(--muted);margin:0 0 9px;min-height:0}
+  .fileerr{display:none;color:var(--orange);font-size:13px;margin-bottom:8px;font-weight:600}
+  .hint{font-size:11px;color:var(--muted)}
+  .lock{font-size:12px;color:var(--muted);text-align:center;margin-top:8px}
+
+  .celebrate{position:fixed;inset:0;z-index:300;background:radial-gradient(circle at 50% 35%,#178079 0%,#0A2E2B 70%);display:none;align-items:center;justify-content:center;flex-direction:column;text-align:center;color:#fff;padding:24px;overflow:hidden;cursor:pointer}
+  .celebrate.show{display:flex;animation:fadein .25s ease-out}
+  @keyframes fadein{from{opacity:0}to{opacity:1}}
+  .celebrate .big{font-size:56px;line-height:1.1;margin-bottom:6px;animation:pop .6s cubic-bezier(.2,1.6,.4,1) both}
+  .celebrate h1{font-size:30px;font-weight:800;margin:0 0 6px;animation:pop .6s .1s cubic-bezier(.2,1.6,.4,1) both}
+  .celebrate .earnline{font-size:22px;font-weight:700;margin:6px 0 22px;animation:pop .6s .25s cubic-bezier(.2,1.6,.4,1) both}
+  .celebrate .earnline b{color:#7CF2C7;font-size:30px}
+  .celebrate .owedbox{background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.3);border-radius:18px;padding:16px 28px;animation:pop .6s .4s cubic-bezier(.2,1.6,.4,1) both}
+  .celebrate .owedbox .l{font-size:13px;letter-spacing:.08em;text-transform:uppercase;opacity:.85}
+  .celebrate .owedbox .v{font-size:44px;font-weight:800;color:#FFE08A;font-variant-numeric:tabular-nums}
+  .celebrate .tap{margin-top:26px;font-size:13px;opacity:.75}
+  @keyframes pop{from{transform:scale(.4);opacity:0}to{transform:scale(1);opacity:1}}
+  .balloon{position:absolute;bottom:-140px;width:54px;height:68px;border-radius:50% 50% 48% 48%;animation:rise linear forwards;box-shadow:inset -8px -10px 0 rgba(0,0,0,.12)}
+  .balloon::after{content:"";position:absolute;left:50%;top:100%;width:2px;height:60px;background:rgba(255,255,255,.55)}
+  @keyframes rise{to{transform:translateY(-125vh) rotate(8deg)}}
+  .confetti{position:absolute;top:-20px;width:9px;height:14px;animation:fall linear forwards}
+  @keyframes fall{to{transform:translateY(112vh) rotate(720deg)}}
+  @media (prefers-reduced-motion: reduce){.balloon,.confetti{display:none}.celebrate *{animation:none!important}}
+
+  /* --- on-site revisions --- */
+  .itemwrap{margin-bottom:6px}
+  .itemwrap .chkrow{margin:0}
+  .iacts{display:flex;gap:14px;padding:3px 4px 0 40px}
+  .iacts button{background:none;border:none;padding:2px 0;font-family:inherit;font-size:12.5px;font-weight:600;color:var(--teal-dark);text-decoration:underline;cursor:pointer}
+  .inote{font-size:12px;color:var(--orange);padding:2px 4px 0 40px;font-weight:600}
+  .revpanel{border:1.5px dashed var(--line);border-radius:10px;padding:10px;margin:6px 0 4px;display:grid;gap:8px;background:var(--card)}
+  .revpanel[hidden]{display:none}
+  .revpanel input,.revpanel select{width:100%;font-family:inherit;font-size:14px;padding:9px 11px;border:1.5px solid var(--line);border-radius:9px;background:var(--card);color:inherit}
+  .revpanel .rtitle{font-size:12.5px;font-weight:700;color:var(--muted)}
+  .revpanel .rrow{display:flex;gap:8px}
+  .revpanel .rrow button{flex:1;font-family:inherit;font-weight:700;font-size:13.5px;padding:10px;border-radius:9px;border:1.5px solid var(--line);background:var(--card);color:inherit;cursor:pointer}
+  .revpanel .rrow button.go{background:var(--teal);border-color:var(--teal);color:#fff}
+  .revpanel .rrow button:disabled{opacity:.5}
+  .reverr{display:none;color:var(--orange);font-size:12.5px;font-weight:600}
+  .rhint{font-size:12px;color:var(--orange);font-weight:600;min-height:0}
+  .removedlist{margin:2px 0 8px;display:grid;gap:3px}
+  .removedlist div{font-size:13px;color:var(--muted);padding:2px 4px}
+  .removedlist s{color:var(--muted)}
+  .addbox{margin:6px 0 10px}
+  .addbox>button.addtoggle{width:100%;font-family:inherit;font-size:13.5px;font-weight:700;padding:10px;border:1.5px dashed var(--teal);border-radius:10px;background:none;color:var(--teal-dark);cursor:pointer}
+
   .msg{text-align:center;color:var(--muted);padding:40px 20px;font-size:14.5px}
   .msg.err{color:var(--orange)}
 </style>
@@ -85,17 +148,24 @@
 <div class="top">
   <img class="mark" src="logo/pk-mark.jpg" alt="Pristine Kosher" style="width:38px;height:auto;background:#fff;border-radius:7px;padding:4px 5px;box-sizing:content-box;display:block">
   <div class="name">PRISTINE <span>KOSHER</span></div>
-  <div id="whoami" style="margin-left:auto;font-size:13px;color:#9aa7a4"></div>
+  <div class="earned" id="earnedPill" title="Pay for jobs you have filed">Earned <span id="earned">$0.00</span></div>
+  <div id="whoami" style="font-size:13px;color:#9aa7a4"></div>
   <button id="logout" style="margin-left:12px;background:none;border:1px solid #2a3432;color:#9aa7a4;border-radius:8px;padding:6px 12px;font-size:12px;cursor:pointer;font-family:inherit">Sign out</button>
 </div>
 
 <div class="page">
   <div class="pick">
-    <input type="date" id="date" value="2027-04-14">
+    <input type="date" id="date">
+  </div>
+  <div class="viewbar" id="viewbar">
+    <button data-view="list">All jobs today</button>
+    <button data-view="one">One job at a time</button>
   </div>
   <div id="daysum"></div>
   <div id="jobs"><div class="msg">Pick a date to see your jobs.</div></div>
 </div>
+
+<div class="celebrate" id="celebrate" role="dialog" aria-live="polite"></div>
 
 <!-- Worker login gate -->
 <div id="wLogin" style="position:fixed;inset:0;z-index:100;background:#0A0A0A;display:flex;align-items:center;justify-content:center;padding:20px">
@@ -121,10 +191,31 @@ function H(){ return {apikey:SUPABASE_KEY, Authorization:`Bearer ${wtoken()||SUP
 let me=null;   // the logged-in worker's record {id,name}
 const $=s=>document.querySelector(s);
 const esc=x=>(x||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/"/g,'&quot;');
-let workers=[], jobs=[];
+let jobs=[];            // this date's jobs
+let revs={};            // booking_id -> [job_revisions rows, oldest first]
+let forms={};           // booking_id -> what the worker has typed so far (survives re-draws)
+let earned=0;           // sum of pay_total on this worker's filed jobs
+let view=localStorage.getItem('pk_worker_view')==='one'?'one':'list';
+let idx=0;              // which job shows in "one job at a time"
 
+const FN=`${SUPABASE_URL}/functions/v1`;
 const PAY={zelle:'Zelle',cash:'Cash',check:'Check',cc_office:'Credit card (call office)',unpaid:'Unpaid'};
 const ARR={omw:'On my way',ontime:'On time',late15:'15 min late'};
+// CATALOG = standard prices + labels. MUST equal supabase/functions/_shared/catalog.ts (the server's copy).
+const CATALOG=[
+  {key:'counters:small',label:'Counters (small)',price:230},{key:'counters:standard',label:'Counters (standard)',price:265},{key:'counters:large',label:'Counters (large)',price:300},
+  {key:'sinks:1',label:'Sinks (1)',price:100},{key:'sinks:2',label:'Sinks (2)',price:155},{key:'sinks:3',label:'Sinks (3)',price:185},
+  {key:'island:small',label:'Island (small)',price:30},{key:'island:large',label:'Island (large)',price:50},
+  {key:'addon:stovetop',label:'Stovetop',price:50},{key:'addon:warming',label:'Warming drawer',price:40},{key:'addon:microwave',label:'Microwave',price:25},{key:'addon:oven',label:'Oven',price:10},{key:'addon:lomi',label:'Lomi cooktop mat',price:65}
+];
+const CAT=Object.fromEntries(CATALOG.map(c=>[c.key,c]));
+const MISSING_TEXT={items_done:'tick every item',kitchen_min:'kitchen minutes',drive_min:'driving minutes',pay_method:'how they paid',cash_received:'money received covering the balance'};
+
+const usd=n=>'$'+(Math.round((+n||0)*100)/100).toFixed(2);
+const d0=n=>'$'+Math.round(+n||0);
+const num=v=>(v===''||v==null)?0:Number(v);
+const todayStr=()=>{const d=new Date();return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;};
+
 // the actual message texted to the customer
 function arrivalMessage(key,customer){
   const first=(customer||'').split(' ')[0]||'there';
@@ -136,30 +227,81 @@ function arrivalMessage(key,customer){
   return msgs[key]||'';
 }
 function fmt12(t){ if(!t) return ''; let [h,m]=t.split(':').map(Number); const ap=h>=12?'PM':'AM'; let hh=h%12||12; return `${hh}:${String(m).padStart(2,'0')} ${ap}`; }
-const ITEM_NAMES={stovetop:'Stovetop',warming:'Warming drawer',microwave:'Microwave',oven:'Oven'};
 function serviceLabel(b){
   if(b.base==='sinks') return `Sinks only · ${b.sink_count||'?'} sink${b.sink_count>1?'s':''}`;
+  const names=(b.addons||[]).map(a=>(CAT['addon:'+a]||{}).label||a);
+  if(b.island) names.push(`${b.island[0].toUpperCase()+b.island.slice(1)} island`);
   let s=`Counters · ${b.size?b.size[0].toUpperCase()+b.size.slice(1):'—'}`;
-  const extras=(b.addons||[]).map(a=>ITEM_NAMES[a]||a);
-  if(b.island) extras.push(`${b.island[0].toUpperCase()+b.island.slice(1)} island`);
-  return extras.length ? `${s} + ${extras.join(', ')}` : s;
-}
-// the full list of items ordered on a booking, as {key,label} for the checklist
-function orderedItems(b){
-  const items=[];
-  if(b.base==='sinks'){ items.push({key:'sinks',label:`${b.sink_count||'?'} sink${b.sink_count>1?'s':''}`}); }
-  else { items.push({key:'counters',label:`Counters & sinks (${b.size||'—'})`}); }
-  (b.addons||[]).forEach(a=>items.push({key:a,label:ITEM_NAMES[a]||a}));
-  if(b.island) items.push({key:'island',label:`${b.island[0].toUpperCase()+b.island.slice(1)} island`});
-  return items;
+  return names.length ? `${s} + ${names.join(', ')}` : s;
 }
 
-// Identify the logged-in worker: find the worker record linked to this login.
+/* ---- items on a job = what was booked, with the worker's logged revisions applied (mirrors server _shared/revisions.ts) ---- */
+function bookedKeys(b){
+  const k=[];
+  if(b.base==='counters'){ k.push(`counters:${String(b.size||'').toLowerCase()}`); if(b.island) k.push(`island:${String(b.island).toLowerCase()}`); }
+  else if(b.base==='sinks'){ k.push(`sinks:${Number(b.sink_count||0)}`); }
+  (b.addons||[]).forEach(a=>k.push(`addon:${a}`));
+  return k.filter(x=>CAT[x]);
+}
+// -> {current:[{key,label,standard,price}], removed:[{key,label,note}]}
+function jobItems(b){
+  const map=new Map(), removed=new Map();
+  bookedKeys(b).forEach(k=>map.set(k,{key:k,label:CAT[k].label,standard:CAT[k].price,price:CAT[k].price,added:false}));
+  (revs[b.id]||[]).forEach(r=>{
+    const c=CAT[r.item_key]; if(!c) return;
+    if(r.kind==='removed'){ map.delete(r.item_key); removed.set(r.item_key,{key:r.item_key,label:c.label,note:r.note}); }
+    else if(r.kind==='added'){ removed.delete(r.item_key); map.set(r.item_key,{key:r.item_key,label:c.label,standard:c.price,price:Number(r.charged_price),added:true,note:r.note}); }
+    else if(r.kind==='repriced'){ const it=map.get(r.item_key); if(it){ it.price=Number(r.charged_price); it.repriced=true; it.note=r.note; } }
+  });
+  return {current:[...map.values()],removed:[...removed.values()]};
+}
+
+/* ---- money (mirrors server _shared/money.ts) ---- */
+function jobTotal(j){
+  let t=Number(j.estimate||0);
+  if(j.discount_type==='percent') t=t*(1-(j.discount_value||0)/100);
+  else if(j.discount_type==='amount') t=t-(j.discount_value||0);
+  return Math.max(0,Math.round(t+Number(j.adjustment||0)));
+}
+const paidBase=j=>(+j.deposit_paid||0)+(+j.balance_charged||0)+(+j.offline_paid||0);   // cash typed on this page is added separately
+const owedBase=j=>Math.max(0,jobTotal(j)-paidBase(j));
+const refundBase=j=>Math.max(0,paidBase(j)-jobTotal(j));
+
+/* ---- what the worker has typed (kept per job so redraws never wipe it) ---- */
+function formFor(j){
+  if(!forms[j.id]){
+    forms[j.id]={ items:Array.isArray(j.items_done)?j.items_done.filter(k=>CAT[k]):[], extra:j.worker_notes||'',
+      kitchen:j.work_minutes?String(j.work_minutes):'', drive:(j.drive_minutes||j.drive_minutes===0)&&j.work_minutes?String(j.drive_minutes):'',
+      cash:+j.cash_collected?String(j.cash_collected):'',
+      pay:PAY[j.payment_method]&&j.payment_method!=='cc_office'?j.payment_method:null };
+  }
+  return forms[j.id];
+}
+// what is still missing before the job can be filed (same rules the server enforces)
+function missingList(j,f){
+  const m=[];
+  const need=jobItems(j).current.map(i=>i.key);
+  if(need.some(k=>!f.items.includes(k))) m.push({field:'items_done',text:'tick every item (or tap “Didn’t do this”)'});
+  if(!(num(f.kitchen)>0)) m.push({field:'kitchen_min',text:'kitchen minutes'});
+  if(f.drive===''||isNaN(Number(f.drive))||Number(f.drive)<0) m.push({field:'drive_min',text:'driving minutes (0 if none)'});
+  if(!f.pay) m.push({field:'pay_method',text:'how they paid'});
+  else if(f.pay!=='unpaid'){
+    const cash=num(f.cash);
+    if(isNaN(cash)||cash<0||cash+paidBase(j)<jobTotal(j)) m.push({field:'cash_received',text:`money received (${d0(Math.max(0,owedBase(j)-(isNaN(cash)?0:cash)))} still to collect, or choose “Didn’t pay”)`});
+  }
+  return m;
+}
+
+/* ---- network ---- */
+async function callFn(name,body){
+  const r=await fetch(`${FN}/${name}`,{method:'POST',headers:{...H(),'Content-Type':'application/json'},body:JSON.stringify(body)});
+  let d={}; try{ d=await r.json(); }catch(e){}
+  return {status:r.status,data:d};
+}
 async function identifyMe(){
   const uRes=await fetch(`${AUTH}/user`,{headers:{apikey:SUPABASE_KEY,Authorization:`Bearer ${wtoken()}`}});
   if(!uRes.ok) return false;
   const user=await uRes.json();
-  // find their worker record (RLS lets a worker read only their own row)
   const wRes=await fetch(`${SUPABASE_URL}/rest/v1/workers?select=id,name&user_id=eq.${user.id}`,{headers:H()});
   const rows=wRes.ok?await wRes.json():[];
   if(!rows.length) return false;
@@ -167,159 +309,301 @@ async function identifyMe(){
   $('#whoami').textContent=me.name;
   return true;
 }
-
+async function loadEarned(){
+  const r=await fetch(`${SUPABASE_URL}/rest/v1/bookings?select=pay_total&assigned_worker_id=eq.${me.id}&filed_at=not.is.null`,{headers:H()});
+  const rows=r.ok?await r.json():[];
+  earned=Math.round(rows.reduce((t,x)=>t+Number(x.pay_total||0),0)*100)/100;
+  $('#earned').textContent=usd(earned);
+}
 async function loadJobs(){
   if(!me){ return; }
   const date=$('#date').value;
-  const url=`${SUPABASE_URL}/rest/v1/bookings?select=*&assigned_worker_id=eq.${me.id}&service_date=eq.${date}&order=time_slot.asc`;
-  const r=await fetch(url,{headers:H()});
+  const r=await fetch(`${SUPABASE_URL}/rest/v1/bookings?select=*&assigned_worker_id=eq.${me.id}&service_date=eq.${date}&order=time_slot.asc`,{headers:H()});
   jobs=r.ok?await r.json():[];
+  revs={};
+  if(jobs.length){
+    const rr=await fetch(`${SUPABASE_URL}/rest/v1/job_revisions?select=*&booking_id=in.(${jobs.map(j=>j.id).join(',')})&order=created_at.asc`,{headers:H()});
+    (rr.ok?await rr.json():[]).forEach(x=>(revs[x.booking_id]=revs[x.booking_id]||[]).push(x));
+  }
+  if(idx>=jobs.length) idx=Math.max(0,jobs.length-1);
   render();
+  loadEarned();
 }
 
-function render(){
-  if(!jobs.length){ $('#jobs').innerHTML='<div class="msg">No jobs assigned to you on this date.</div>'; $('#daysum').innerHTML=''; return; }
-  const doneCount=jobs.filter(j=>j.completed).length;
-  // hours worked (kitchen + driving) and cash-on-hand (cash/check collected) from completed jobs
+/* ---- drawing ---- */
+function itemRowHtml(j,it,f){
+  const note = it.added ? `Added by you${it.price!==it.standard?` at ${d0(it.price)} (standard ${d0(it.standard)})`:''} — “${esc(it.note||'')}”`
+             : it.repriced ? `Price changed to ${d0(it.price)} (standard ${d0(it.standard)}) — “${esc(it.note||'')}”` : '';
+  return `<div class="itemwrap" data-key="${it.key}">
+    <label class="chkrow"><input type="checkbox" class="itemchk" data-item="${it.key}" ${f.items.includes(it.key)?'checked':''}>
+      <span class="iname">${esc(it.label)}</span><span class="iprice">${d0(it.price)}</span></label>
+    ${note?`<div class="inote">${note}</div>`:''}
+    <div class="iacts"><button data-rev="remove">Didn’t do this</button><button data-rev="price">Edit price</button></div>
+    <div class="revpanel" data-panel="remove" hidden>
+      <div class="rtitle">Why didn’t you do ${esc(it.label)}? (required — ${d0(it.price)} comes off the balance)</div>
+      <input type="text" class="rnote" maxlength="300" placeholder="e.g. customer didn’t want the stovetop">
+      <div class="reverr"></div>
+      <div class="rrow"><button data-revcancel>Cancel</button><button class="go" data-revgo="remove">Remove it</button></div>
+    </div>
+    <div class="revpanel" data-panel="price" hidden>
+      <div class="rtitle">New price for ${esc(it.label)} (standard ${d0(it.standard)})</div>
+      <input type="number" inputmode="decimal" min="0" step="0.01" class="rprice" value="${it.price}">
+      <input type="text" class="rnote" maxlength="300" placeholder="Note (required) — e.g. customer got a small discount">
+      <div class="rhint"></div><div class="reverr"></div>
+      <div class="rrow"><button data-revcancel>Cancel</button><button class="go" data-revgo="price">Change price</button></div>
+    </div>
+  </div>`;
+}
+function removedHtml(its){
+  if(!its.removed.length) return '';
+  return `<div class="removedlist">${its.removed.map(r=>`<div><s>${esc(r.label)}</s> — not done: “${esc(r.note||'')}”</div>`).join('')}</div>`;
+}
+function addBoxHtml(j,its){
+  const have=new Set(its.current.map(i=>i.key));
+  const avail=CATALOG.filter(c=>!have.has(c.key));
+  const opts=avail.map(c=>`<option value="${c.key}" data-price="${c.price}">${esc(c.label)} — ${d0(c.price)}</option>`).join('');
+  if(!opts) return '';
+  return `<div class="addbox"><button class="addtoggle" data-addtoggle>＋ Add an item</button>
+    <div class="revpanel addpanel" hidden>
+      <div class="rtitle">Add an item to this job</div>
+      <select class="addsel">${opts}</select>
+      <input type="number" inputmode="decimal" min="0" step="0.01" class="rprice addprice" value="${avail[0]?avail[0].price:0}">
+      <input type="text" class="rnote" maxlength="300" placeholder="Note (required) — e.g. customer asked for the oven too">
+      <div class="rhint"></div><div class="reverr"></div>
+      <div class="rrow"><button data-revcancel>Cancel</button><button class="go" data-revgo="add">Add to job</button></div>
+    </div></div>`;
+}
+function filedCardHtml(j){
+  return `<div class="job done filedcard" data-job="${j.id}">
+    <div class="jhead"><span class="jtime">${fmt12(j.time_slot)}</span><div class="jname">${j.job_number?`<span style="color:var(--muted);font-size:13px;font-weight:600">#${j.job_number}</span> `:''}${esc(j.customer_name)}</div>
+      <div class="jservice">${esc(serviceLabel(j))}</div></div>
+    <div class="jaction"><div class="donebadge">✓ Filed · Paid: ${esc(PAY[j.payment_method]||'—')} · Earned ${usd(j.pay_total)}
+      <button data-undo="${j.id}">undo</button></div></div></div>`;
+}
+function openCardHtml(j){
+  const f=formFor(j), digits=(j.phone||'').replace(/[^0-9]/g,''), its=jobItems(j);
+  return `<div class="job" data-job="${j.id}">
+    <div class="jhead"><span class="jtime">${fmt12(j.time_slot)}</span><div class="jname">${j.job_number?`<span style="color:var(--muted);font-size:13px;font-weight:600">#${j.job_number}</span> `:''}${esc(j.customer_name)}</div>
+      <div class="jservice">${esc(serviceLabel(j))}</div></div>
+    <div class="jrows">
+      <div class="jrow"><span class="ic">📍</span><span>${esc(j.address||j.market||'')}</span></div>
+      <div class="jrow"><span class="ic">📞</span><span>${j.phone?`<a href="tel:${digits}">${esc(j.phone)}</a>`:'—'}</span></div>
+      <div class="jrow"><span class="ic">💵</span><span class="owed big"><span class="toCollect"></span></span></div>
+      ${j.notes?`<div class="jrow"><span class="ic">📝</span><span>${esc(j.notes)}</span></div>`:''}
+    </div>
+    <div class="arrival">
+      <div class="paylabel">Tell the customer${j.arrival_status?` · last: ${esc(ARR[j.arrival_status]||'')}`:''}</div>
+      <div class="arrgrid">
+        <button class="arrbtn" data-arr="omw" data-id="${j.id}">🚗 On my way</button>
+        <button class="arrbtn" data-arr="ontime" data-id="${j.id}">👍 On time</button>
+        <button class="arrbtn" data-arr="late15" data-id="${j.id}">⏱ 15 min late</button>
+      </div>
+    </div>
+    <div class="jaction">
+      <div class="paylabel">What did you do? (check off)</div>
+      <div class="checklist">${its.current.map(it=>itemRowHtml(j,it,f)).join('')}</div>
+      ${removedHtml(its)}${addBoxHtml(j,its)}
+      <textarea class="extra" data-f="extra" placeholder="Anything extra you did on-site…" rows="2">${esc(f.extra)}</textarea>
+
+      <div class="paylabel" style="margin-top:14px">Time & money</div>
+      <div class="timegrid">
+        <label>Kitchen time (min)<input type="number" inputmode="numeric" data-f="kitchen" min="0" placeholder="60" value="${esc(f.kitchen)}"></label>
+        <label>Driving to this job (min)<input type="number" inputmode="numeric" data-f="drive" min="0" placeholder="15" value="${esc(f.drive)}"><span class="hint">Drive TO this job only. Add the drive home just on your last job of the day.</span></label>
+        <label>Money received — not including tip ($)<input type="number" inputmode="decimal" data-f="cash" min="0" step="0.01" placeholder="0" value="${esc(f.cash)}"></label>
+      </div>
+      <div class="afterbal" style="font-size:13px;font-weight:700;margin-top:6px;color:var(--orange)"></div>
+
+      <div class="paylabel" style="margin-top:14px">How did they pay?</div>
+      <div class="paygrid">
+        <button class="paybtn ${f.pay==='zelle'?'sel':''}" data-pay="zelle">Zelle</button>
+        <button class="paybtn ${f.pay==='cash'?'sel':''}" data-pay="cash">Cash</button>
+        <button class="paybtn ${f.pay==='check'?'sel':''}" data-pay="check">Check</button>
+        <button class="paybtn unpaid ${f.pay==='unpaid'?'sel':''}" data-pay="unpaid">Didn’t pay yet — office follow-up</button>
+      </div>
+      <div class="fileerr"></div>
+      <div class="reason"></div>
+      <button class="donebtn" data-file="${j.id}" disabled>File this job</button>
+      <div class="lock">Your pay for this job is locked in when you file it.</div>
+    </div></div>`;
+}
+function renderBar(){
+  document.querySelectorAll('#viewbar button').forEach(b=>b.classList.toggle('sel',b.dataset.view===view));
+}
+function renderSummary(){
+  if(!jobs.length){ $('#daysum').innerHTML=''; return; }
+  const filed=jobs.filter(j=>j.filed_at).length;
   const totalMin=jobs.reduce((s,j)=>s+(j.work_minutes||0)+(j.drive_minutes||0),0);
-  const hours=(totalMin/60).toFixed(1);
-  const cashOnHand=jobs.reduce((s,j)=>s+(+j.cash_collected||0),0);
+  // physical cash/check only — Zelle received is not money in the worker's pocket
+  const cashOnHand=jobs.reduce((s,j)=>s+(j.filed_at&&j.payment_method!=='zelle'?(+j.cash_collected||0):0),0);
   $('#daysum').innerHTML=`<div class="daysum">
-      <div><div class="l">Jobs done</div><div class="v">${doneCount}/${jobs.length}</div></div>
-      <div style="text-align:center"><div class="l">Hours</div><div class="v">${hours}</div></div>
-      <div style="text-align:right"><div class="l">Cash on hand</div><div class="v">$${cashOnHand}</div></div>
+      <div><div class="l">Jobs filed</div><div class="v">${filed}/${jobs.length}</div></div>
+      <div style="text-align:center"><div class="l">Hours</div><div class="v">${(totalMin/60).toFixed(1)}</div></div>
+      <div style="text-align:right"><div class="l">Cash on hand</div><div class="v">${d0(cashOnHand)}</div></div>
     </div>`;
+}
+function navHtml(){
+  const dots=jobs.map((j,i)=>`<i class="${j.filed_at?'filed':''} ${i===idx?'cur':''}"></i>`).join('');
+  return `<div class="jobnav"><button data-nav="-1" ${idx<=0?'disabled':''}>◀ Previous</button>
+    <div class="mid">Job ${idx+1} of ${jobs.length}<div class="dots">${dots}</div></div>
+    <button data-nav="1" ${idx>=jobs.length-1?'disabled':''}>Next ▶</button></div>`;
+}
+function render(){
+  renderBar(); renderSummary();
+  if(!jobs.length){ $('#jobs').innerHTML='<div class="msg">No jobs assigned to you on this date.</div>'; return; }
+  const list=view==='one'?[jobs[idx]]:jobs;
+  $('#jobs').innerHTML=(view==='one'?navHtml():'')+list.map(j=>j.filed_at?filedCardHtml(j):openCardHtml(j)).join('');
+  document.querySelectorAll('.job[data-job]:not(.filedcard)').forEach(refreshCard);
+}
+// update the live bits of one open job card (to-collect, still-owed, File button) without redrawing it
+function refreshCard(card){
+  const j=jobs.find(x=>x.id===card.dataset.job); if(!j) return;
+  const f=formFor(j), left=owedBase(j)-num(f.cash), refund=refundBase(j);
+  card.querySelector('.toCollect').innerHTML=`${d0(owedBase(j))} <span style="font-weight:400;color:var(--muted);font-size:13px">to collect${(+j.deposit_paid||0)>0?` (${d0(j.deposit_paid)} deposit already paid)`:''}</span>`
+    +(refund>0?`<div style="font-size:12.5px;color:var(--orange);font-weight:700">Refund due ${d0(refund)} — the office will handle it.</div>`:'');
+  const rec=num(f.cash);
+  card.querySelector('.afterbal').textContent = rec>0
+    ? (left>0 ? `Still owed after this: ${d0(left)}` : (left===0 ? '✓ Fully covered' : `${d0(-left)} more than owed — check the amount (don’t include tip)`))
+    : '';
+  const miss=missingList(j,f), btn=card.querySelector('.donebtn');
+  btn.disabled=miss.length>0;
+  btn.textContent=f.pay==='unpaid'?'File this job — customer didn’t pay yet':'File this job';
+  card.querySelector('.reason').textContent=miss.length?'Still needed: '+miss.map(m=>m.text).join(' · '):'';
+}
 
-  $('#jobs').innerHTML=jobs.map(j=>{
-    const digits=(j.phone||'').replace(/[^0-9]/g,'');
-    if(j.completed){
-      return `<div class="job done">
-        <div class="jhead"><span class="jtime">${fmt12(j.time_slot)}</span><div class="jname">${j.job_number?`<span style="color:var(--muted);font-size:13px;font-weight:600">#${j.job_number}</span> `:""}${esc(j.customer_name)}</div>
-          <div class="jservice">${esc(serviceLabel(j))}</div></div>
-        <div class="jaction"><div class="donebadge">✓ Done · Paid: ${esc(PAY[j.payment_method]||'—')}
-          <button data-undo="${j.id}">undo</button></div></div></div>`;
-    }
-    return `<div class="job" data-job="${j.id}">
-      <div class="jhead"><span class="jtime">${fmt12(j.time_slot)}</span><div class="jname">${j.job_number?`<span style="color:var(--muted);font-size:13px;font-weight:600">#${j.job_number}</span> `:""}${esc(j.customer_name)}</div>
-        <div class="jservice">${esc(serviceLabel(j))}</div></div>
-      <div class="jrows">
-        <div class="jrow"><span class="ic">📍</span><span>${esc(j.address||j.market||'')}</span></div>
-        <div class="jrow"><span class="ic">📞</span><span>${j.phone?`<a href="tel:${digits}">${esc(j.phone)}</a>`:'—'}</span></div>
-        <div class="jrow"><span class="ic">💵</span><span class="owed big">$${Math.max(0, jobTotal(j) - (+j.deposit_paid||0) - (+j.balance_charged||0) - (+j.offline_paid||0))} <span style="font-weight:400;color:var(--muted);font-size:13px">to collect${(+j.deposit_paid||0)>0?` ($${j.deposit_paid} deposit already paid)`:''}</span></span></div>
-        ${j.notes?`<div class="jrow"><span class="ic">📝</span><span>${esc(j.notes)}</span></div>`:''}
-      </div>
-      <div class="arrival">
-        <div class="paylabel">Tell the customer${j.arrival_status?` · last: ${esc(ARR[j.arrival_status]||'')}`:''}</div>
-        <div class="arrgrid">
-          <button class="arrbtn" data-arr="omw" data-id="${j.id}">🚗 On my way</button>
-          <button class="arrbtn" data-arr="ontime" data-id="${j.id}">👍 On time</button>
-          <button class="arrbtn" data-arr="late15" data-id="${j.id}">⏱ 15 min late</button>
-        </div>
-      </div>
-      <div class="jaction">
-        <div class="paylabel">What did you do? (check off)</div>
-        <div class="checklist">
-          ${orderedItems(j).map(it=>`<label class="chkrow"><input type="checkbox" class="itemchk" data-item="${it.key}"> ${esc(it.label)}</label>`).join('')}
-        </div>
-        <textarea class="extra" placeholder="Anything extra you did on-site…" rows="2"></textarea>
+/* ---- celebration ---- */
+function celebrate(jobPay,prevTotal,newTotal,onClose){
+  const el=$('#celebrate');
+  const colors=['#FF5E5B','#FFD23F','#3BCEAC','#0EAD69','#EE4266','#540D6E','#4DA8FF','#FF9F1C'];
+  let deco='';
+  for(let i=0;i<14;i++) deco+=`<div class="balloon" style="left:${4+i*7}%;background:${colors[i%colors.length]};animation-duration:${4+Math.random()*3}s;animation-delay:${Math.random()*1.2}s"></div>`;
+  for(let i=0;i<46;i++) deco+=`<div class="confetti" style="left:${Math.random()*100}%;background:${colors[i%colors.length]};animation-duration:${2.5+Math.random()*2.5}s;animation-delay:${Math.random()*1.5}s;transform:rotate(${Math.random()*360}deg)"></div>`;
+  el.innerHTML=`${deco}<div class="big">🎉</div><h1>Job filed — great work!</h1>
+    <div class="earnline">You earned <b>${usd(jobPay)}</b> on this job!</div>
+    <div class="owedbox"><div class="l">You’re now owed</div><div class="v" id="owedCount">${usd(prevTotal)}</div><div class="l">in total</div></div>
+    <div class="tap">Tap anywhere to continue</div>`;
+  el.classList.add('show');
+  const out=$('#owedCount'), t0=Date.now(), dur=1600;
+  const reduce=window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches;
+  // timer (not requestAnimationFrame) so it still finishes if the tab is in the background; always lands on the final total
+  (function tick(){
+    const p=reduce?1:Math.min(1,(Date.now()-t0)/dur), e=1-Math.pow(1-p,3);
+    out.textContent=usd(p>=1?newTotal:prevTotal+(newTotal-prevTotal)*e);
+    if(p<1) setTimeout(tick,30);
+  })();
+  el.onclick=()=>{ el.classList.remove('show'); el.innerHTML=''; if(onClose) onClose(); };
+}
 
-        <div class="paylabel" style="margin-top:14px">Time & money</div>
-        <div class="timegrid">
-          <label>Kitchen time (min)<input type="number" class="fWork" min="0" placeholder="60"></label>
-          <label>Driving time (min)<input type="number" class="fDrive" min="0" placeholder="15"></label>
-          <label>Cash/check collected ($)<input type="number" class="fCash" min="0" placeholder="0"></label>
-        </div>
+/* ---- actions ---- */
+async function fileJob(id,card){
+  const j=jobs.find(x=>x.id===id), f=formFor(j), btn=card.querySelector('.donebtn'), err=card.querySelector('.fileerr');
+  if(missingList(j,f).length) return;
+  err.style.display='none'; btn.disabled=true; btn.textContent='Filing…';
+  const form={items_done:f.items,kitchen_min:num(f.kitchen),drive_min:num(f.drive),
+    cash_received:num(f.cash),pay_method:f.pay,worker_notes:f.extra.trim()};
+  let res;
+  try{ res=await callFn('job-file',{booking_id:id,action:'file',form}); }
+  catch(e){ res={status:0,data:{error:'No connection — try again.'}}; }
+  const d=res.data||{};
+  if(d.ok){
+    const prev=earned; earned=Number(d.earnedTotal)||earned; $('#earned').textContent=usd(earned);
+    delete forms[id];
+    await loadJobs();
+    if(!d.alreadyFiled) celebrate(d.pay.payTotal,prev,earned,()=>{ if(view==='one') gotoNextOpen(); });
+    return;
+  }
+  if(res.status===401){ err.textContent='Please sign in again.'; }
+  else if(d.missing) err.textContent='Not filed yet — still needed: '+d.missing.map(k=>MISSING_TEXT[k]||k).join(', ')+'.';
+  else err.textContent=d.error||'Could not file this job. Please try again.';
+  err.style.display='block'; refreshCard(card);
+}
+function gotoNextOpen(){
+  for(let k=1;k<=jobs.length;k++){ const i=(idx+k)%jobs.length; if(!jobs[i].filed_at){ idx=i; render(); return; } }
+}
+async function undoFile(id){
+  const r=await callFn('job-file',{booking_id:id,action:'undo'});
+  if(r.data&&r.data.ok){ earned=Number(r.data.earnedTotal)||0; $('#earned').textContent=usd(earned); }
+  delete forms[id];
+  loadJobs();
+}
 
-        <div class="paylabel" style="margin-top:14px">How did they pay?</div>
-        <div class="paygrid">
-          <button class="paybtn" data-pay="zelle" data-id="${j.id}">Zelle</button>
-          <button class="paybtn" data-pay="cash" data-id="${j.id}">Cash</button>
-          <button class="paybtn" data-pay="check" data-id="${j.id}">Check</button>
-          <button class="paybtn unpaid" data-pay="unpaid" data-id="${j.id}">Didn’t pay — office follow-up</button>
-        </div>
-        <div class="payerr" style="display:none;color:var(--orange);font-size:13px;margin-bottom:8px"></div>
-        <button class="donebtn" data-done="${j.id}" disabled>Select payment, then mark done</button>
-      </div></div>`;
-  }).join('');
 
-  // wire payment selection
-  document.querySelectorAll('.paybtn').forEach(b=>b.addEventListener('click',()=>{
-    const id=b.dataset.id, card=b.closest('.job');
-    card.querySelectorAll('.paybtn').forEach(x=>x.classList.remove('sel'));
-    b.classList.add('sel');
-    card._pay=b.dataset.pay;
-    const done=card.querySelector('.donebtn');
-    done.disabled=false; done.textContent='✓ Mark done — paid '+ (PAY[b.dataset.pay]||'');
-  }));
-  document.querySelectorAll('.donebtn').forEach(b=>b.addEventListener('click',()=>markDone(b.dataset.done,b.closest('.job')._pay)));
-  document.querySelectorAll('[data-undo]').forEach(b=>b.addEventListener('click',()=>undo(b.dataset.undo)));
+/* ---- on-site revisions: remove / add / reprice, always with a note ---- */
+async function sendRevision(card,payload,panel){
+  const err=panel.querySelector('.reverr'), btn=panel.querySelector('[data-revgo]');
+  err.style.display='none';
+  if(!String(payload.note||'').trim()){ err.textContent='Please write a note — the office reviews every change.'; err.style.display='block'; return; }
+  btn.disabled=true;
+  let res; try{ res=await callFn('job-revise',{booking_id:card.dataset.job,...payload}); }catch(e){ res={status:0,data:{error:'No connection — try again.'}}; }
+  if(res.data&&res.data.ok){ await loadJobs(); return; }
+  err.textContent=(res.data&&res.data.error)||'Could not save that change. Please try again.'; err.style.display='block'; btn.disabled=false;
+}
+function priceHint(panel,standard){
+  const v=panel.querySelector('.rprice').value, h=panel.querySelector('.rhint');
+  h.textContent=(v!==''&&Number(v)!==standard)?`Different from the standard ${d0(standard)} — this will be flagged for the office.`:'';
+}
 
-  // arrival-status: record it + open the phone's SMS app pre-filled to the customer
-  document.querySelectorAll('.arrbtn').forEach(b=>b.addEventListener('click',()=>{
-    const id=b.dataset.id, key=b.dataset.arr;
-    const job=jobs.find(j=>j.id===id);
-    const card=b.closest('.job');
-    card.querySelectorAll('.arrbtn').forEach(x=>x.classList.remove('sel'));
-    b.classList.add('sel');
-    // save the status
+/* ---- wiring (one set of handlers on the container; cards are redrawn freely) ---- */
+$('#jobs').addEventListener('input',e=>{
+  const el=e.target, card=el.closest('.job[data-job]');
+  if(card&&el.classList.contains('rprice')){
+    const panel=el.closest('.revpanel'), wrap=el.closest('.itemwrap');
+    const std=CAT[wrap?wrap.dataset.key:panel.querySelector('.addsel').value].price;
+    priceHint(panel,std); return;
+  }
+  if(!card||!el.dataset.f) return;
+  const j=jobs.find(x=>x.id===card.dataset.job); formFor(j)[el.dataset.f]=el.value; refreshCard(card);
+});
+$('#jobs').addEventListener('change',e=>{
+  const el=e.target, card=el.closest('.job[data-job]');
+  if(card&&el.classList.contains('addsel')){ const p=el.closest('.revpanel'); p.querySelector('.addprice').value=CAT[el.value].price; priceHint(p,CAT[el.value].price); return; }
+  if(!card||!el.classList.contains('itemchk')) return;
+  const j=jobs.find(x=>x.id===card.dataset.job), f=formFor(j), k=el.dataset.item;
+  f.items=f.items.filter(x=>x!==k); if(el.checked) f.items.push(k);
+  refreshCard(card);
+});
+$('#jobs').addEventListener('click',e=>{
+  const t=e.target.closest('button'); if(!t) return;
+  const card=t.closest('.job[data-job]');
+  if(t.dataset.rev){ // open the note box for this item
+    const wrap=t.closest('.itemwrap'); wrap.querySelectorAll('.revpanel').forEach(p=>{ p.hidden=(p.dataset.panel===t.dataset.rev)?!p.hidden:true; });
+    return; }
+  if(t.hasAttribute('data-addtoggle')){ const p=t.parentElement.querySelector('.addpanel'); p.hidden=!p.hidden; return; }
+  if(t.hasAttribute('data-revcancel')){ t.closest('.revpanel').hidden=true; return; }
+  if(t.dataset.revgo){
+    const panel=t.closest('.revpanel'), wrap=t.closest('.itemwrap'), note=panel.querySelector('.rnote').value;
+    if(t.dataset.revgo==='remove') sendRevision(card,{kind:'removed',item_key:wrap.dataset.key,note},panel);
+    else if(t.dataset.revgo==='price') sendRevision(card,{kind:'repriced',item_key:wrap.dataset.key,charged_price:panel.querySelector('.rprice').value===''?null:Number(panel.querySelector('.rprice').value),note},panel);
+    else sendRevision(card,{kind:'added',item_key:panel.querySelector('.addsel').value,charged_price:panel.querySelector('.addprice').value===''?null:Number(panel.querySelector('.addprice').value),note},panel);
+    return; }
+  if(t.dataset.nav){ idx=Math.min(jobs.length-1,Math.max(0,idx+Number(t.dataset.nav))); render(); return; }
+  if(t.dataset.undo){ undoFile(t.dataset.undo); return; }
+  if(!card) return;
+  if(t.dataset.pay){
+    const j=jobs.find(x=>x.id===card.dataset.job); formFor(j).pay=t.dataset.pay;
+    card.querySelectorAll('.paybtn').forEach(x=>x.classList.toggle('sel',x===t)); refreshCard(card); return;
+  }
+  if(t.dataset.file){ fileJob(t.dataset.file,card); return; }
+  if(t.dataset.arr){
+    const id=card.dataset.job, key=t.dataset.arr, job=jobs.find(j=>j.id===id);
+    card.querySelectorAll('.arrbtn').forEach(x=>x.classList.toggle('sel',x===t));
+    // save the status (workers may only change arrival status directly)
     fetch(`${SUPABASE_URL}/rest/v1/bookings?id=eq.${id}`,{method:'PATCH',
       headers:{...H(),'Content-Type':'application/json','Prefer':'return=minimal'},
       body:JSON.stringify({arrival_status:key,arrival_status_at:new Date().toISOString()})});
     // open native SMS app pre-filled (works today, before Twilio automation)
     const digits=(job.phone||'').replace(/[^0-9]/g,'');
-    const msg=encodeURIComponent(arrivalMessage(key,job.customer_name));
-    if(digits){ window.location.href=`sms:${digits}?&body=${msg}`; }
+    if(digits){ window.location.href=`sms:${digits}?&body=${encodeURIComponent(arrivalMessage(key,job.customer_name))}`; }
     else { alert('No phone number on this booking — can’t text.'); }
-  }));
-}
-
-function jobTotal(j){
-  let t=j.estimate||0;
-  if(j.discount_type==='percent') t=t*(1-(j.discount_value||0)/100);
-  else if(j.discount_type==='amount') t=t-(j.discount_value||0);
-  return Math.max(0,Math.round(t));
-}
-async function markDone(id,pay){
-  // gather the checklist, extra notes, hours, and cash from this job's card
-  const card=document.querySelector(`.job[data-job="${id}"]`);
-  const job=jobs.find(j=>j.id===id);
-  const itemsDone=[...card.querySelectorAll('.itemchk:checked')].map(c=>c.dataset.item);
-  const extra=card.querySelector('.extra').value.trim();
-  const workMin=+card.querySelector('.fWork').value||null;
-  const driveMin=+card.querySelector('.fDrive').value||null;
-  const cash=+card.querySelector('.fCash').value||0;
-
-  // RULE: a job can only be marked done once fully paid.
-  // total covered = deposit already paid + card balance charged + offline recorded + cash collected now
-  const total = jobTotal(job);
-  const covered = (+job.deposit_paid||0)+(+job.balance_charged||0)+(+job.offline_paid||0)+cash;
-  if(pay!=='unpaid' && covered < total){
-    const short = total - covered;
-    const err = card.querySelector('.payerr');
-    if(err){ err.textContent = `Not fully paid — $${short} still owed (total $${total}, covered $${covered}). Collect the rest or mark “didn’t pay”.`; err.style.display='block'; }
-    return;
   }
+});
+document.querySelectorAll('#viewbar button').forEach(b=>b.addEventListener('click',()=>{
+  view=b.dataset.view; localStorage.setItem('pk_worker_view',view);
+  if(view==='one'){ const i=jobs.findIndex(j=>!j.filed_at); if(i>=0) idx=i; }
+  render();
+}));
+$('#date').value=todayStr();
+$('#date').addEventListener('change',()=>{ idx=0; loadJobs(); });
 
-  const fullyPaid = covered >= total;
-  const body={
-    completed:true, completed_at:new Date().toISOString(), payment_method:pay,
-    payment_note:(pay==='unpaid'?'office follow-up':''), status:'confirmed',
-    items_done:itemsDone, worker_notes:extra||null,
-    work_minutes:workMin, drive_minutes:driveMin, cash_collected:cash,
-    paid_in_full:fullyPaid
-  };
-  await fetch(`${SUPABASE_URL}/rest/v1/bookings?id=eq.${id}`,{method:'PATCH',
-    headers:{...H(),'Content-Type':'application/json','Prefer':'return=minimal'},body:JSON.stringify(body)});
-  loadJobs();
-}
-async function undo(id){
-  await fetch(`${SUPABASE_URL}/rest/v1/bookings?id=eq.${id}`,{method:'PATCH',
-    headers:{...H(),'Content-Type':'application/json','Prefer':'return=minimal'},
-    body:JSON.stringify({completed:false,completed_at:null,payment_method:null})});
-  loadJobs();
-}
-
-$('#date').addEventListener('change',loadJobs);
 
 /* ---------------- Worker login flow ---------------- */
 async function workerLogin(email, password){
@@ -355,5 +639,18 @@ $('#logout').addEventListener('click',()=>{ localStorage.removeItem(WTOKEN); loc
 // On load: if already signed in as a worker, skip the gate.
 (async ()=>{ if(wtoken()) await startWorker(); })();
 </script>
+<!--Start of Tawk.to Script-->
+<script type="text/javascript">
+var Tawk_API=Tawk_API||{}, Tawk_LoadStart=new Date();
+(function(){
+var s1=document.createElement("script"),s0=document.getElementsByTagName("script")[0];
+s1.async=true;
+s1.src='https://embed.tawk.to/6b0ccfe3fb23f33cbb5ddcef/1k8l0o4d2';
+s1.charset='UTF-8';
+s1.setAttribute('crossorigin','*');
+s0.parentNode.insertBefore(s1,s0);
+})();
+</script>
+<!--End of Tawk.to Script-->
 </body>
 </html>

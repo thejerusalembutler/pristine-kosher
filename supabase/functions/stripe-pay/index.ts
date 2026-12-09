@@ -34,7 +34,7 @@ Deno.serve(async (req) => {
 
     if (b.action === "setup") {
       // b: { payment_method, email, name, booking_id }
-      const { payment_method, email, name, booking_id } = b;
+      const { payment_method, email, name, booking_id } = b; // b.booking (full record) = new flow
       if (!payment_method) return json({ error: "payment_method required" }, 400);
 
       // 1. create a customer with the card attached
@@ -59,7 +59,33 @@ Deno.serve(async (req) => {
       }).then(r => r.json());
       const last4 = pm?.card?.last4 || null;
 
-      // 4. save to the booking
+      // 4a. NEW FLOW: the caller sends the whole booking record (b.booking). We only
+      // create the booking AFTER the deposit succeeded, so a declined/abandoned card
+      // can never leave a card-less booking behind. If saving fails after a
+      // successful charge, refund the deposit so the customer isn't charged for nothing.
+      if (b.booking) {
+        if (!depositOk) {
+          return json({ ok: false, error: pi.data.error?.message || "deposit charge failed" });
+        }
+        const ALLOWED = ["id","customer_name","phone","email","address","market","base","size",
+          "sink_count","island","addons","service_date","time_slot","flexibility","estimate",
+          "notes","media","referral_source","lat","lng"];
+        const rec: Record<string, unknown> = {};
+        for (const k of ALLOWED) if (k in b.booking) rec[k] = b.booking[k];
+        Object.assign(rec, {
+          status: "new",
+          stripe_customer_id: customerId, stripe_payment_method: payment_method,
+          deposit_paid: DEPOSIT_CENTS / 100, deposit_status: "paid", card_last4: last4,
+        });
+        const { error: insErr } = await sb.from("bookings").insert(rec);
+        if (insErr) {
+          await stripe("refunds", { payment_intent: pi.data.id });
+          return json({ ok: false, error: "We couldn't save your booking, so your deposit was refunded. Please try again." });
+        }
+        return json({ ok: true, customer: customerId, last4, deposit: DEPOSIT_CENTS / 100, booking_id: rec.id, error: null });
+      }
+
+      // 4b. LEGACY flow (booking already exists): attach card + deposit to it
       if (booking_id) {
         await sb.from("bookings").update({
           stripe_customer_id: customerId, stripe_payment_method: payment_method,

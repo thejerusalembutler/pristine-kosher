@@ -1,0 +1,430 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Pristine Kosher — Operations Console</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script src="auth-gate.js"></script>
+<style>
+  :root{
+    --teal:#20A59F; --teal-dark:#178079; --teal-soft:#E3F4F2;
+    --ink:#0A0A0A; --paper:#FFFFFF; --mist:#F4F6F5;
+    --line:#E4E8E7; --muted:#5C6663; --orange:#F78700; --green:#2FA84F; --red:#D64545; --blue:#2563EB;
+    --card:#FFFFFF; --radius:12px; --shadow:0 1px 2px rgba(10,10,10,.04),0 8px 24px rgba(10,10,10,.06);
+  }
+  @media (prefers-color-scheme: dark){
+    :root{--teal:#2FBDB6;--teal-dark:#20A59F;--teal-soft:#123330;--ink:#F2F5F4;--paper:#0E1413;--mist:#0A0F0E;--line:#243230;--muted:#9AA7A4;--green:#4FC26B;--red:#F26D6D;--blue:#5B8DEF;--card:#141C1A}
+  }
+  *{box-sizing:border-box} html,body{margin:0}
+  body{background:var(--mist);color:var(--ink);font-family:'Poppins',-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;-webkit-font-smoothing:antialiased;line-height:1.5}
+  a{color:var(--teal-dark);font-weight:600;text-decoration:none} a:hover{text-decoration:underline}
+
+  .top{display:flex;align-items:center;gap:12px;padding:14px 22px;background:var(--ink);color:#fff;flex-wrap:wrap}
+  .top .mark{width:38px;height:auto}
+  .top .name{font-weight:800;letter-spacing:.12em;font-size:13px} .top .name span{color:var(--teal)}
+  .top .crumb{font-size:13px;color:#9aa7a4;border-left:1px solid #2a3432;padding-left:12px}
+  .top .navlinks{margin-left:auto;display:flex;gap:16px;flex-wrap:wrap}
+  .top .navlinks a{color:#cfd8d6;font-size:13px;font-weight:600}
+
+  .page{max-width:1100px;margin:0 auto;padding:20px 18px 70px}
+  .tabs{display:flex;gap:6px;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:4px;margin-bottom:16px;flex-wrap:wrap}
+  .tabs button{flex:1;min-width:140px;font-family:inherit;font-size:14px;font-weight:700;padding:11px 10px;border:none;border-radius:9px;background:none;color:var(--muted);cursor:pointer}
+  .tabs button.on{background:var(--teal);color:#fff}
+  .badge{display:inline-block;min-width:20px;padding:0 6px;border-radius:99px;background:var(--orange);color:#fff;font-size:12px;font-weight:800;margin-left:6px}
+  .tabs button:not(.on) .badge.zero{display:none}
+  .badge.collect{background:var(--blue)}
+  .collectrow{display:grid;grid-template-columns:150px 1.3fr 1.4fr auto;gap:12px;padding:12px 16px;border-bottom:1px solid var(--line);align-items:center;font-size:14px;border-left:4px solid var(--blue)}
+  .collectrow:last-child{border-bottom:none}
+  .collectrow .owed{font-weight:800;color:var(--blue)}
+  .recbox{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+  .recbox select,.recbox input{font-family:inherit;font-size:13px;padding:7px 9px;border:1.5px solid var(--line);border-radius:9px;background:var(--card);color:inherit}
+  .recbox input{width:84px}
+  .lensbar{display:flex;align-items:center;gap:10px;margin-bottom:12px;padding:12px 14px;background:var(--card);border:1px solid var(--line);border-radius:12px;box-shadow:var(--shadow)}
+  .lensbar label{font-size:13px;font-weight:800;letter-spacing:.04em;text-transform:uppercase;color:var(--muted)}
+  .lensbar select{font-family:inherit;font-size:15px;font-weight:600;padding:9px 13px;border:1.5px solid var(--line);border-radius:10px;background:var(--card);color:inherit;min-width:200px}
+  .lensbar .lenshint{font-size:12.5px}
+  .filters{display:flex;flex-direction:column;gap:8px;margin-bottom:12px}
+  .chiprow{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+  .chiprow > .lbl{font-size:12.5px;font-weight:800;letter-spacing:.03em;text-transform:uppercase;color:var(--muted);width:92px;flex:none}
+  .locbox{display:flex;align-items:center;gap:6px;border:1.5px solid var(--line);border-radius:10px;padding:0 10px;background:var(--card);max-width:260px}
+  .locbox input{border:none;outline:none;background:transparent;color:inherit;font-family:inherit;font-size:14px;padding:9px 2px;width:100%}
+
+  .chips{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px;align-items:center}
+  .chip{font-family:inherit;font-size:13px;font-weight:700;padding:7px 13px;border:1.5px solid var(--line);border-radius:99px;background:var(--card);color:inherit;cursor:pointer}
+  .chip.on{background:var(--ink);border-color:var(--ink);color:var(--paper)}
+  .chip .n{opacity:.7;margin-left:4px}
+  .chip.danger:not(.on){border-color:var(--red);color:var(--red)}
+  .opt{font-size:12.5px;color:var(--muted);margin-left:auto;display:flex;gap:6px;align-items:center}
+
+  .group{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);margin-bottom:14px;box-shadow:var(--shadow);overflow:hidden}
+  .ghead{display:flex;align-items:center;gap:10px;padding:13px 16px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+  .ghead h3{margin:0;font-size:16px}
+  .ghead .sub{font-size:13px;color:var(--muted)}
+  .ghead .sp{margin-left:auto}
+  .row{display:grid;grid-template-columns:150px 1.2fr 1.6fr auto;gap:12px;padding:11px 16px;border-bottom:1px solid var(--line);align-items:center;font-size:14px}
+  .row:last-child{border-bottom:none}
+  .when{font-weight:700}
+  .when.overdue{color:var(--red)} .when.today{color:var(--orange)} .when.upcoming{color:var(--teal-dark)}
+  .when small{display:block;font-weight:500;color:var(--muted);font-size:12px}
+  .pill{display:inline-block;font-size:11.5px;font-weight:700;padding:2px 9px;border-radius:99px;background:var(--teal-soft);color:var(--teal-dark);white-space:nowrap}
+  .pill.warn{background:#FFF1DC;color:#B26200} .pill.bad{background:#FCE4E4;color:var(--red)} .pill.ok{background:#E3F6E8;color:#1F7A38}
+  @media (prefers-color-scheme: dark){ .pill.warn{background:#3a2a10;color:#FFB454} .pill.bad{background:#3b1a1a} .pill.ok{background:#14301b;color:#7CE39A} }
+  .muted{color:var(--muted)} .empty{padding:40px 20px;text-align:center;color:var(--muted)}
+
+  .panel{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:16px;margin-bottom:14px;box-shadow:var(--shadow)}
+  .toolbar{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:14px}
+  select,input[type=date],input[type=number]{font-family:inherit;font-size:14px;padding:9px 12px;border:1.5px solid var(--line);border-radius:10px;background:var(--card);color:inherit}
+  .stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px;margin-bottom:14px}
+  .stat{background:var(--ink);color:#fff;border-radius:12px;padding:13px 15px}
+  .stat .l{font-size:11.5px;color:#9aa7a4;letter-spacing:.06em;text-transform:uppercase}
+  .stat .v{font-size:22px;font-weight:800}
+  .rates{display:flex;gap:12px;align-items:flex-end;flex-wrap:wrap}
+  .rates label{font-size:12px;color:var(--muted);display:flex;flex-direction:column;gap:4px}
+  .rates input{width:110px}
+  .btn{font-family:inherit;font-size:13.5px;font-weight:700;padding:9px 15px;border:none;border-radius:10px;background:var(--teal);color:#fff;cursor:pointer}
+  .btn.ghost{background:none;border:1.5px solid var(--line);color:inherit}
+  .btn:disabled{opacity:.5;cursor:default}
+  .h2{font-size:15px;font-weight:800;margin:18px 0 8px}
+  .jline{padding:10px 16px;border-bottom:1px solid var(--line);font-size:14px}
+  .jline:last-child{border-bottom:none}
+  .jline .t{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+  .jline .det{font-size:12.5px;color:var(--muted);margin-top:3px}
+
+  .rev{display:grid;grid-template-columns:1fr auto;gap:10px;padding:13px 16px;border-bottom:1px solid var(--line);border-left:4px solid transparent}
+  .rev.flagged{border-left-color:var(--orange);background:rgba(247,135,0,.06)}
+  .rev:last-child{border-bottom:none}
+  .rev .top1{display:flex;gap:8px;flex-wrap:wrap;align-items:center;font-size:14px}
+  .rev .note{margin-top:4px;font-size:14px}
+  .rev .meta{margin-top:3px;font-size:12.5px;color:var(--muted)}
+  .rev .eff{font-weight:800}
+  .rev .eff.neg{color:var(--red)} .rev .eff.pos{color:#1F7A38}
+  @media (max-width:760px){ .row{grid-template-columns:1fr} .rev{grid-template-columns:1fr} }
+</style>
+</head>
+<body>
+
+<div class="top">
+  <img class="mark" src="logo/pk-mark.jpg" alt="Pristine Kosher" style="width:38px;height:auto;background:#fff;border-radius:7px;padding:4px 5px;box-sizing:content-box;display:block">
+  <div class="name">PRISTINE <span>KOSHER</span></div>
+  <div class="crumb">Operations console</div>
+  <div class="navlinks">
+    <a href="dashboard.html">Bookings dashboard</a>
+    <a href="calendar.html">Calendar</a>
+    <a href="route.html">Routes</a>
+    <a href="worker.html">Worker page</a>
+  </div>
+</div>
+
+<div class="page">
+  <div id="blocked" class="panel" style="display:none"><b>This page is for office staff.</b><div class="muted" style="margin-top:6px">You are signed in as a worker. <a href="worker.html">Go to your jobs</a> or <a href="#" id="signout">sign out</a>.</div></div>
+  <div id="app" style="display:none">
+    <div class="lensbar">
+      <label for="workerLens">Worker</label>
+      <select id="workerLens" aria-label="Filter the whole console by worker"><option value="">All workers</option></select>
+      <span class="lenshint muted" id="lensHint"></span>
+    </div>
+    <div class="tabs" id="tabs">
+      <button data-tab="open" class="on">Open jobs <span class="badge zero" id="bOpen">0</span></button>
+      <button data-tab="pay">Payments to collect <span class="badge collect zero" id="bPay">0</span></button>
+      <button data-tab="workers">Workers</button>
+      <button data-tab="revs">Revisions to review <span class="badge zero" id="bRevs">0</span></button>
+    </div>
+    <div id="view"></div>
+  </div>
+</div>
+
+<script>
+const SUPABASE_URL='https://qkgdobpazyoxesyiznus.supabase.co';
+const SUPABASE_KEY='sb_publishable_cjaMPpEPhe-HxUd616SSRg_ShraAso2';
+const $=s=>document.querySelector(s);
+const esc=x=>String(x??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+const H=(extra)=>Object.assign({apikey:SUPABASE_KEY,Authorization:`Bearer ${localStorage.getItem('pk_staff_token')||SUPABASE_KEY}`},extra||{});
+const usd=n=>'$'+(Math.round((+n||0)*100)/100).toFixed(2);
+const d0=n=>'$'+Math.round(+n||0);
+const todayStr=()=>{const d=new Date();return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;};
+const dlabel=d=>d?new Date(d+'T00:00:00').toLocaleDateString(undefined,{weekday:'short',month:'short',day:'numeric'}):'No date';
+const tlabel=t=>{ if(!t||!/^\d/.test(t)) return t||''; let [h,m]=t.split(':').map(Number); return `${h%12||12}:${String(m).padStart(2,'0')} ${h>=12?'PM':'AM'}`; };
+const PAYN={zelle:'Zelle',cash:'Cash',check:'Check',unpaid:'Didn’t pay yet'};
+
+let workers=[], openJobs=[], revisions=[], revBooking={};   // revBooking: booking_id -> {customer_name, job_number, service_date}
+let tab='open', chip='all', asg='all', wf='', showDoneNoWorker=false, revFilter='unreviewed';   // asg: all|assigned|unassigned; wf: the top-bar worker lens — a worker id, or '' for all workers; applies to every tab
+let locQuery='';          // location search text (open jobs)
+let collectJobs=[];       // filed jobs that still owe the office money
+let selWorker='', wDate=todayStr(), wData=null, staffEmail='';
+
+/* ---------- data ---------- */
+let loadFailed=false;   // set when any read fails, so we never show a false "all clear"
+async function get(path){
+  try{ const r=await fetch(`${SUPABASE_URL}/rest/v1/${path}`,{headers:H()}); if(r.ok) return await r.json(); }catch(e){}
+  loadFailed=true; return [];
+}
+async function loadAll(){
+  loadFailed=false;
+  const cols='id,job_number,customer_name,phone,address,market,base,size,sink_count,island,addons,service_date,time_slot,status,assigned_worker_id,estimate,adjustment,discount_type,discount_value,deposit_paid,balance_charged,cash_collected,offline_paid,workiz_job_id';
+  const [w,o,r,c]=await Promise.all([
+    get('workers?select=id,name,phone,hourly_rate,drive_rate,status&order=name.asc'),
+    get(`bookings?select=${cols}&filed_at=is.null&status=neq.declined&order=service_date.asc`),
+    get('job_revisions?select=*&order=created_at.desc&limit=500'),
+    // Filed jobs (money was NOT finished in the field) that the office still has to collect.
+    get(`bookings?select=${cols},filed_at,payment_method,paid_in_full&filed_at=not.is.null&paid_in_full=is.false&order=filed_at.desc&limit=500`)
+  ]);
+  workers=w; openJobs=o; revisions=r;
+  collectJobs=(c||[]).filter(j=>owedOf(j)>0);   // only ones that actually still owe
+  const ids=[...new Set(r.map(x=>x.booking_id))];
+  revBooking={};
+  for(let i=0;i<ids.length;i+=40){   // small batches: one huge list would make the web address too long
+    (await get(`bookings?select=id,customer_name,job_number,service_date&id=in.(${ids.slice(i,i+40).join(',')})`)).forEach(b=>revBooking[b.id]=b);
+  }
+  renderBadges();
+}
+function renderBadges(){
+  syncLens();
+  // badges count what the current worker lens shows (so they match the lists)
+  const inLens=id=>!wf||id===wf;
+  const n=revisions.filter(r=>!r.reviewed_at&&inLens(r.worker_id)).length;
+  $('#bRevs').textContent=n; $('#bRevs').classList.toggle('zero',n===0);
+  const nPay=collectJobs.filter(j=>inLens(j.assigned_worker_id)).length;
+  $('#bPay').textContent=nPay; $('#bPay').classList.toggle('zero',nPay===0);
+  const overdue=visibleOpen().filter(j=>bucket(j)==='overdue'&&inLens(j.assigned_worker_id)).length;
+  $('#bOpen').textContent=overdue; $('#bOpen').classList.toggle('zero',overdue===0);
+}
+// Keep the top-bar worker dropdown's options and selection in step with the loaded workers.
+function syncLens(){
+  const sel=$('#workerLens'); if(!sel) return;
+  const want='<option value="">All workers</option>'+workers.map(w=>`<option value="${esc(w.id)}">${esc(w.name)}</option>`).join('');
+  if(sel.dataset.sig!==want){ sel.innerHTML=want; sel.dataset.sig=want; }
+  sel.value=wf;
+  const hint=$('#lensHint'); if(hint) hint.textContent = wf ? 'Showing one worker across every tab.' : '';
+}
+const workerName=id=>(workers.find(w=>w.id===id)||{}).name||'Unknown worker';
+
+/* ---------- open jobs ---------- */
+function bucket(j){ const t=todayStr(); if(!j.service_date||j.service_date>t) return 'upcoming'; return j.service_date<t?'overdue':'today'; }
+function jobTotal(j){
+  let t=Number(j.estimate||0);
+  if(j.discount_type==='percent') t=t*(1-(j.discount_value||0)/100); else if(j.discount_type==='amount') t=t-(j.discount_value||0);
+  return Math.max(0,Math.round(t+Number(j.adjustment||0)));
+}
+const owedOf=j=>Math.max(0,jobTotal(j)-(+j.deposit_paid||0)-(+j.balance_charged||0)-(+j.offline_paid||0)-(+j.cash_collected||0));
+function svc(b){
+  if(b.base==='sinks') return `Sinks · ${b.sink_count||'?'}`;
+  const x=(b.addons||[]).slice(); if(b.island) x.push(b.island+' island');
+  return `Counters ${b.size||''}${x.length?' + '+x.join(', '):''}`;
+}
+function visibleOpen(){
+  return openJobs.filter(j=>showDoneNoWorker||!(j.status==='done'&&!j.assigned_worker_id));
+}
+function renderOpen(){
+  const base=visibleOpen(), hidden=openJobs.length-base.length;
+  // 1) narrow by worker / assigned-or-not, 2) then by time chip (counts on the chips reflect step 1)
+  const q=locQuery.trim().toLowerCase();
+  const scoped=base.filter(j=> (wf ? j.assigned_worker_id===wf : asg==='assigned' ? !!j.assigned_worker_id : asg==='unassigned' ? !j.assigned_worker_id : true)
+    && (!q || `${j.market||''} ${j.address||''}`.toLowerCase().includes(q)));
+  const cnt={all:scoped.length,overdue:scoped.filter(j=>bucket(j)==='overdue').length,today:scoped.filter(j=>bucket(j)==='today').length,
+    upcoming:scoped.filter(j=>bucket(j)==='upcoming').length};
+  const nAssigned=base.filter(j=>j.assigned_worker_id).length, nOpenBy=id=>base.filter(j=>j.assigned_worker_id===id).length;
+  const list=scoped.filter(j=>chip==='all'||bucket(j)===chip);
+  const groups=new Map();
+  list.forEach(j=>{ const k=j.assigned_worker_id||''; if(!groups.has(k)) groups.set(k,[]); groups.get(k).push(j); });
+  const keys=[...groups.keys()].sort((a,b)=>a===''?1:b===''?-1:workerName(a).localeCompare(workerName(b)));
+  const chipBtn=(k,label,cls='')=>`<button class="chip ${cls} ${chip===k?'on':''}" data-chip="${k}">${label}<span class="n">${cnt[k]}</span></button>`;
+  const asgBtn=(k,label,n)=>`<button class="chip ${asg===k?'on':''}" data-asg="${k}">${label}<span class="n">${n}</span></button>`;
+  // When the top-bar lens has a worker, the Assignment row is meaningless (every job shown is theirs), so hide it.
+  const assignmentRow = wf ? '' : `<div class="chiprow"><span class="lbl">Assignment</span>${asgBtn('all','All jobs',base.length)}${asgBtn('assigned','Assigned',nAssigned)}${asgBtn('unassigned','Not assigned',base.length-nAssigned)}</div>`;
+  $('#view').innerHTML=`<div class="filters">
+      <div class="chiprow"><span class="lbl">When</span>${chipBtn('all','All open')}${chipBtn('overdue','Overdue','danger')}${chipBtn('today','Today')}${chipBtn('upcoming','Upcoming')}</div>
+      ${assignmentRow}
+      <div class="chiprow"><span class="lbl">Location</span><span class="locbox">🔎 <input id="locSearch" placeholder="Search city or address" value="${esc(locQuery)}"></span>
+        <label class="opt" style="margin-left:0"><input type="checkbox" id="showDone" ${showDoneNoWorker?'checked':''}> Show Done jobs with no worker${hidden&&!showDoneNoWorker?` (${hidden} hidden)`:''}</label></div>
+    </div>`
+    +(keys.length?keys.map(k=>{
+      const js=groups.get(k), od=js.filter(j=>bucket(j)==='overdue').length, w=workers.find(x=>x.id===k);
+      return `<div class="group" data-group="${esc(k||'none')}"><div class="ghead"><h3>${k?esc(workerName(k)):'Unassigned'}</h3>
+        <span class="sub">${js.length} open${od?` · <b style="color:var(--red)">${od} overdue</b>`:''}</span>
+        ${w&&w.phone?`<a class="sp" href="tel:${esc(w.phone.replace(/[^0-9]/g,''))}">${esc(w.phone)}</a>`:''}
+        ${k?`<a ${w&&w.phone?'':'class="sp"'} href="#" data-openworker="${esc(k)}">View worker →</a>`:''}</div>`
+        +js.map(j=>{ const b=bucket(j); return `<div class="row" data-job="${esc(j.id)}">
+          <div class="when ${b}">${b==='overdue'?'Overdue':b==='today'?'Today':'Upcoming'}<small>${esc(dlabel(j.service_date))}${j.time_slot?' · '+esc(tlabel(j.time_slot)):''}</small></div>
+          <div><b>${j.job_number?`#${esc(j.job_number)} `:''}${esc(j.customer_name)}</b><div class="muted" style="font-size:12.5px">${esc(j.market||'')}</div></div>
+          <div>${esc(svc(j))}<div class="muted" style="font-size:12.5px">${owedOf(j)>0?`${d0(owedOf(j))} still owed · `:''}<span class="pill ${j.status==='done'?'ok':''}">${esc(j.status==='done'?'Done in Workiz':(j.status||''))}</span></div></div>
+          <div><a href="dashboard.html#booking=${encodeURIComponent(j.id)}">Open →</a></div></div>`; }).join('')+`</div>`;
+    }).join(''):(loadFailed?'':((chip!=='all'||wf||asg!=='all')?`<div class="empty">No open jobs match these filters.</div>`:`<div class="empty">🎉 No open jobs. Everything is filed.</div>`)));
+}
+
+/* ---------- workers ---------- */
+function revRowHtml(r,showWorker){
+  const b=revBooking[r.booking_id]||{}, eff=Number(r.price_effect||0);
+  const kind={removed:'Not done',added:'Added',repriced:'Price changed'}[r.kind]||r.kind;
+  const price=r.kind==='removed'?`was ${d0(r.standard_price)}`:`standard ${d0(r.standard_price)} → charged ${d0(r.charged_price)}`;
+  return `<div class="rev ${r.flagged?'flagged':''}" data-rev="${esc(r.id)}"><div>
+      <div class="top1"><span class="pill ${r.kind==='removed'?'warn':''}">${esc(kind)}</span><b>${esc(r.item_label||r.item_key)}</b>
+        <span class="muted">${price}</span><span class="eff ${eff<0?'neg':'pos'}">${eff<0?'−':'+'}${d0(Math.abs(eff))}</span>
+        ${r.flagged?'<span class="pill warn">⚑ price differs from standard</span>':''}
+        ${r.workiz_sync==='error'?'<span class="pill bad">Workiz not updated</span>':r.workiz_sync==='pending'?'<span class="pill warn">Workiz pending</span>':''}</div>
+      <div class="note">“${esc(r.note)}”</div>
+      <div class="meta">${showWorker?esc(workerName(r.worker_id))+' · ':''}${b.job_number?`#${esc(b.job_number)} `:''}${esc(b.customer_name||'')}${b.service_date?' · job on '+esc(dlabel(b.service_date)):''} · changed ${esc(new Date(r.created_at).toLocaleString())}
+        ${r.reviewed_at?` · <b>Reviewed${r.reviewed_by?' by '+esc(r.reviewed_by):''} ${esc(new Date(r.reviewed_at).toLocaleDateString())}</b>`:''}</div>
+      </div><div>${r.reviewed_at?'':`<button class="btn" data-reviewed="${esc(r.id)}">Reviewed</button>`}
+        ${b&&r.booking_id?`<div style="margin-top:6px"><a href="dashboard.html#booking=${encodeURIComponent(r.booking_id)}">Job →</a></div>`:''}</div></div>`;
+}
+async function loadWorkerData(){
+  if(!selWorker){ wData=null; return; }
+  const [day,filed,allFiled]=await Promise.all([
+    get(`bookings?select=*&assigned_worker_id=eq.${selWorker}&service_date=eq.${wDate}&order=time_slot.asc`),
+    get(`bookings?select=*&assigned_worker_id=eq.${selWorker}&filed_at=not.is.null&order=filed_at.desc&limit=30`),
+    get(`bookings?select=pay_total&assigned_worker_id=eq.${selWorker}&filed_at=not.is.null`)
+  ]);
+  wData={day,filed,earned:Math.round(allFiled.reduce((t,x)=>t+Number(x.pay_total||0),0)*100)/100,filedCount:allFiled.length};
+}
+function payDetail(j){
+  const bits=[`kitchen ${j.work_minutes||0} min × $${j.rate_kitchen_used??'?'}/h = ${usd(j.pay_kitchen)}`,`driving ${j.drive_minutes||0} min × $${j.rate_drive_used??'?'}/h = ${usd(j.pay_drive)}`];
+  if(+j.gas) bits.push(`gas ${usd(j.gas)}`); if(+j.tolls) bits.push(`tolls ${usd(j.tolls)}`);
+  return bits.join(' · ');
+}
+function renderWorkers(){
+  const w=workers.find(x=>x.id===selWorker);
+  let html=`<div class="toolbar"><select id="wSel"><option value="">Choose a worker…</option>${workers.map(x=>`<option value="${esc(x.id)}" ${x.id===selWorker?'selected':''}>${esc(x.name)}</option>`).join('')}</select>
+    <input type="date" id="wDate" value="${esc(wDate)}"></div>`;
+  if(!w||!wData){ $('#view').innerHTML=html+`<div class="empty">Pick a worker to see their jobs, earnings, rates and changes.</div>`; return; }
+  const open=openJobs.filter(j=>j.assigned_worker_id===w.id), od=open.filter(j=>bucket(j)==='overdue').length;
+  const mine=revisions.filter(r=>r.worker_id===w.id);
+  html+=`<div class="stats"><div class="stat"><div class="l">Earned (filed jobs)</div><div class="v" id="wEarned">${usd(wData.earned)}</div></div>
+      <div class="stat"><div class="l">Jobs filed</div><div class="v">${wData.filedCount}</div></div>
+      <div class="stat"><div class="l">Open jobs</div><div class="v" style="${od?'color:#FF8A8A':''}">${open.length}${od?` <span style="font-size:13px">(${od} overdue)</span>`:''}</div></div>
+      <div class="stat"><div class="l">Unreviewed changes</div><div class="v">${mine.filter(r=>!r.reviewed_at).length}</div></div></div>
+    <div class="panel"><div class="h2" style="margin-top:0">Pay rates</div><div class="rates">
+      <label>Kitchen rate ($/hour)<input type="number" id="rK" min="0" max="500" step="0.5" value="${esc(w.hourly_rate??30)}"></label>
+      <label>Driving rate ($/hour)<input type="number" id="rD" min="0" max="500" step="0.5" value="${esc(w.drive_rate??25)}"></label>
+      <button class="btn" id="saveRates">Save rates</button><span id="rateMsg" class="muted"></span></div>
+      <div class="muted" style="font-size:12.5px;margin-top:8px">New rates apply to jobs filed from now on. Jobs already filed keep the pay that was locked in.</div></div>
+    <div class="h2">${esc(w.name)}’s jobs on ${esc(dlabel(wDate))}</div><div class="group" id="wDay">`
+    +(wData.day.length?wData.day.map(j=>{ const rv=revisions.filter(r=>r.booking_id===j.id);
+      return `<div class="jline" data-wjob="${esc(j.id)}"><div class="t"><b>${j.job_number?`#${esc(j.job_number)} `:''}${esc(j.customer_name)}</b><span class="muted">${esc(tlabel(j.time_slot))}</span>
+        <span class="pill ${j.filed_at?'ok':'warn'}">${j.filed_at?'Filed':'Open'}</span>${j.filed_at?`<b>${usd(j.pay_total)}</b>`:''}
+        ${rv.length?`<span class="pill warn">${rv.length} change${rv.length>1?'s':''}</span>`:''}<a href="dashboard.html#booking=${encodeURIComponent(j.id)}" style="margin-left:auto">Open →</a></div>
+        <div class="det">${esc(svc(j))}${j.filed_at?` · paid by: ${esc(PAYN[j.payment_method]||j.payment_method||'—')} · ${esc(payDetail(j))}`:` · ${d0(owedOf(j))} still owed`}</div></div>`; }).join('')
+      :`<div class="empty">No jobs assigned on this date.</div>`)+`</div>
+    <div class="h2">Recently filed (last 30)</div><div class="group" id="wFiled">`
+    +(wData.filed.length?wData.filed.map(j=>`<div class="jline"><div class="t"><b>${j.job_number?`#${esc(j.job_number)} `:''}${esc(j.customer_name)}</b><span class="muted">${esc(dlabel(j.service_date))}</span><b style="margin-left:auto">${usd(j.pay_total)}</b></div><div class="det">${esc(payDetail(j))}</div></div>`).join(''):`<div class="empty">Nothing filed yet.</div>`)+`</div>
+    <div class="h2">Everything ${esc(w.name)} changed on site</div><div class="group" id="wRevs">`
+    +(mine.length?mine.map(r=>revRowHtml(r,false)).join(''):`<div class="empty">No changes.</div>`)+`</div>`;
+  $('#view').innerHTML=html;
+}
+
+/* ---------- payments to collect ---------- */
+/* Filed jobs where money is still owed — the worker marked "didn't pay yet" or took only part.
+   The secretary records how it was finally paid (Zelle/cash/check/card charged elsewhere). */
+function renderCollect(){
+  const q=locQuery.trim().toLowerCase();
+  const list=collectJobs.filter(j=>(!wf||j.assigned_worker_id===wf)&&(!q||`${j.market||''} ${j.address||''}`.toLowerCase().includes(q)));
+  const total=list.reduce((s,j)=>s+owedOf(j),0);
+  $('#view').innerHTML=`<div class="chips"><span class="locbox">🔎 <input id="locSearch" placeholder="Search location — city or address" value="${esc(locQuery)}"></span>
+      <span class="muted" style="font-size:13px;margin-left:auto">${list.length} job${list.length===1?'':'s'} · <b style="color:var(--blue)">${d0(total)} to collect</b></span></div>
+    <div class="group">`
+    +(list.length?list.map(j=>{
+      const owed=owedOf(j), w=workers.find(x=>x.id===j.assigned_worker_id);
+      const how=j.payment_method==='unpaid'?'Worker marked “didn’t pay yet”':`Partly paid (${esc(PAYN[j.payment_method]||j.payment_method||'—')})`;
+      return `<div class="collectrow" data-pay-row="${esc(j.id)}">
+        <div class="when"><span class="pill" style="background:var(--blue);color:#fff">To collect</span><small style="display:block;color:var(--muted);margin-top:3px">${esc(dlabel(j.service_date))}</small></div>
+        <div><b>${j.job_number?`#${esc(j.job_number)} `:''}${esc(j.customer_name)}</b>
+          <div class="muted" style="font-size:12.5px">${esc(j.market||'')}${w?` · ${esc(w.name)}`:''}</div>
+          <div class="muted" style="font-size:12px;margin-top:2px">${how}</div></div>
+        <div><span class="owed">${d0(owed)} owed</span>
+          <div class="recbox" style="margin-top:6px">
+            <select data-rec-method><option value="zelle">Zelle</option><option value="cash">Cash</option><option value="check">Check</option><option value="card">Card charged</option></select>
+            <input type="number" data-rec-amount min="0" step="1" value="${owed}" aria-label="Amount">
+            <button class="btn" data-rec-go="${esc(j.id)}">Record payment</button>
+            <span class="recmsg muted" style="font-size:12px"></span>
+          </div></div>
+        <div><a href="dashboard.html#booking=${encodeURIComponent(j.id)}">Open →</a></div>
+      </div>`;
+    }).join(''):(loadFailed?'':`<div class="empty">✓ Nothing to collect. Every filed job is paid.</div>`))
+    +`</div>`;
+}
+async function recordCollect(id, btn){
+  const row=btn.closest('[data-pay-row]'), msg=row.querySelector('.recmsg');
+  const method=row.querySelector('[data-rec-method]').value;
+  const amt=Number(row.querySelector('[data-rec-amount]').value);
+  if(!(amt>0)){ msg.textContent='Enter an amount.'; msg.style.color='var(--orange)'; return; }
+  btn.disabled=true;
+  const j=collectJobs.find(x=>x.id===id);
+  // "card" here means a card charged outside this app; record it as offline so totals + Workiz stay right.
+  const newOffline=(+j.offline_paid||0)+amt;
+  const r=await fetch(`${SUPABASE_URL}/rest/v1/bookings?id=eq.${id}`,{method:'PATCH',headers:H({'Content-Type':'application/json',Prefer:'return=minimal'}),body:JSON.stringify({offline_paid:newOffline,offline_method:method})});
+  if(!r.ok){ btn.disabled=false; msg.textContent='Could not save — try again.'; msg.style.color='var(--orange)'; return; }
+  j.offline_paid=newOffline; j.offline_method=method;
+  // mirror to Workiz (fire-and-forget); if it now covers the job, finalizeIfPaid there marks it Done
+  fetch(`${SUPABASE_URL}/functions/v1/workiz-push-payment`,{method:'POST',headers:H({'Content-Type':'application/json'}),body:JSON.stringify({booking_id:id,event:'offline',amount:amt,method})}).catch(()=>{});
+  if(owedOf(j)<=0) collectJobs=collectJobs.filter(x=>x.id!==id);   // fully collected → leave the list
+  renderBadges(); render();
+}
+
+/* ---------- revisions ---------- */
+function renderRevs(){
+  const f={unreviewed:r=>!r.reviewed_at,flagged:r=>r.flagged,all:()=>true}[revFilter];
+  const lens=r=>!wf||r.worker_id===wf;
+  const list=revisions.filter(r=>f(r)&&lens(r)), n=revisions.filter(r=>!r.reviewed_at&&lens(r)).length;
+  const b=(k,l)=>`<button class="chip ${revFilter===k?'on':''}" data-rf="${k}">${l}</button>`;
+  $('#view').innerHTML=`<div class="chips">${b('unreviewed',`Unreviewed (${n})`)}${b('flagged','Flagged prices only')}${b('all','All')}</div>
+    <div class="group" id="revList">${list.length?list.map(r=>revRowHtml(r,true)).join(''):`<div class="empty">${revFilter==='unreviewed'?'✓ Nothing waiting for review.':'No changes to show.'}</div>`}</div>`;
+}
+async function markReviewed(id){
+  const now=new Date().toISOString();
+  const r=await fetch(`${SUPABASE_URL}/rest/v1/job_revisions?id=eq.${id}`,{method:'PATCH',headers:H({'Content-Type':'application/json',Prefer:'return=minimal'}),body:JSON.stringify({reviewed_at:now,reviewed_by:staffEmail||'office'})});
+  if(!r.ok){ alert('Could not mark that as reviewed. Please try again.'); return; }
+  const row=revisions.find(x=>x.id===id); if(row){ row.reviewed_at=now; row.reviewed_by=staffEmail||'office'; }
+  renderBadges(); render();
+}
+
+/* ---------- shell ---------- */
+function render(){
+  document.querySelectorAll('#tabs button').forEach(b=>b.classList.toggle('on',b.dataset.tab===tab));
+  if(tab==='open') renderOpen(); else if(tab==='pay') renderCollect(); else if(tab==='workers') renderWorkers(); else renderRevs();
+  if(loadFailed) $('#view').insertAdjacentHTML('afterbegin',`<div id="loadWarn" class="panel" style="border-color:var(--red);color:var(--red)"><b>Some information could not be loaded.</b> What you see may be incomplete — please reload the page. If it keeps happening, sign out and back in.</div>`);
+}
+$('#tabs').addEventListener('click',async e=>{ const b=e.target.closest('button'); if(!b) return; tab=b.dataset.tab; if(tab==='workers'&&selWorker&&!wData) await loadWorkerData(); render(); });
+$('#view').addEventListener('click',async e=>{
+  const t=e.target.closest('button,a'); if(!t) return;
+  if(t.dataset.chip){ chip=t.dataset.chip; render(); }
+  else if(t.dataset.asg){ asg=t.dataset.asg; wf=''; render(); }
+  else if(t.dataset.rf){ revFilter=t.dataset.rf; render(); }
+  else if(t.dataset.reviewed){ markReviewed(t.dataset.reviewed); }
+  else if(t.dataset.recGo){ recordCollect(t.dataset.recGo, t); }
+  else if(t.dataset.openworker){ e.preventDefault(); selWorker=t.dataset.openworker; tab='workers'; await loadWorkerData(); render(); }
+  else if(t.id==='saveRates'){
+    const k=Number($('#rK').value), d=Number($('#rD').value), msg=$('#rateMsg');
+    if(!(k>=0&&k<=500)||!(d>=0&&d<=500)||$('#rK').value===''||$('#rD').value===''){ msg.textContent='Enter rates between 0 and 500.'; msg.style.color='var(--orange)'; return; }
+    t.disabled=true;
+    const r=await fetch(`${SUPABASE_URL}/rest/v1/workers?id=eq.${selWorker}`,{method:'PATCH',headers:H({'Content-Type':'application/json',Prefer:'return=minimal'}),body:JSON.stringify({hourly_rate:k,drive_rate:d})});
+    t.disabled=false;
+    if(r.ok){ const w=workers.find(x=>x.id===selWorker); w.hourly_rate=k; w.drive_rate=d; msg.textContent='Saved ✓'; msg.style.color='var(--green)'; }
+    else { msg.textContent='Could not save — please try again.'; msg.style.color='var(--orange)'; }
+  }
+});
+$('#view').addEventListener('input',e=>{
+  if(e.target.id==='locSearch'){
+    locQuery=e.target.value; const pos=e.target.selectionStart; render();
+    const box=$('#locSearch'); if(box){ box.focus(); try{ box.setSelectionRange(pos,pos); }catch(_){}}
+  }
+});
+// Top-bar worker lens: filters every tab at once.
+$('#workerLens').addEventListener('change',e=>{ wf=e.target.value; asg='all'; renderBadges(); render(); });
+$('#view').addEventListener('change',async e=>{
+  if(e.target.id==='showDone'){ showDoneNoWorker=e.target.checked; renderBadges(); render(); }
+  else if(e.target.id==='wSel'){ selWorker=e.target.value; wData=null; await loadWorkerData(); render(); }
+  else if(e.target.id==='wDate'){ wDate=e.target.value||todayStr(); await loadWorkerData(); render(); }
+});
+$('#signout').addEventListener('click',e=>{ e.preventDefault(); PKAuth.logout(); });
+
+async function start(){
+  // Staff only: a logged-in WORKER must not use this page (the database also refuses them the data).
+  const isW=await fetch(`${SUPABASE_URL}/rest/v1/rpc/is_worker`,{method:'POST',headers:H({'Content-Type':'application/json'}),body:'{}'});
+  if(!isW.ok||(await isW.json())===true){ $('#blocked').style.display='block'; return; }
+  try{ const u=await (await fetch(`${SUPABASE_URL}/auth/v1/user`,{headers:H()})).json(); staffEmail=u.email||''; }catch(e){}
+  $('#app').style.display='block';
+  await loadAll(); render();
+}
+PKAuth.protect(start);
+</script>
+</body>
+</html>
