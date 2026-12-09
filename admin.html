@@ -99,6 +99,57 @@
   .rev .eff{font-weight:800}
   .rev .eff.neg{color:var(--red)} .rev .eff.pos{color:#1F7A38}
   @media (max-width:760px){ .row{grid-template-columns:1fr} .rev{grid-template-columns:1fr} }
+
+  /* ---- Schedule tab (calendar) ---- */
+  .schedbar{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:14px}
+  .viewtabs{display:flex;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:3px}
+  .viewtabs button{font-family:inherit;font-size:13.5px;font-weight:600;border:none;background:none;color:var(--muted);padding:7px 16px;border-radius:7px;cursor:pointer}
+  .viewtabs button.on{background:var(--teal);color:#fff}
+  .snav{display:flex;align-items:center;gap:8px}
+  .snav button{width:34px;height:34px;border:1px solid var(--line);background:var(--card);border-radius:9px;cursor:pointer;font-size:16px;color:var(--ink);font-family:inherit}
+  .snav button:hover{border-color:var(--teal);color:var(--teal)}
+  .snav .today{width:auto;padding:0 14px;font-size:13px;font-weight:600}
+  .speriod{font-size:18px;font-weight:800;min-width:180px}
+  .schedfilters{margin-left:auto;display:flex;gap:10px;flex-wrap:wrap}
+  .schedfilters select{font-family:inherit;font-size:13.5px;padding:8px 12px;border:1.5px solid var(--line);border-radius:9px;background:var(--card);color:inherit;cursor:pointer}
+  .statrow{display:flex;gap:7px;flex-wrap:wrap;margin-bottom:12px;align-items:center}
+  .schednote{font-size:12.5px;color:var(--muted);margin-bottom:12px}.schednote b{color:var(--ink)}
+  .monthgrid{display:grid;grid-template-columns:repeat(7,1fr);gap:6px;background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:10px;box-shadow:var(--shadow)}
+  .dow{text-align:center;font-size:11px;font-weight:700;letter-spacing:.06em;color:var(--muted);padding:6px 0;text-transform:uppercase}
+  .mcell{min-height:96px;border:1px solid var(--line);border-radius:9px;padding:6px;display:flex;flex-direction:column;gap:3px;background:var(--paper)}
+  .mcell.pad{background:var(--mist);border-color:transparent}
+  .mcell .dn{font-size:12px;font-weight:700;font-variant-numeric:tabular-nums;color:var(--muted)}
+  .mcell.today .dn{background:var(--teal);color:#fff;width:22px;height:22px;border-radius:50%;display:grid;place-items:center}
+  .mjob{font-size:10.5px;padding:2px 5px;border-radius:5px;background:var(--teal-soft);color:var(--teal-dark);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer;border-left:2px solid var(--teal)}
+  .mjob.sUnassigned{border-left-color:var(--red)} .mjob.sAttn{border-left-color:var(--orange)} .mjob.sGood{border-left-color:var(--green)}
+  .mmore{font-size:10px;color:var(--muted);cursor:pointer}
+  .weekgrid{display:grid;grid-template-columns:56px repeat(7,1fr);gap:0;background:var(--card);border:1px solid var(--line);border-radius:var(--radius);overflow:hidden;box-shadow:var(--shadow)}
+  .weekgrid .corner{border-bottom:1px solid var(--line);border-right:1px solid var(--line)}
+  .whead{text-align:center;padding:8px 4px;border-bottom:1px solid var(--line);border-right:1px solid var(--line);font-size:12px}
+  .whead .wd{font-weight:700}.whead .wn{color:var(--muted);font-size:11px}
+  .whead.today .wn{color:var(--teal);font-weight:700}
+  .whour{font-size:10.5px;color:var(--muted);text-align:right;padding:4px 6px 0 0;border-right:1px solid var(--line);border-bottom:1px solid var(--line);font-variant-numeric:tabular-nums}
+  .wslot{border-right:1px solid var(--line);border-bottom:1px solid var(--line);min-height:36px;padding:2px}
+  .wjob{font-size:10px;padding:2px 4px;border-radius:4px;background:var(--teal-soft);color:var(--teal-dark);cursor:pointer;margin-bottom:2px;border-left:2px solid var(--teal);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .wjob.sUnassigned{border-left-color:var(--red)} .wjob.sAttn{border-left-color:var(--orange)} .wjob.sGood{border-left-color:var(--green)}
+  .daywrap{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);overflow:hidden;box-shadow:var(--shadow)}
+  .dayrow{display:grid;grid-template-columns:70px 1fr;border-bottom:1px solid var(--line)}
+  .dayrow:last-child{border-bottom:none}
+  .dhour{padding:10px 12px;font-size:12px;color:var(--muted);border-right:1px solid var(--line);font-variant-numeric:tabular-nums;text-align:right}
+  .dslot{padding:6px;display:flex;flex-direction:column;gap:5px;min-height:44px}
+  .djob{display:flex;align-items:center;gap:10px;padding:9px 12px;border-radius:9px;background:var(--card);border:1px solid var(--line);border-left:3px solid var(--teal);cursor:pointer}
+  .djob:hover{background:var(--mist)}
+  .djob.sUnassigned{border-left-color:var(--red)} .djob.sAttn{border-left-color:var(--orange)} .djob.sGood{border-left-color:var(--green)}
+  .djob .jt{font-weight:600;font-size:14px}
+  .djob .jm{font-size:12.5px;color:var(--muted)}
+  .djob .jright{margin-left:auto;text-align:right}
+  .sbadge{font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.03em;padding:2px 7px;border-radius:99px}
+  .sbadge.sUnassigned{background:color-mix(in srgb,var(--red) 16%,transparent);color:var(--red)}
+  .sbadge.sAttn{background:color-mix(in srgb,var(--orange) 18%,transparent);color:var(--orange)}
+  .sbadge.sGood{background:var(--teal-soft);color:var(--teal-dark)}
+  .sbadge.sOpen{background:color-mix(in srgb,var(--blue) 15%,transparent);color:var(--blue)}
+  @media (max-width:880px){ .schedfilters{width:100%;margin-left:0} .speriod{min-width:auto} }
+  @media (max-width:620px){ .weekgrid,.monthgrid{overflow-x:auto} }
 </style>
 </head>
 <body>
@@ -124,6 +175,7 @@
       <span class="lenshint muted" id="lensHint"></span>
     </div>
     <div class="tabs" id="tabs">
+      <button data-tab="sched">Schedule <span class="badge zero" id="bSched">0</span></button>
       <button data-tab="open" class="on">Open jobs <span class="badge zero" id="bOpen">0</span></button>
       <button data-tab="pay">Payments to collect <span class="badge collect zero" id="bPay">0</span></button>
       <button data-tab="workers">Workers</button>
@@ -150,6 +202,13 @@ let workers=[], openJobs=[], revisions=[], revBooking={};   // revBooking: booki
 let tab='open', chip='all', asg='all', wf='', showDoneNoWorker=false, revFilter='unreviewed';   // asg: all|assigned|unassigned; wf: the top-bar worker lens — a worker id, or '' for all workers; applies to every tab
 let locQuery='';          // location search text (open jobs)
 let collectJobs=[];       // filed jobs that still owe the office money
+let filedJobs=[];         // ALL filed jobs, every worker, newest first (feeds Schedule status filters)
+let filedQuery='';        // (retained) search text for the filed-jobs list helper
+// Schedule tab state
+let schedView='month';                 // day | week | month
+let schedCursor=new Date();            // the date the calendar is centered on
+let schedStatus={unassigned:true,open:true,good:true,attn:true};  // which status chips are on
+let schedMarket='';                    // location filter (market)
 let selWorker='', wDate=todayStr(), wData=null, staffEmail='';
 
 /* ---------- data ---------- */
@@ -167,14 +226,16 @@ async function get(path){
 async function loadAll(){
   loadFailed=false;
   const cols='id,job_number,customer_name,phone,address,market,base,size,sink_count,island,addons,service_date,time_slot,status,assigned_worker_id,estimate,adjustment,discount_type,discount_value,deposit_paid,balance_charged,cash_collected,offline_paid,workiz_job_id';
-  const [w,o,r,c]=await Promise.all([
+  const [w,o,r,c,f]=await Promise.all([
     get('workers?select=id,name,phone,hourly_rate,drive_rate,status&order=name.asc'),
     get(`bookings?select=${cols}&filed_at=is.null&status=neq.declined&order=service_date.asc`),
     get('job_revisions?select=*&order=created_at.desc&limit=500'),
     // Filed jobs (money was NOT finished in the field) that the office still has to collect.
-    get(`bookings?select=${cols},filed_at,payment_method,paid_in_full&filed_at=not.is.null&paid_in_full=is.false&order=filed_at.desc&limit=500`)
+    get(`bookings?select=${cols},filed_at,payment_method,paid_in_full&filed_at=not.is.null&paid_in_full=is.false&order=filed_at.desc&limit=500`),
+    // ALL filed jobs, newest first — the Filed jobs tab.
+    get(`bookings?select=${cols},filed_at,payment_method,paid_in_full,pay_total,fix_request,fix_requested_at&filed_at=not.is.null&order=filed_at.desc&limit=500`)
   ]);
-  workers=w; openJobs=o; revisions=r;
+  workers=w; openJobs=o; revisions=r; filedJobs=f||[];
   collectJobs=(c||[]).filter(j=>owedOf(j)>0);   // only ones that actually still owe
   const ids=[...new Set(r.map(x=>x.booking_id))];
   revBooking={};
@@ -193,6 +254,9 @@ function renderBadges(){
   $('#bPay').textContent=nPay; $('#bPay').classList.toggle('zero',nPay===0);
   const overdue=visibleOpen().filter(j=>bucket(j)==='overdue'&&inLens(j.assigned_worker_id)).length;
   $('#bOpen').textContent=overdue; $('#bOpen').classList.toggle('zero',overdue===0);
+  // Schedule badge counts filed jobs that need attention (fix request, money owed, or unreviewed change) within the lens.
+  const nAttn=filedJobs.filter(j=>inLens(j.assigned_worker_id)&&(j.fix_request||owedOf(j)>0||hasUnreviewedRev(j.id))).length;
+  const bS=$('#bSched'); if(bS){ bS.textContent=nAttn; bS.classList.toggle('zero',nAttn===0); }
 }
 // Keep the top-bar worker dropdown's options and selection in step with the loaded workers.
 function syncLens(){
@@ -277,7 +341,7 @@ async function loadWorkerData(){
   if(!selWorker){ wData=null; return; }
   const [day,filed,allFiled]=await Promise.all([
     get(`bookings?select=*&assigned_worker_id=eq.${selWorker}&service_date=eq.${wDate}&order=time_slot.asc`),
-    get(`bookings?select=*&assigned_worker_id=eq.${selWorker}&filed_at=not.is.null&order=filed_at.desc&limit=30`),
+    get(`bookings?select=*&assigned_worker_id=eq.${selWorker}&filed_at=not.is.null&order=filed_at.desc&limit=100`),
     get(`bookings?select=pay_total&assigned_worker_id=eq.${selWorker}&filed_at=not.is.null`)
   ]);
   wData={day,filed,earned:Math.round(allFiled.reduce((t,x)=>t+Number(x.pay_total||0),0)*100)/100,filedCount:allFiled.length};
@@ -310,7 +374,7 @@ function renderWorkers(){
         ${rv.length?`<span class="pill warn">${rv.length} change${rv.length>1?'s':''}</span>`:''}<a href="dashboard.html#booking=${encodeURIComponent(j.id)}" style="margin-left:auto">Open →</a></div>
         <div class="det">${esc(svc(j))}${j.filed_at?` · paid by: ${esc(PAYN[j.payment_method]||j.payment_method||'—')} · ${esc(payDetail(j))}`:` · ${d0(owedOf(j))} still owed`}</div></div>`; }).join('')
       :`<div class="empty">No jobs assigned on this date.</div>`)+`</div>
-    <div class="h2">Recently filed (last 30)</div><div class="group" id="wFiled">`
+    <div class="h2">Recently filed (last 100)</div><div class="group" id="wFiled">`
     +(wData.filed.length?wData.filed.map(j=>`<div class="jline"><div class="t"><b>${j.job_number?`#${esc(j.job_number)} `:''}${esc(j.customer_name)}</b><span class="muted">${esc(dlabel(j.service_date))}</span><b style="margin-left:auto">${usd(j.pay_total)}</b></div><div class="det">${esc(payDetail(j))}</div></div>`).join(''):`<div class="empty">Nothing filed yet.</div>`)+`</div>
     <div class="h2">Everything ${esc(w.name)} changed on site</div><div class="group" id="wRevs">`
     +(mine.length?mine.map(r=>revRowHtml(r,false)).join(''):`<div class="empty">No changes.</div>`)+`</div>`;
@@ -365,6 +429,169 @@ async function recordCollect(id, btn){
   renderBadges(); render();
 }
 
+/* ---------- schedule (calendar) ---------- */
+const MONTHS=['January','February','March','April','May','June','July','August','September','October','November','December'];
+const DOW=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
+const pad2=n=>String(n).padStart(2,'0');
+const ymd=d=>`${d.getFullYear()}-${pad2(d.getMonth()+1)}-${pad2(d.getDate())}`;
+const parseYMD=s=>{const [y,m,dd]=s.split('-').map(Number);return new Date(y,m-1,dd);};
+// Does this booking have an on-site change the office hasn't reviewed yet?
+function hasUnreviewedRev(id){ return revisions.some(r=>r.booking_id===id&&!r.reviewed_at); }
+// One status per job: unassigned | open | good | attn.
+function jobStatus(j){
+  if(!j.filed_at) return j.assigned_worker_id ? 'open' : 'unassigned';
+  if(j.fix_request || owedOf(j)>0 || hasUnreviewedRev(j.id)) return 'attn';
+  return 'good';
+}
+const STATUS_CLASS={unassigned:'sUnassigned',open:'sOpen',good:'sGood',attn:'sAttn'};
+const STATUS_LABEL={unassigned:'Unassigned',open:'Open',good:'Filed ✓',attn:'Needs attention'};
+// All jobs for the calendar = open jobs + filed jobs, de-duped by id.
+function schedAll(){
+  const map=new Map();
+  openJobs.forEach(j=>map.set(j.id,j));
+  filedJobs.forEach(j=>{ if(!map.has(j.id)) map.set(j.id,j); });
+  return [...map.values()];
+}
+function schedVisible(){
+  return schedAll().filter(j=>{
+    if(!j.service_date) return false;
+    if(schedMarket && j.market!==schedMarket) return false;
+    if(wf && j.assigned_worker_id!==wf) return false;   // top-bar worker lens
+    const st=jobStatus(j);
+    return schedStatus[st];
+  });
+}
+function jobChipClass(j){ return STATUS_CLASS[jobStatus(j)]||'sGood'; }
+function renderSched(){
+  const w=workers; // for name lookups (workerName uses `workers`)
+  // market options
+  const markets=[...new Set(schedAll().map(j=>j.market).filter(Boolean))].sort();
+  const marketSel=`<select id="schedMarket"><option value="">All locations</option>`
+    +markets.map(m=>`<option value="${esc(m)}" ${m===schedMarket?'selected':''}>${esc(m)}</option>`).join('')+`</select>`;
+  const vtab=(k,l)=>`<button data-sv="${k}" class="${schedView===k?'on':''}">${l}</button>`;
+  const stChip=(k,l)=>`<button class="chip ${schedStatus[k]?'on':''}" data-sstatus="${k}">${l}</button>`;
+  let html=`<div class="schedbar">
+      <div class="viewtabs" id="schedViewTabs">${vtab('day','Day')}${vtab('week','Week')}${vtab('month','Month')}</div>
+      <div class="snav"><button id="schedPrev" aria-label="Previous">‹</button><button class="today" id="schedToday">Today</button><button id="schedNext" aria-label="Next">›</button></div>
+      <div class="speriod" id="schedPeriod">—</div>
+      <div class="schedfilters">${marketSel}</div>
+    </div>
+    <div class="statrow"><span class="lbl" style="font-size:12.5px;font-weight:800;letter-spacing:.03em;text-transform:uppercase;color:var(--muted)">Show</span>
+      ${stChip('unassigned','Unassigned')}${stChip('open','Open / upcoming')}${stChip('good','Filed — all good')}${stChip('attn','Filed — needs attention')}</div>
+    <div class="schednote" id="schedNote"></div>
+    <div id="schedArea"></div>`;
+  $('#view').innerHTML=html;
+  drawSched();
+}
+function drawSched(){
+  document.querySelectorAll('#schedViewTabs button').forEach(b=>b.classList.toggle('on',b.dataset.sv===schedView));
+  if(schedView==='month') schedMonth();
+  else if(schedView==='week') schedWeek();
+  else schedDay();
+  const vis=schedVisible();
+  const attn=vis.filter(j=>jobStatus(j)==='attn').length, un=vis.filter(j=>jobStatus(j)==='unassigned').length;
+  $('#schedNote').innerHTML=`Showing <b>${vis.length}</b> job${vis.length===1?'':'s'}${schedMarket?` in ${esc(schedMarket)}`:''}${wf?` for ${esc(workerName(wf))}`:''}`
+    +`${un?` · <b style="color:var(--red)">${un} unassigned</b>`:''}${attn?` · <b style="color:var(--orange)">${attn} need attention</b>`:''}.`;
+}
+function jobHref(j){ return `dashboard.html#booking=${encodeURIComponent(j.id)}`; }
+function schedShift(dir){
+  if(schedView==='month') schedCursor.setMonth(schedCursor.getMonth()+dir);
+  else if(schedView==='week') schedCursor.setDate(schedCursor.getDate()+7*dir);
+  else schedCursor.setDate(schedCursor.getDate()+dir);
+  schedCursor=new Date(schedCursor); drawSched();
+}
+function schedMonth(){
+  const y=schedCursor.getFullYear(), m=schedCursor.getMonth();
+  $('#schedPeriod').textContent=`${MONTHS[m]} ${y}`;
+  const first=new Date(y,m,1), startPad=first.getDay(), days=new Date(y,m+1,0).getDate();
+  const byDay={}; schedVisible().forEach(j=>{ (byDay[j.service_date]=byDay[j.service_date]||[]).push(j); });
+  let html='<div class="monthgrid">'+DOW.map(d=>`<div class="dow">${d}</div>`).join('');
+  for(let i=0;i<startPad;i++) html+='<div class="mcell pad"></div>';
+  const todayS=ymd(new Date());
+  for(let d=1;d<=days;d++){
+    const key=ymd(new Date(y,m,d));
+    const jobs=(byDay[key]||[]).sort((a,b)=>(a.time_slot||'').localeCompare(b.time_slot||''));
+    html+=`<div class="mcell ${key===todayS?'today':''}"><div class="dn">${d}</div>`;
+    jobs.slice(0,3).forEach(j=>html+=`<a class="mjob ${jobChipClass(j)}" href="${jobHref(j)}">${esc(tlabel(j.time_slot))} ${esc(j.customer_name||'')}</a>`);
+    if(jobs.length>3) html+=`<div class="mmore" data-schedday="${key}">+${jobs.length-3} more</div>`;
+    html+='</div>';
+  }
+  html+='</div>';
+  $('#schedArea').innerHTML=html;
+}
+function schedWeek(){
+  const start=new Date(schedCursor); start.setDate(start.getDate()-start.getDay());
+  const end=new Date(start); end.setDate(end.getDate()+6);
+  $('#schedPeriod').textContent=`${MONTHS[start.getMonth()].slice(0,3)} ${start.getDate()} – ${MONTHS[end.getMonth()].slice(0,3)} ${end.getDate()}`;
+  const todayS=ymd(new Date());
+  const days=[...Array(7)].map((_,i)=>{const d=new Date(start);d.setDate(d.getDate()+i);return d;});
+  const byCell={}; schedVisible().forEach(j=>{ const h=(j.time_slot||'08:00').split(':')[0]; const k=`${j.service_date}_${h}`; (byCell[k]=byCell[k]||[]).push(j); });
+  let html='<div class="weekgrid"><div class="corner"></div>';
+  days.forEach(d=>html+=`<div class="whead ${ymd(d)===todayS?'today':''}"><div class="wd">${DOW[d.getDay()]}</div><div class="wn">${MONTHS[d.getMonth()].slice(0,3)} ${d.getDate()}</div></div>`);
+  for(let h=8;h<=22;h++){
+    html+=`<div class="whour">${tlabel(pad2(h)+':00')}</div>`;
+    days.forEach(d=>{
+      const jobs=(byCell[`${ymd(d)}_${pad2(h)}`]||[]);
+      html+='<div class="wslot">'+jobs.map(j=>`<a class="wjob ${jobChipClass(j)}" href="${jobHref(j)}">${esc(j.customer_name||'')}</a>`).join('')+'</div>';
+    });
+  }
+  html+='</div>';
+  $('#schedArea').innerHTML=html;
+}
+function schedDay(){
+  $('#schedPeriod').textContent=`${DOW[schedCursor.getDay()]}, ${MONTHS[schedCursor.getMonth()]} ${schedCursor.getDate()}`;
+  const key=ymd(schedCursor);
+  const jobs=schedVisible().filter(j=>j.service_date===key).sort((a,b)=>(a.time_slot||'').localeCompare(b.time_slot||''));
+  if(!jobs.length){ $('#schedArea').innerHTML='<div class="daywrap"><div class="empty">No jobs on this day. Use ‹ › to change the date.</div></div>'; return; }
+  const byHour={}; jobs.forEach(j=>{ const h=(j.time_slot||'08:00').split(':')[0]; (byHour[h]=byHour[h]||[]).push(j); });
+  let html='<div class="daywrap">';
+  for(let h=8;h<=22;h++){
+    const list=byHour[pad2(h)]||[]; if(!list.length) continue;
+    html+=`<div class="dayrow"><div class="dhour">${tlabel(pad2(h)+':00')}</div><div class="dslot">`;
+    list.forEach(j=>{ const st=jobStatus(j);
+      html+=`<a class="djob ${STATUS_CLASS[st]}" href="${jobHref(j)}">
+        <div><div class="jt">${esc(tlabel(j.time_slot))} · ${j.job_number?`#${esc(j.job_number)} `:''}${esc(j.customer_name||'')}</div>
+        <div class="jm">${esc(j.market||'')} · ${esc(svc(j))}${j.assigned_worker_id?` · ${esc(workerName(j.assigned_worker_id))}`:''}</div></div>
+        <div class="jright"><span class="sbadge ${STATUS_CLASS[st]}">${STATUS_LABEL[st]}</span></div></a>`;
+    });
+    html+='</div></div>';
+  }
+  html+='</div>';
+  $('#schedArea').innerHTML=html;
+}
+
+/* ---------- filed jobs (all workers) ---------- */
+/* Every job a worker has filed/closed, newest first. Jobs where the worker
+   tapped "request a fix" show a flag; staff can clear it once handled. */
+function renderFiled(){
+  const q=filedQuery.trim().toLowerCase();
+  const list=filedJobs.filter(j=>(!wf||j.assigned_worker_id===wf)
+    && (!q || `${j.job_number||''} ${j.customer_name||''} ${j.market||''} ${dlabel(j.service_date)} ${workerName(j.assigned_worker_id)}`.toLowerCase().includes(q)));
+  const nFix=list.filter(j=>j.fix_request).length;
+  $('#view').innerHTML=`<div class="chips"><span class="locbox">🔎 <input id="filedSearch" placeholder="Search name, job #, city, worker or date" value="${esc(filedQuery)}"></span>
+      <span class="muted" style="font-size:13px;margin-left:auto">${list.length} filed job${list.length===1?'':'s'}${nFix?` · <b style="color:var(--orange)">${nFix} fix request${nFix===1?'':'s'}</b>`:''}</span></div>
+    <div class="group">`
+    +(list.length?list.map(j=>{
+      const w=workers.find(x=>x.id===j.assigned_worker_id);
+      return `<div class="row ${j.fix_request?'':''}" data-job="${esc(j.id)}"${j.fix_request?' style="border-left:3px solid var(--orange)"':''}>
+        <div class="when"><small style="color:var(--muted)">Filed ${esc(dlabel((j.filed_at||'').slice(0,10)))}</small><br><small style="color:var(--muted)">Job ${esc(dlabel(j.service_date))}</small></div>
+        <div><b>${j.job_number?`#${esc(j.job_number)} `:''}${esc(j.customer_name)}</b>
+          <div class="muted" style="font-size:12.5px">${esc(j.market||'')}${w?` · ${esc(w.name)}`:''}</div>
+          ${j.fix_request?`<div class="muted" style="font-size:12.5px;color:var(--orange);margin-top:3px">⚑ Fix requested: “${esc(j.fix_request)}”</div>`:''}</div>
+        <div>${esc(svc(j))}<div class="muted" style="font-size:12.5px">paid by: ${esc(PAYN[j.payment_method]||j.payment_method||'—')}${j.pay_total!=null?` · pay ${usd(j.pay_total)}`:''}</div></div>
+        <div><a href="dashboard.html#booking=${encodeURIComponent(j.id)}">Open →</a>${j.fix_request?`<div style="margin-top:6px"><button class="btn" data-clearfix="${esc(j.id)}">Mark handled</button></div>`:''}</div>
+      </div>`;
+    }).join(''):(loadFailed?'':`<div class="empty">No filed jobs${q||wf?' match this search.':' yet.'}</div>`))
+    +`</div>`;
+}
+async function clearFix(id,btn){
+  if(btn) btn.disabled=true;
+  const r=await fetch(`${SUPABASE_URL}/rest/v1/bookings?id=eq.${id}`,{method:'PATCH',headers:H({'Content-Type':'application/json',Prefer:'return=minimal'}),body:JSON.stringify({fix_request:null,fix_requested_at:null})});
+  if(!r.ok){ if(btn) btn.disabled=false; alert('Could not clear that flag — please try again.'); return; }
+  const j=filedJobs.find(x=>x.id===id); if(j){ j.fix_request=null; j.fix_requested_at=null; }
+  renderBadges(); render();
+}
+
 /* ---------- revisions ---------- */
 function renderRevs(){
   const f={unreviewed:r=>!r.reviewed_at,flagged:r=>r.flagged,all:()=>true}[revFilter];
@@ -385,7 +612,7 @@ async function markReviewed(id){
 /* ---------- shell ---------- */
 function render(){
   document.querySelectorAll('#tabs button').forEach(b=>b.classList.toggle('on',b.dataset.tab===tab));
-  if(tab==='open') renderOpen(); else if(tab==='pay') renderCollect(); else if(tab==='workers') renderWorkers(); else renderRevs();
+  if(tab==='sched') renderSched(); else if(tab==='open') renderOpen(); else if(tab==='pay') renderCollect(); else if(tab==='workers') renderWorkers(); else renderRevs();
   if(loadFailed) $('#view').insertAdjacentHTML('afterbegin',`<div id="loadWarn" class="panel" style="border-color:var(--red);color:var(--red)"><b>Some information could not be loaded.</b> What you see may be incomplete — please reload the page. If it keeps happening, sign out and back in.${loadDiag.length?`<div style="margin-top:10px;font-family:monospace;font-size:12px;white-space:pre-wrap">DIAG:\n${loadDiag.map(x=>esc(x)).join('\n')}</div>`:''}</div>`);
 }
 $('#tabs').addEventListener('click',async e=>{ const b=e.target.closest('button'); if(!b) return; tab=b.dataset.tab; if(tab==='workers'&&selWorker&&!wData) await loadWorkerData(); render(); });
@@ -396,6 +623,13 @@ $('#view').addEventListener('click',async e=>{
   else if(t.dataset.rf){ revFilter=t.dataset.rf; render(); }
   else if(t.dataset.reviewed){ markReviewed(t.dataset.reviewed); }
   else if(t.dataset.recGo){ recordCollect(t.dataset.recGo, t); }
+  else if(t.dataset.clearfix){ clearFix(t.dataset.clearfix, t); }
+  else if(t.dataset.sv){ schedView=t.dataset.sv; drawSched(); }
+  else if(t.id==='schedPrev'){ schedShift(-1); }
+  else if(t.id==='schedNext'){ schedShift(1); }
+  else if(t.id==='schedToday'){ schedCursor=new Date(); drawSched(); }
+  else if(t.dataset.sstatus){ schedStatus[t.dataset.sstatus]=!schedStatus[t.dataset.sstatus]; t.classList.toggle('on',schedStatus[t.dataset.sstatus]); drawSched(); }
+  else if(t.dataset.schedday){ schedCursor=parseYMD(t.dataset.schedday); schedView='day'; drawSched(); }
   else if(t.dataset.openworker){ e.preventDefault(); selWorker=t.dataset.openworker; tab='workers'; await loadWorkerData(); render(); }
   else if(t.id==='saveRates'){
     const k=Number($('#rK').value), d=Number($('#rD').value), msg=$('#rateMsg');
@@ -412,11 +646,16 @@ $('#view').addEventListener('input',e=>{
     locQuery=e.target.value; const pos=e.target.selectionStart; render();
     const box=$('#locSearch'); if(box){ box.focus(); try{ box.setSelectionRange(pos,pos); }catch(_){}}
   }
+  else if(e.target.id==='filedSearch'){
+    filedQuery=e.target.value; const pos=e.target.selectionStart; render();
+    const box=$('#filedSearch'); if(box){ box.focus(); try{ box.setSelectionRange(pos,pos); }catch(_){}}
+  }
 });
 // Top-bar worker lens: filters every tab at once.
 $('#workerLens').addEventListener('change',e=>{ wf=e.target.value; asg='all'; renderBadges(); render(); });
 $('#view').addEventListener('change',async e=>{
   if(e.target.id==='showDone'){ showDoneNoWorker=e.target.checked; renderBadges(); render(); }
+  else if(e.target.id==='schedMarket'){ schedMarket=e.target.value; drawSched(); }
   else if(e.target.id==='wSel'){ selWorker=e.target.value; wData=null; await loadWorkerData(); render(); }
   else if(e.target.id==='wDate'){ wDate=e.target.value||todayStr(); await loadWorkerData(); render(); }
 });
