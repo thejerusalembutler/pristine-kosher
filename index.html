@@ -1,996 +1,544 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="light">
 <head>
 <meta charset="utf-8">
-<title>Pristine Kosher — Book Your Kashering</title>
+<title>Pristine Kosher — Pesach Kitchen Kashering</title>
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="cRc-supervised Pesach kitchen kashering by certified mashgichim. Book in minutes — we make your Yom Tov feel like a getaway.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600;9..144,700&family=Poppins:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <style>
-  /* ---------- Tokens ---------- */
   :root{
-    --teal:#20A59F; --teal-dark:#178079; --teal-soft:#E3F4F2;
-    --ink:#0A0A0A; --paper:#FFFFFF; --mist:#F4F6F5;
-    --line:#E4E8E7; --muted:#5C6663; --orange:#F78700;
-    --card:#FFFFFF; --card-hover:#F0FAF9;
-    --shadow:0 1px 2px rgba(10,10,10,.04),0 8px 24px rgba(10,10,10,.06);
-    --radius:14px; --maxw:640px;
+    --teal:#1C9A94; --teal-dark:#147069; --teal-soft:#E3F4F2;
+    --ink:#13211F;              /* warm near-black */
+    --paper:#FFFFFF; --cream:#FAF6EF;   /* warm page background */
+    --line:#ECE6DB; --muted:#5E6B67;
+    --sun:#F4A63B; --sun-soft:#FDEFD6;  /* friendly amber accent */
+    --radius:20px;
+    --shadow:0 2px 6px rgba(19,33,31,.05),0 18px 44px rgba(19,33,31,.08);
+    --shadow-sm:0 1px 2px rgba(19,33,31,.05),0 6px 16px rgba(19,33,31,.06);
   }
-  @media (prefers-color-scheme: dark){
-    :root{
-      --teal:#2FBDB6; --teal-dark:#20A59F; --teal-soft:#123330;
-      --ink:#F2F5F4; --paper:#0E1413; --mist:#0A0F0E;
-      --line:#243230; --muted:#9AA7A4; --orange:#FF9D2E;
-      --card:#141C1A; --card-hover:#182421;
-      --shadow:0 1px 2px rgba(0,0,0,.4),0 10px 30px rgba(0,0,0,.5);
-    }
-  }
-  :root[data-theme="light"]{
-    --teal:#20A59F; --teal-dark:#178079; --teal-soft:#E3F4F2;
-    --ink:#0A0A0A; --paper:#FFFFFF; --mist:#F4F6F5;
-    --line:#E4E8E7; --muted:#5C6663; --orange:#F78700;
-    --card:#FFFFFF; --card-hover:#F0FAF9;
-  }
-  :root[data-theme="dark"]{
-    --teal:#2FBDB6; --teal-dark:#20A59F; --teal-soft:#123330;
-    --ink:#F2F5F4; --paper:#0E1413; --mist:#0A0F0E;
-    --line:#243230; --muted:#9AA7A4; --orange:#FF9D2E;
-    --card:#141C1A; --card-hover:#182421;
-  }
-
   *{box-sizing:border-box}
-  html,body{margin:0}
-  body{
-    background:var(--mist); color:var(--ink);
-    font-family:'Poppins',-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;
-    -webkit-font-smoothing:antialiased; line-height:1.5; min-height:100vh;
-  }
-  .wrap{display:grid; grid-template-columns:260px 1fr; min-height:100vh}
+  html{scroll-behavior:smooth}
+  body{margin:0;background:var(--cream);color:var(--ink);
+    font-family:'Poppins',-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;line-height:1.6;-webkit-font-smoothing:antialiased}
+  a{color:inherit}
+  h1,h2,h3{font-family:'Fraunces',Georgia,serif;font-weight:600;letter-spacing:-.01em;line-height:1.08;text-wrap:balance;margin:0}
+  .wrap{max-width:1120px;margin:0 auto;padding:0 24px}
+  .eyebrow{display:inline-flex;align-items:center;gap:8px;font-size:12px;font-weight:700;letter-spacing:.2em;text-transform:uppercase;color:var(--teal-dark);font-family:'Poppins',sans-serif}
 
-  /* ---------- Brand rail ---------- */
-  .rail{background:var(--ink); color:#fff; padding:32px 26px; display:flex; flex-direction:column; gap:30px}
-  .logo{display:flex; align-items:center; gap:12px}
-  .logo .mark{width:44px;height:auto;flex:none}
-  .logo .name{font-weight:800; letter-spacing:.14em; font-size:14px; line-height:1.15}
-  .logo .name b{display:block; color:#fff}
-  .logo .name span{display:block; color:var(--teal); font-weight:600}
-  .tagline{font-size:11px; letter-spacing:.16em; color:#7f8c8a; text-transform:uppercase; margin-top:8px}
-  .steps{display:flex; flex-direction:column; gap:2px; margin-top:2px}
-  .steps li{list-style:none; display:flex; align-items:center; gap:12px; padding:8px 0; color:#7f8c8a; font-size:13px; transition:color .3s}
-  .chev{width:16px; height:16px; flex:none; color:#39423f; transition:color .3s, transform .3s}
-  .steps li.done{color:#c7d0ce}
-  .steps li.done .chev{color:var(--teal)}
-  .steps li.active{color:#fff; font-weight:600}
-  .steps li.active .chev{color:var(--teal); transform:translateX(2px)}
+  /* ---------- Buttons ---------- */
+  .btn{display:inline-flex;align-items:center;justify-content:center;gap:9px;font-family:inherit;font-weight:700;font-size:16px;text-decoration:none;border:none;cursor:pointer;border-radius:14px;padding:15px 28px;transition:transform .08s,background .15s,box-shadow .15s}
+  .btn.primary{background:var(--teal);color:#fff;box-shadow:0 8px 20px rgba(28,154,148,.28)}
+  .btn.primary:hover{background:var(--teal-dark);transform:translateY(-1px)}
+  .btn.primary:active{transform:scale(.99)}
+  .btn.ghost{background:var(--paper);border:1.5px solid var(--line);color:var(--ink)}
+  .btn.ghost:hover{border-color:var(--teal);color:var(--teal-dark)}
 
-  .estimate{margin-top:auto; background:#131a19; border:1px solid #222c2a; border-radius:12px; padding:16px}
-  .estimate .lbl{font-size:11px; letter-spacing:.14em; text-transform:uppercase; color:#7f8c8a}
-  .estimate .amt{font-size:26px; font-weight:800; color:#fff; font-variant-numeric:tabular-nums; margin-top:2px}
-  .estimate .amt small{font-size:13px; font-weight:500; color:#7f8c8a}
-  .estimate .hint{font-size:10.5px; color:#6b7472; margin-top:4px; line-height:1.4}
-  .rail .trust{font-size:11px; color:#6b7472; line-height:1.6}
-  .rail .trust b{color:#c7d0ce; letter-spacing:.06em}
+  /* ---------- Nav ---------- */
+  nav{position:sticky;top:0;z-index:50;background:color-mix(in srgb,var(--cream) 85%,transparent);backdrop-filter:blur(12px);border-bottom:1px solid var(--line)}
+  nav .wrap{display:flex;align-items:center;gap:16px;height:74px}
+  .logo{display:flex;align-items:center;gap:12px;text-decoration:none}
+  .logo img{height:46px;width:auto;display:block;border-radius:8px}
+  .navlinks{margin-left:auto;display:flex;gap:30px;font-size:15px;font-weight:500}
+  .navlinks a{text-decoration:none;color:var(--muted)}
+  .navlinks a:hover{color:var(--ink)}
+  .nav-cta{margin-left:6px;padding:11px 22px;font-size:15px}
+  @media(max-width:820px){ .navlinks{display:none} }
 
-  /* ---------- Stage ---------- */
-  .stage{display:flex; flex-direction:column}
-  .topbar{display:flex; align-items:center; justify-content:space-between; padding:20px 40px; border-bottom:1px solid var(--line); background:var(--paper)}
-  .progress-num{font-size:12px; color:var(--muted); letter-spacing:.08em; text-transform:uppercase; font-variant-numeric:tabular-nums}
-  .bar{height:4px; background:var(--line); border-radius:99px; flex:1; margin:0 20px; overflow:hidden; max-width:280px}
-  .bar > i{display:block; height:100%; width:0; background:var(--teal); border-radius:99px; transition:width .4s cubic-bezier(.4,0,.2,1)}
-  .themebtn{background:none; border:1px solid var(--line); color:var(--muted); border-radius:8px; width:34px;height:34px; cursor:pointer; font-size:15px; display:grid; place-items:center}
-  .themebtn:hover{border-color:var(--teal); color:var(--teal)}
+  /* ---------- Hero ---------- */
+  .hero{position:relative;overflow:hidden;padding:72px 0 84px}
+  .hero .wrap{position:relative;z-index:2;display:grid;grid-template-columns:1.15fr .85fr;gap:48px;align-items:center}
+  .hero h1{font-size:clamp(40px,6vw,66px);margin:16px 0 20px;max-width:14ch}
+  .hero h1 .u{color:var(--teal-dark);position:relative;white-space:nowrap}
+  .hero h1 .u::after{content:"";position:absolute;left:0;right:0;bottom:.06em;height:.14em;background:var(--sun);border-radius:4px;opacity:.85}
+  .hero p.lead{font-size:clamp(17px,2.2vw,20px);color:var(--muted);max-width:46ch;margin:0 0 30px;line-height:1.6}
+  .hero-cta{display:flex;gap:14px;flex-wrap:wrap;align-items:center}
+  .hero-note{margin-top:16px;font-size:13.5px;color:var(--muted)}
+  /* decorative shapes echoing the real site (dots + stripe) */
+  .blob{position:absolute;border-radius:50%;pointer-events:none;z-index:1}
+  .blob.a{width:460px;height:460px;top:-160px;right:-140px;background:radial-gradient(circle at 35% 35%,rgba(28,154,148,.14),transparent 70%)}
+  .blob.b{width:120px;height:120px;bottom:40px;left:-50px;border:3px solid var(--sun);opacity:.22}
+  .dot{position:absolute;width:14px;height:14px;border-radius:50%;z-index:1}
 
-  .crc-bar{display:flex;align-items:center;gap:10px;justify-content:center;text-align:center;background:var(--teal-soft);color:var(--teal-dark);font-size:13px;line-height:1.4;padding:10px 20px;border-bottom:1px solid var(--line)}
-  .crc-bar b{font-weight:700}
-  .panel{flex:1; display:grid; place-items:center; padding:40px}
-  .card-q{width:100%; max-width:var(--maxw)}
-  .eyebrow{color:var(--teal); font-size:12px; font-weight:700; letter-spacing:.18em; text-transform:uppercase; margin:0 0 10px}
-  h1{font-size:clamp(24px,4vw,32px); font-weight:800; letter-spacing:-.01em; margin:0 0 6px; text-wrap:balance; line-height:1.15}
-  .sub{color:var(--muted); font-size:15px; margin:0 0 24px}
+  /* hero card — the cRc trust + estimate teaser */
+  .herocard{background:var(--paper);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow);padding:28px}
+  .herocard .seal-row{display:flex;align-items:center;gap:16px;padding-bottom:18px;border-bottom:1px solid var(--line)}
+  .herocard .seal{width:68px;height:68px;border-radius:16px;background:var(--ink);display:grid;place-items:center;flex:none;padding:12px}
+  .herocard .seal img{width:100%;height:auto;display:block;filter:brightness(1.15)}
+  .herocard .seal-row b{font-size:15px}
+  .herocard .seal-row small{color:var(--muted);font-size:13px;display:block;margin-top:2px}
+  .priceline{display:flex;align-items:baseline;justify-content:space-between;margin-top:18px}
+  .priceline .k{color:var(--muted);font-size:14px}
+  .priceline .v{font-family:'Fraunces',serif;font-weight:700;font-size:34px;color:var(--ink)}
+  .priceline .v small{font-size:14px;color:var(--muted);font-weight:500;font-family:'Poppins',sans-serif}
+  .herocard .mini{font-size:12.5px;color:var(--muted);margin:10px 0 18px;line-height:1.5}
+  .herocard .btn{width:100%}
+  .cert-link{display:inline-flex;align-items:center;gap:7px;margin-top:14px;font-size:13.5px;font-weight:600;color:var(--teal-dark);text-decoration:none;border-bottom:1.5px solid transparent;transition:border-color .15s}
+  .cert-link:hover{border-color:var(--teal-dark)}
 
-  .opts{display:grid; gap:12px}
-  .opts.two{grid-template-columns:1fr 1fr}
-  .opts.three{grid-template-columns:repeat(3,1fr)}
-  .opt{
-    text-align:left; background:var(--card); border:1.5px solid var(--line);
-    border-radius:var(--radius); padding:18px; cursor:pointer;
-    display:flex; align-items:center; gap:14px; transition:border-color .15s, background .15s, transform .05s;
-    font-family:inherit; color:inherit; width:100%;
-  }
-  .opt:hover{border-color:var(--teal); background:var(--card-hover)}
-  .opt:active{transform:scale(.99)}
-  .opt.sel{border-color:var(--teal); background:var(--teal-soft)}
-  .opt .oicon{width:44px;height:44px;flex:none;border-radius:10px;background:var(--mist);display:grid;place-items:center;color:var(--teal);font-size:22px}
-  .opt.sel .oicon{background:var(--teal);color:#fff}
-  .opt .otxt{flex:1}
-  .opt .otxt b{display:block;font-weight:600;font-size:15.5px}
-  .opt .otxt small{color:var(--muted);font-size:13px}
-  .opt .price{font-weight:700;font-variant-numeric:tabular-nums;color:var(--ink);font-size:15px;white-space:nowrap}
-  .opt .price small{color:var(--muted);font-weight:500;font-size:12px}
-  .opt.sel .price{color:var(--teal-dark)}
-  .opt .check{color:var(--teal);opacity:0;font-size:20px;transition:opacity .15s;margin-left:2px}
-  .opt.sel .check{opacity:1}
-  .stack{flex-direction:column;align-items:flex-start;gap:10px}
-  .stack .toprow{display:flex;align-items:center;justify-content:space-between;width:100%}
+  /* ---------- FAQ ---------- */
+  .faq{max-width:780px;margin:0 auto}
+  .faq details{background:var(--paper);border:1px solid var(--line);border-radius:14px;margin-bottom:12px;overflow:hidden;box-shadow:var(--shadow-sm)}
+  .faq summary{list-style:none;cursor:pointer;padding:20px 22px;font-weight:600;font-size:16px;display:flex;align-items:center;justify-content:space-between;gap:16px}
+  .faq summary::-webkit-details-marker{display:none}
+  .faq summary .plus{flex:none;width:26px;height:26px;border-radius:8px;background:var(--teal-soft);color:var(--teal-dark);display:grid;place-items:center;font-size:18px;font-weight:700;transition:transform .2s}
+  .faq details[open] summary .plus{transform:rotate(45deg)}
+  .faq .ans{padding:0 22px 20px;color:var(--muted);font-size:14.5px;line-height:1.6}
 
-  .multihint{font-size:12.5px;color:var(--muted);margin:0 0 16px;display:flex;align-items:center;gap:6px}
+  /* ---------- Trust strip ---------- */
+  .trust{background:var(--ink);color:#fff}
+  .trust .wrap{display:grid;grid-template-columns:repeat(3,1fr);gap:28px;padding:30px 24px}
+  .trust .item{display:flex;align-items:center;gap:14px}
+  .trust .n{font-family:'Fraunces',serif;font-weight:700;font-size:34px;color:#fff;line-height:1}
+  .trust .l{font-size:13.5px;color:#aeb9b6;line-height:1.35}
+  .trust .l b{color:#fff;font-weight:600}
+  @media(max-width:720px){ .trust .wrap{grid-template-columns:1fr;gap:16px} }
 
-  /* reassurance note */
-  .reassure{background:var(--teal-soft);border-radius:12px;padding:14px 16px;font-size:13.5px;color:var(--teal-dark);display:flex;gap:10px;align-items:flex-start;margin:0 0 20px;line-height:1.5}
-  .crunch-block{background:#fff4e6;border:1px solid var(--orange);border-radius:12px;padding:14px 16px;font-size:13.5px;color:#8a4b00;margin-top:14px;line-height:1.5}
-  .reassure b{font-weight:700}
+  /* ---------- cRc certificate ---------- */
+  .cert-sec .wrap{max-width:900px;margin:0 auto;text-align:center}
+  .cert-sec .eyebrow{font-size:13px;letter-spacing:.14em;text-transform:uppercase;color:var(--teal-dark,#178079);font-weight:700;margin-bottom:8px}
+  .cert-sec h2{font-family:'Fraunces',serif;font-weight:600;margin:0 0 10px}
+  .cert-sec p.lead{color:var(--muted,#5c6663);max-width:600px;margin:0 auto 24px;line-height:1.55}
+  .cert-frame{display:inline-block;max-width:680px;width:100%;border:1px solid var(--line,#e4e8e7);border-radius:14px;padding:12px;background:#fff;box-shadow:0 10px 30px rgba(10,10,10,.08)}
+  .cert-frame img{width:100%;height:auto;display:block;border-radius:6px}
+  .cert-sec .cert-actions{margin-top:18px}
+  .cert-sec .cert-actions a{display:inline-flex;align-items:center;gap:8px;font-weight:600;color:var(--teal-dark,#178079);text-decoration:none;border:1.5px solid var(--line,#e4e8e7);border-radius:999px;padding:10px 18px}
+  .cert-sec .cert-note{font-size:12.5px;color:var(--muted,#5c6663);margin-top:14px}
+  .cert-points{list-style:none;padding:0;margin:0 auto 26px;max-width:600px;text-align:left;display:grid;gap:12px}
+  .cert-points li{display:flex;gap:12px;align-items:flex-start;font-size:15px;line-height:1.5}
+  .cert-points li .tick{flex:none;width:24px;height:24px;border-radius:50%;background:var(--teal-soft,#e3f4f2);color:var(--teal-dark,#178079);display:grid;place-items:center;font-weight:800;font-size:14px}
 
-  /* time grid */
-  .timewrap{margin-top:4px}
-  .daypart{font-size:11px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;color:var(--muted);margin:18px 0 10px}
-  .daypart:first-child{margin-top:0}
-  .timegrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(84px,1fr));gap:8px}
-  .slot{
-    font-family:inherit;font-size:14px;font-weight:500;font-variant-numeric:tabular-nums;
-    padding:12px 6px;border:1.5px solid var(--line);border-radius:10px;background:var(--card);
-    color:var(--ink);cursor:pointer;text-align:center;transition:border-color .12s,background .12s,color .12s;
-  }
-  .slot.anchor{background:var(--teal);border-color:var(--teal);color:#fff;font-weight:700}
-  .slot.buffer{background:var(--teal-soft);border-color:var(--teal-soft);color:var(--teal-dark);font-weight:600}
-  /* hover preview (flexible only): shows what a pick would look like before committing */
-  .slot.preview-anchor{border-color:var(--teal);box-shadow:inset 0 0 0 1.5px var(--teal)}
-  .slot.preview-buffer{background:var(--teal-soft);border-color:var(--teal-soft)}
-  .slot:hover{border-color:var(--teal)}
-  .slot:disabled{opacity:.4;cursor:not-allowed}
-  .timekey{display:flex;gap:18px;flex-wrap:wrap;font-size:12.5px;color:var(--muted);margin:16px 0 0}
-  .timekey span{display:flex;align-items:center;gap:7px}
-  .swatch{width:14px;height:14px;border-radius:4px;flex:none}
-  .swatch.a{background:var(--teal)}
-  .swatch.b{background:var(--teal-soft);border:1px solid var(--teal)}
+  /* ---------- Section shell ---------- */
+  section.block{padding:84px 0}
+  .shead{text-align:center;max-width:620px;margin:0 auto 48px}
+  .shead h2{font-size:clamp(28px,4vw,42px);margin:12px 0 10px}
+  .shead p{color:var(--muted);font-size:16px;margin:0}
 
-  /* upload */
-  .upload{margin-top:16px}
-  .drop{border:1.5px dashed var(--line);border-radius:12px;padding:20px;text-align:center;cursor:pointer;transition:border-color .15s,background .15s;color:var(--muted);font-size:13.5px}
-  .drop:hover{border-color:var(--teal);background:var(--card-hover)}
-  .drop b{color:var(--ink);font-weight:600}
-  .files{list-style:none;padding:0;margin:12px 0 0;display:flex;flex-direction:column;gap:8px}
-  .files li{display:flex;align-items:center;gap:10px;background:var(--card);border:1px solid var(--line);border-radius:9px;padding:8px 12px;font-size:13px}
-  .files .rm{margin-left:auto;background:none;border:none;color:var(--muted);cursor:pointer;font-size:16px;font-family:inherit}
-  .files .rm:hover{color:var(--orange)}
+  /* ---------- Services ---------- */
+  .svc{display:grid;grid-template-columns:repeat(3,1fr);gap:20px}
+  .card{background:var(--paper);border:1px solid var(--line);border-radius:var(--radius);padding:28px;box-shadow:var(--shadow-sm);transition:transform .15s,box-shadow .15s}
+  .card:hover{transform:translateY(-3px);box-shadow:var(--shadow)}
+  .card .ic{width:54px;height:54px;border-radius:15px;background:var(--teal-soft);color:var(--teal-dark);display:grid;place-items:center;font-size:26px;margin-bottom:16px}
+  .card h3{font-size:21px;margin-bottom:8px}
+  .card p{color:var(--muted);font-size:14.5px;margin:0}
+  @media(max-width:820px){ .svc{grid-template-columns:1fr} }
 
-  /* fields */
-  .field{margin-bottom:16px}
-  .field label{display:block;font-size:13px;font-weight:600;margin-bottom:6px}
-  .field input, .field textarea{width:100%;padding:13px 14px;border:1.5px solid var(--line);border-radius:11px;font-family:inherit;font-size:15px;background:var(--card);color:inherit}
-  .field input:focus, .field textarea:focus{outline:none;border-color:var(--teal);box-shadow:0 0 0 3px var(--teal-soft)}
-  .field .err{color:var(--orange);font-size:12.5px;margin-top:5px;display:none}
-  .field.invalid .err{display:block}
-  .field.invalid input{border-color:var(--orange)}
-  .row2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+  /* ---------- How it works ---------- */
+  .how{background:var(--paper)}
+  .steps{display:grid;grid-template-columns:repeat(3,1fr);gap:24px;counter-reset:step}
+  .step{text-align:center;padding:12px}
+  .step .num{counter-increment:step;width:52px;height:52px;margin:0 auto 16px;border-radius:50%;background:var(--sun-soft);color:var(--sun);font-family:'Fraunces',serif;font-weight:700;font-size:22px;display:grid;place-items:center}
+  .step .num::before{content:counter(step)}
+  .step h3{font-size:19px;margin-bottom:6px}
+  .step p{color:var(--muted);font-size:14.5px;margin:0}
+  @media(max-width:820px){ .steps{grid-template-columns:1fr;gap:28px} }
 
-  /* nav */
-  .nav{display:flex; align-items:center; justify-content:space-between; padding:18px 40px; border-top:1px solid var(--line); background:var(--paper); position:sticky; bottom:0}
-  .btn{font-family:inherit;font-weight:600;font-size:15px;border-radius:11px;cursor:pointer;padding:13px 26px;border:1.5px solid transparent; transition:background .15s,border-color .15s,opacity .15s}
-  .btn.primary{background:var(--teal);color:#fff}
-  .btn.primary:hover{background:var(--teal-dark)}
-  .btn.primary:disabled{opacity:.4;cursor:not-allowed}
-  .btn.ghost{background:none;color:var(--muted);border-color:var(--line)}
-  .btn.ghost:hover{border-color:var(--muted);color:var(--ink)}
-  .btn.ghost.hidden{visibility:hidden}
-  .btn.link{background:none;border:none;color:var(--muted);text-decoration:underline;padding:13px 8px}
+  /* ---------- Service-area map ---------- */
+  .map-sec{background:var(--paper)}
+  .mapwrap{max-width:860px;margin:0 auto;position:relative}
+  .map-img{width:100%;height:auto;display:block}
+  .pins{position:absolute;inset:0}
+  .pin{position:absolute;transform:translate(-50%,-50%)}
+  .pin .dot{width:11px;height:11px;border-radius:50%;background:#2E7DE0;box-shadow:0 0 0 3px rgba(46,125,224,.25);cursor:pointer;position:relative;z-index:2}
+  .pin .ring{position:absolute;top:50%;left:50%;width:11px;height:11px;margin:-5.5px 0 0 -5.5px;border-radius:50%;border:2px solid #2E7DE0;opacity:.55;animation:pulse 2.4s ease-out infinite}
+  @keyframes pulse{0%{transform:scale(1);opacity:.55}70%{transform:scale(3);opacity:0}100%{opacity:0}}
+  @media (prefers-reduced-motion:reduce){.pin .ring{animation:none;opacity:.3}}
+  .pin .plabel{position:absolute;bottom:150%;left:50%;transform:translateX(-50%);background:var(--ink);color:#fff;font-size:11.5px;font-weight:600;white-space:nowrap;padding:4px 9px;border-radius:7px;opacity:0;pointer-events:none;transition:opacity .15s;z-index:3}
+  .pin .plabel::after{content:"";position:absolute;top:100%;left:50%;transform:translateX(-50%);border:5px solid transparent;border-top-color:var(--ink)}
+  .pin:hover .plabel, .pin.alwayson .plabel{opacity:1}
+  .israel-tag{position:absolute;top:8%;right:0;background:var(--sun-soft);color:var(--ink);border:1.5px solid var(--sun);border-radius:12px;padding:8px 13px;font-size:13px;font-weight:500}
+  .israel-tag b{color:var(--teal-dark)}
+  @media(max-width:640px){ .israel-tag{position:static;display:inline-block;margin-top:14px} .pin .plabel{display:none} }
+  .map-legend{display:flex;flex-wrap:wrap;gap:10px 14px;justify-content:center;margin-top:28px;max-width:760px;margin-left:auto;margin-right:auto}
+  .map-legend span{display:inline-flex;align-items:center;gap:7px;font-size:13.5px;color:var(--muted);background:var(--cream);border:1px solid var(--line);border-radius:99px;padding:6px 13px}
+  .map-legend span i{width:9px;height:9px;border-radius:50%;background:#2E7DE0;flex:none}
+  .map-note{text-align:center;color:var(--muted);font-size:14px;margin-top:20px}
+  .map-note b{color:var(--ink)}
 
-  /* review */
-  .review{display:grid;gap:8px;margin-bottom:14px}
-  .rrow{display:flex;justify-content:space-between;gap:16px;padding:12px 16px;background:var(--card);border:1px solid var(--line);border-radius:11px;font-size:14.5px}
-  .rrow .k{color:var(--muted)}
-  .rrow .v{font-weight:600;text-align:right;font-variant-numeric:tabular-nums}
-  .rrow button{background:none;border:none;color:var(--teal);font-size:12.5px;cursor:pointer;font-family:inherit;font-weight:600;margin-left:10px}
-  .total{display:flex;justify-content:space-between;align-items:center;padding:16px;background:var(--ink);color:#fff;border-radius:12px;margin-bottom:14px}
-  .total .k{font-size:13px;letter-spacing:.08em;text-transform:uppercase;color:#c7d0ce}
-  .total .v{font-size:24px;font-weight:800;font-variant-numeric:tabular-nums}
-  .note{background:var(--teal-soft);border-radius:11px;padding:14px 16px;font-size:13.5px;color:var(--teal-dark);display:flex;gap:10px;align-items:flex-start}
+  /* ---------- Testimonial carousel ---------- */
+  .quote-sec{background:linear-gradient(180deg,var(--teal-soft),var(--cream));overflow:hidden}
+  .carousel{max-width:820px;margin:0 auto;position:relative}
+  .track-win{overflow:hidden}
+  .track{display:flex;transition:transform .6s cubic-bezier(.16,1,.3,1)}
+  .slide{min-width:100%;padding:0 10px;text-align:center}
+  .slide .stars{color:var(--sun);font-size:19px;letter-spacing:4px;margin-bottom:18px}
+  .slide blockquote{font-family:'Fraunces',serif;font-weight:500;font-size:clamp(20px,3vw,27px);line-height:1.4;margin:0 auto 20px;color:var(--ink);max-width:40ch}
+  .slide .who{color:var(--muted);font-size:14.5px}
+  .slide .who b{color:var(--ink)}
+  .c-nav{display:flex;align-items:center;justify-content:center;gap:10px;margin-top:30px}
+  .c-dot{width:9px;height:9px;border-radius:50%;background:var(--line);border:none;cursor:pointer;padding:0;transition:background .2s,transform .2s}
+  .c-dot.on{background:var(--teal);transform:scale(1.3)}
+  .c-arrow{width:40px;height:40px;border-radius:50%;border:1.5px solid var(--line);background:var(--paper);color:var(--ink);cursor:pointer;font-size:18px;display:grid;place-items:center;transition:border-color .15s,color .15s}
+  .c-arrow:hover{border-color:var(--teal);color:var(--teal-dark)}
+  .c-gbadge{display:inline-flex;align-items:center;gap:7px;font-size:13px;color:var(--muted);margin-top:18px;justify-content:center;width:100%}
 
-  .done{max-width:var(--maxw);text-align:center;display:grid;place-items:center;gap:6px}
-  .done .big{width:76px;height:76px;border-radius:50%;background:var(--teal);display:grid;place-items:center;color:#fff;margin-bottom:8px}
+  /* ---------- Final CTA ---------- */
+  .cta-final{padding:88px 0}
+  .cta-box{background:var(--ink);border-radius:28px;padding:56px 40px;text-align:center;position:relative;overflow:hidden}
+  .cta-box::before{content:"";position:absolute;top:-80px;right:-60px;width:280px;height:280px;border-radius:50%;background:radial-gradient(circle at 40% 40%,rgba(28,154,148,.3),transparent 70%)}
+  .cta-box > *{position:relative;z-index:1}
+  .cta-box h2{color:#fff;font-size:clamp(28px,4.4vw,44px);margin-bottom:14px}
+  .cta-box p{color:#b7c2bf;font-size:17px;max-width:48ch;margin:0 auto 28px}
 
-  .anim-in{animation:slide .38s cubic-bezier(.16,1,.3,1)}
-  @keyframes slide{from{opacity:0;transform:translateX(18px)}to{opacity:1;transform:none}}
-  @media (prefers-reduced-motion:reduce){.anim-in{animation:none}.bar>i{transition:none}}
+  /* ---------- Footer ---------- */
+  footer{background:var(--cream);border-top:1px solid var(--line);padding:44px 0}
+  footer .wrap{display:flex;flex-wrap:wrap;gap:24px;align-items:center;justify-content:space-between}
+  footer .fcontact{display:flex;flex-wrap:wrap;gap:12px 28px;font-size:14.5px;color:var(--muted)}
+  footer .fcontact a{text-decoration:none;color:var(--ink);font-weight:600}
+  footer .fcontact a:hover{color:var(--teal-dark)}
+  footer .copy{font-size:13px;color:var(--muted);width:100%;border-top:1px solid var(--line);padding-top:18px;margin-top:6px}
 
-  @media (max-width:820px){
-    .wrap{grid-template-columns:1fr}
-    .rail{flex-direction:row; align-items:center; gap:16px; padding:14px 20px; flex-wrap:wrap}
-    .rail .steps, .rail .trust, .tagline{display:none}
-    .estimate{margin:0 0 0 auto;padding:8px 14px;display:flex;align-items:baseline;gap:8px}
-    .estimate .lbl,.estimate .hint{display:none}
-    .estimate .amt{font-size:18px}
-    .topbar,.nav,.panel{padding-left:20px;padding-right:20px}
-    .opts.three,.opts.two{grid-template-columns:1fr}
-    .row2{grid-template-columns:1fr}
+  @media(max-width:820px){
+    .hero .wrap{grid-template-columns:1fr;gap:34px}
+    .hero{padding:48px 0 56px}
+    section.block{padding:60px 0}
   }
 </style>
-<script src="https://js.stripe.com/v3/"></script>
 </head>
 <body>
 
-<div class="wrap">
-  <aside class="rail">
+<!-- NAV -->
+<nav>
+  <div class="wrap">
+    <a class="logo" href="#top"><img src="logo/pk-mark.jpg" alt="Pristine Kosher"></a>
+    <div class="navlinks">
+      <a href="#services">Services</a>
+      <a href="#how">How it works</a>
+      <a href="#areas">Areas</a>
+      <a href="#reviews">Reviews</a>
+      <a href="#faq">FAQ</a>
+    </div>
+    <a class="btn primary nav-cta" href="index-onepage.html">Book now</a>
+  </div>
+</nav>
+
+<!-- HERO -->
+<header class="hero" id="top">
+  <div class="blob a"></div>
+  <div class="blob b"></div>
+  <span class="dot" style="top:120px;left:52%;background:var(--sun);opacity:.5"></span>
+  <span class="dot" style="bottom:90px;right:40%;background:var(--teal);opacity:.4;width:10px;height:10px"></span>
+  <div class="wrap">
     <div>
-      <div class="logo">
-        <img class="mark" src="logo/pk-mark.jpg" alt="Pristine Kosher" style="width:38px;height:auto;background:#fff;border-radius:7px;padding:4px 5px;box-sizing:content-box;display:block">
-        <div class="name"><b>PRISTINE</b><span>KOSHER</span></div>
+      <span class="eyebrow">Expanding Kosher Convenience</span>
+      <h1>Make Yom Tov feel like <span class="u">a getaway</span>.</h1>
+      <p class="lead">Full-service kitchen kashering by certified mashgichim — under cRc supervision. We kasher <b>year-round and for Pesach</b>. You deserve a break, not a breakdown. Book in minutes; we handle the rest.</p>
+      <div class="hero-cta">
+        <a class="btn primary" href="index-onepage.html">Book your kashering →</a>
+        <a class="btn ghost" href="tel:8457567437">Call 845-756-7437</a>
       </div>
-      <div class="tagline">Expanding Kosher Convenience</div>
+      <p class="hero-note">No deposit to get a quote · A real team member confirms your price.</p>
     </div>
 
-    <ul class="steps" id="steps"></ul>
+    <aside class="herocard">
+      <div class="seal-row">
+        <div class="seal"><img src="logo/crc-logo.png" alt="cRc"></div>
+        <div>
+          <b>cRc supervised</b>
+          <small>Kashering done by certified mashgichim you can trust.</small>
+        </div>
+      </div>
+      <a class="cert-link" href="cert/crc-certificate-2027.pdf" target="_blank" rel="noopener">📜 See our cRc certificate</a>
+      <div class="priceline">
+        <span class="k">Full kitchen from</span>
+        <span class="v">$230</span>
+      </div>
+      <p class="mini">Counters &amp; sinks together. Sinks-only from $100. Add stovetop, oven, warming drawer &amp; more.</p>
+      <a class="btn primary" href="index-onepage.html">Get my estimate</a>
+    </aside>
+  </div>
+</header>
 
-    <div class="estimate">
-      <div class="lbl">Your estimate</div>
-      <div class="amt" id="estAmt">$0</div>
-      <div class="hint">Starting price. A team member confirms the final total — nothing is charged now.</div>
-    </div>
-    <div class="trust"><b>CRC supervised.</b><br>Fully trained &amp; vetted staff.</div>
-  </aside>
-
-  <main class="stage">
-    <div class="topbar">
-      <span class="progress-num" id="pnum">Step 1</span>
-      <div class="bar"><i id="bar"></i></div>
-      <button class="themebtn" id="theme" title="Switch light / dark" aria-label="Switch theme">◑</button>
-    </div>
-    <div class="crc-bar">🛡️ <span>Every kitchen we kasher follows the rules &amp; guidelines of the <b>cRc — Chicago Rabbinical Council</b>, by certified mashgichim.</span></div>
-    <div class="panel"><div class="card-q anim-in" id="slot"></div></div>
-    <nav class="nav">
-      <button class="btn ghost" id="back">Back</button>
-      <button class="btn primary" id="next">Continue</button>
-    </nav>
-  </main>
+<!-- TRUST STRIP -->
+<div class="trust">
+  <div class="wrap">
+    <div class="item"><span class="n">4,000+</span><span class="l"><b>Kitchens kashered</b><br>and counting</span></div>
+    <div class="item"><span class="n">7 yrs</span><span class="l"><b>Trusted experience</b><br>serving communities</span></div>
+    <div class="item"><span class="n">cRc</span><span class="l"><b>Supervised kashering</b><br>certified mashgichim</span></div>
+  </div>
 </div>
 
+<!-- cRc CERTIFICATE -->
+<section class="block cert-sec" id="certificate">
+  <div class="wrap">
+    <p class="eyebrow">Certified &amp; supervised</p>
+    <h2>Our cRc Letter of Kosher Certification</h2>
+    <p class="lead">Pristine Kashering is certified by the cRc (Chicago Rabbinical Council) to perform kashering services in individual residences. Valid through December 31, 2027.</p>
+    <ul class="cert-points">
+      <li><span class="tick">✓</span><span>Our workers are <b>cRc-approved, trained, and tested</b>.</span></li>
+      <li><span class="tick">✓</span><span>We <b>follow all cRc policies</b>, with a cRc rav available to answer any questions.</span></li>
+      <li><span class="tick">✓</span><span>The <b>cRc is kept informed of our work</b> and may inspect any job at any time.</span></li>
+    </ul>
+    <div class="cert-frame">
+      <img src="cert/crc-certificate-2027.png" alt="cRc Letter of Kosher Certification for Pristine Kashering, valid through December 31, 2027">
+    </div>
+    <div class="cert-actions">
+      <a href="cert/crc-certificate-2027.pdf" target="_blank" rel="noopener">📜 View the full certificate (PDF)</a>
+    </div>
+    <p class="cert-note">Certificate issued by cRc Kosher · 2701 West Howard Street, Chicago, IL · EZcRc.org/LOC</p>
+  </div>
+</section>
+
+<!-- SERVICES -->
+<section class="block" id="services">
+  <div class="wrap">
+    <div class="shead">
+      <span class="eyebrow">What we do</span>
+      <h2>Complete kitchen kashering — all year</h2>
+      <p>One team, one call — counters, sinks, appliances and more, kashered to halachic standards. We work <b>year-round and for Pesach</b>.</p>
+    </div>
+    <div class="svc">
+      <div class="card">
+        <div class="ic">🍽</div>
+        <h3>Counters &amp; sinks</h3>
+        <p>The full kitchen kashered — countertops and sinks together. Small, medium or large; we double-check on arrival.</p>
+      </div>
+      <div class="card">
+        <div class="ic">♨️</div>
+        <h3>Appliances &amp; add-ons</h3>
+        <p>Stovetop, oven, warming drawer, microwave — add anything extra while we’re there and save a second visit.</p>
+      </div>
+      <div class="card">
+        <div class="ic">🏝️</div>
+        <h3>Islands &amp; sinks-only</h3>
+        <p>Have an island? We’ll size it. Just need the sinks done? Sinks-only service starts at $100.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- HOW IT WORKS -->
+<section class="block how" id="how">
+  <div class="wrap">
+    <div class="shead">
+      <span class="eyebrow">All it takes</span>
+      <h2>Three easy steps</h2>
+      <p>From “I need this done” to a kashered kitchen — without the stress.</p>
+    </div>
+    <div class="steps">
+      <div class="step">
+        <div class="num"></div>
+        <h3>Tell us about your kitchen</h3>
+        <p>Pick your counters, sinks and any extras. A close guess is fine — we confirm everything on arrival.</p>
+      </div>
+      <div class="step">
+        <div class="num"></div>
+        <h3>Choose a time that works</h3>
+        <p>We fit your schedule — and respect Shabbos and Yom Tov hours automatically.</p>
+      </div>
+      <div class="step">
+        <div class="num"></div>
+        <h3>We handle the rest</h3>
+        <p>A trained, vetted team arrives on time, kashers your kitchen, and treats your home like their own.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- SERVICE MAP -->
+<section class="block map-sec" id="areas">
+  <div class="wrap">
+    <div class="shead">
+      <span class="eyebrow">Where we work</span>
+      <h2>Serving communities across North America</h2>
+      <p>From coast to coast — and up to Toronto. Don’t see your area? Choose “Other” when you book and we’ll take a look.</p>
+    </div>
+    <div class="mapwrap" id="mapwrap">
+      <img src="us-map.svg" alt="Map of the United States" class="map-img">
+      <!-- City dots overlaid at % positions (from 959x593 map space). JS builds them. -->
+      <div class="pins" id="pins"></div>
+      <!-- Israel marker, shown to the side -->
+      <div class="israel-tag">✈️ We also serve <b>Israel</b></div>
+    </div>
+    <div class="map-legend">
+      <span><i></i> Lakewood</span><span><i></i> Monsey</span><span><i></i> Brooklyn</span><span><i></i> Queens</span>
+      <span><i></i> Five Towns</span><span><i></i> North Jersey</span><span><i></i> Philadelphia</span><span><i></i> Baltimore</span>
+      <span><i></i> Silver Spring</span><span><i></i> Cleveland</span><span><i></i> Detroit</span><span><i></i> Chicago</span>
+      <span><i></i> Houston</span><span><i></i> Atlanta</span><span><i></i> Orlando</span><span><i></i> Miami</span>
+      <span><i></i> South Florida</span><span><i></i> Los Angeles</span><span><i></i> San Diego</span><span><i></i> Toronto</span>
+      <span><i></i> Israel ✈️</span>
+    </div>
+    <p class="map-note">Expanding all the time — <b>not listed? We never auto-decline.</b> Pick “Other” when booking and we’ll review your area.</p>
+  </div>
+</section>
+
 <script>
-/* ---------------- Supabase connection ---------------- */
-const SUPABASE_URL = 'https://qkgdobpazyoxesyiznus.supabase.co';
-const SUPABASE_KEY = 'sb_publishable_cjaMPpEPhe-HxUd616SSRg_ShraAso2';
-const STRIPE_PK = 'pk_live_51LsrmUDBHCYBg3cl8S4fJPlst3WTnRcLOrRqy3BTk87QnqKHVMEsJrkcQoMUZIHKUoMu1GJyKYyToPMFAZJQwO6O00q5Cad00B';
-let stripe=null, cardElement=null;
-function initStripe(){
-  if(!window.Stripe) return;
-  if(!stripe) stripe = Stripe(STRIPE_PK);
-}
-
-/* ---------------- Google address autocomplete ----------------
-   Attaches a Google dropdown to the address field. When the customer picks
-   a real address, it fills state.address AND captures exact coordinates —
-   so the booking is geocoded the moment it's created. */
-let _gmapsReady = false;
-window.gmapsReady = () => { _gmapsReady = true; attachAddressAutocomplete(); };
-function attachAddressAutocomplete(){
-  const el = document.querySelector('#a');
-  if(!el || !_gmapsReady || !window.google || el.dataset.acAttached) return;
-  el.dataset.acAttached = '1';
-  const ac = new google.maps.places.Autocomplete(el, {
-    types: ['address'],
-    componentRestrictions: { country: ['us','ca'] },   // US + Canada (your markets)
-    fields: ['formatted_address','geometry']
+(function(){
+  const pins = document.getElementById('pins');
+  if(!pins) return;
+  const W=959, H=593;  // the map's coordinate space
+  const CITIES = [
+    ['New York (Monsey · Brooklyn · Queens · Five Towns)', 845, 222],
+    ['Lakewood · North Jersey', 838, 232],
+    ['Philadelphia', 820, 240],
+    ['Baltimore · Silver Spring', 808, 250],
+    ['Cleveland', 715, 212],
+    ['Detroit', 690, 205],
+    ['Chicago', 626, 243],
+    ['Toronto, Canada', 735, 150],
+    ['Houston', 520, 470],
+    ['Atlanta', 707, 410],
+    ['Orlando', 760, 490],
+    ['Miami · South Florida', 788, 540],
+    ['Los Angeles', 96, 355],
+    ['San Diego', 120, 385],
+  ];
+  CITIES.forEach(([name,x,y])=>{
+    const p = document.createElement('div');
+    p.className = 'pin';
+    p.style.left = (x/W*100) + '%';
+    p.style.top  = (y/H*100) + '%';
+    p.innerHTML = `<span class="ring"></span><span class="dot"></span><span class="plabel">${name}</span>`;
+    pins.appendChild(p);
   });
-  ac.addListener('place_changed', () => {
-    const p = ac.getPlace();
-    if(p.formatted_address){ state.address = p.formatted_address; el.value = p.formatted_address; }
-    if(p.geometry && p.geometry.location){
-      state.lat = p.geometry.location.lat();
-      state.lng = p.geometry.location.lng();
-    }
-    el.closest('.field')?.classList.remove('invalid');
-    if(typeof paintNav==='function') paintNav();
-  });
-}
-
-/* Saves the finished booking into the Supabase `bookings` table.
-   Returns true on success, false on failure (booking still shows either way). */
-// Builds the booking record (with a client-made id). The server creates it only
-// after the card is saved + deposit charged (see handlePayment / stripe-pay).
-function buildBookingRecord(){
-  const record = {
-    status:'new',
-    customer_name: state.name,
-    phone: state.phone,
-    email: state.email,
-    address: state.address,
-    market: state.market,
-    base: state.base,
-    size: state.size,
-    sink_count: state.sinkCount,
-    island: state.island,
-    addons: state.addons,
-    service_date: state.date || null,
-    time_slot: state.time,
-    flexibility: state.flex,
-    estimate: total(),
-    notes: state.notes,
-    media: state.media,
-    referral_source: state.referral || null,
-    lat: state.lat || null,     // captured from address autocomplete
-    lng: state.lng || null
-  };
-  // generate the id client-side so we know it without needing SELECT permission back
-  record.id = (crypto.randomUUID ? crypto.randomUUID() : ('x'+Date.now()+Math.random()));
-  return record;
-}
-
-/* ---------------- Crunch-week booking guardrails ----------------
-   In the last week before Pesach, tighten online booking:
-   - within 12 hrs of the appointment: no online booking at all.
-   - within 36 hrs: customer must take a suggested time (no manual override).
-   Cutoffs are measured from "now" to the chosen appointment start time. */
-const PESACH_2027 = new Date('2027-04-21T18:00:00');            // first Seder eve
-const LAST_WEEK_START = new Date('2027-04-14T00:00:00');        // 1 week before
-const NO_BOOK_HOURS = 12;      // under this many hours out -> can't book online
-const NO_OVERRIDE_HOURS = 36;  // under this many hours out -> can't pick own time
-
-// Hours from now until the chosen appointment start (date + time slot). null if unset.
-function hoursUntilAppointment(){
-  if(!state.date || !state.time) return null;
-  const appt = new Date(`${state.date}T${state.time}:00`);
-  return (appt.getTime() - Date.now()) / 36e5;
-}
-// Are we in the last week before Pesach (based on the service date)?
-function inLastWeek(){
-  if(!state.date) return false;
-  const d = new Date(`${state.date}T00:00:00`);
-  return d >= LAST_WEEK_START && d <= PESACH_2027;
-}
-// Crunch guard verdict for the chosen slot: 'ok' | 'no-override' | 'too-soon'.
-function crunchGuard(){
-  if(!inLastWeek()) return 'ok';
-  const h = hoursUntilAppointment();
-  if(h===null) return 'ok';
-  if(h < NO_BOOK_HOURS) return 'too-soon';
-  if(h < NO_OVERRIDE_HOURS) return 'no-override';
-  return 'ok';
-}
-
-/* ---------------- Pricing (single source of truth) ---------------- */
-const PRICE = {
-  counters: {small:230, medium:265, large:300},
-  sinks:    {1:100, 2:155, 3:185},
-  island:   {small:30, large:50},
-  addon:    {stovetop:50, warming:40, microwave:25, oven:10}
-};
-
-/* ---------------- State ---------------- */
-const blank = ()=>({
-  market:null,
-  base:null,              // 'counters' | 'sinks'
-  size:null,              // small/medium/large  (counters)
-  sinkCount:null,         // 1/2/3               (sinks)
-  island:null,            // null | 'small' | 'large'  (counters only)
-  addons:[],              // stovetop, warming, microwave, oven
-  media:[],               // uploaded file names
-  date:'', flex:null, time:null,   // time = "HH:MM" 24h anchor slot
-  name:'', phone:'', email:'', address:'', notes:'', referral:'',
-  lat:null, lng:null,              // captured from address autocomplete
-  _timeMode:'best'                 // 'best' recommended times, or 'all' full grid
-});
-let state = blank();
-let step = 0, done = false;
-
-/* ---------------- Dynamic step list ---------------- */
-function buildSteps(){
-  const s = [{id:'market',label:'Location'}, {id:'base',label:'What to kasher'}];
-  if(state.base==='counters') s.push({id:'size',label:'Kitchen size'});
-  if(state.base==='sinks')    s.push({id:'sinks',label:'How many sinks'});
-  s.push({id:'addons',label:'Add-ons'});
-  s.push({id:'when',label:'Preferred date'});
-  s.push({id:'flex',label:'Timing'});
-  s.push({id:'time',label:'Pick a time'});
-  s.push({id:'contact',label:'Your details'});
-  s.push({id:'review',label:'Review & book'});
-  s.push({id:'payment',label:'Confirm with card'});
-  return s;
-}
-let STEPS = buildSteps();
-
-/* ---------------- Content data ---------------- */
-const MARKETS = ['Lakewood, NJ','Monsey, NY','Brooklyn, NY','Miami, FL','Los Angeles, CA','Toronto, ON','Other / not sure'];
-
-/* ---------------- Helpers ---------------- */
-const $ = s => document.querySelector(s);
-const slot = $('#slot');
-const esc = x => (x||'').replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;');
-const cap = x => x?x.charAt(0).toUpperCase()+x.slice(1):'';
-const money = n => '$'+n;
-
-/* ---------------- Total ---------------- */
-function total(){
-  let t=0;
-  if(state.base==='counters' && state.size) t+=PRICE.counters[state.size];
-  if(state.base==='sinks' && state.sinkCount) t+=PRICE.sinks[state.sinkCount];
-  if(state.island) t+=PRICE.island[state.island];
-  state.addons.forEach(a=> t+=PRICE.addon[a]);
-  return t;
-}
-function lineItems(){
-  const items=[];
-  if(state.base==='counters' && state.size) items.push([`Counters + sinks · ${cap(state.size)}`, PRICE.counters[state.size]]);
-  if(state.base==='sinks' && state.sinkCount) items.push([`${state.sinkCount} sink${state.sinkCount>1?'s':''} only`, PRICE.sinks[state.sinkCount]]);
-  if(state.island) items.push([`${cap(state.island)} island`, PRICE.island[state.island]]);
-  const names={stovetop:'Stovetop',warming:'Warming drawer',microwave:'Microwave',oven:'Oven'};
-  state.addons.forEach(a=> items.push([names[a], PRICE.addon[a]]));
-  return items;
-}
-
-/* ---------------- Render ---------------- */
-function render(){
-  STEPS = buildSteps();
-  if(step>=STEPS.length) step=STEPS.length-1;
-  if(done){ renderDone(); return; }
-  const s = STEPS[step];
-  let html='';
-
-  if(s.id==='market'){
-    html = head('Where do we clean?','Choose your city or market. Close to a boundary? Pick “Other” — we review it, we never auto-decline.')
-      + `<div class="opts">` + MARKETS.map(m=>
-        `<button class="opt ${state.market===m?'sel':''}" data-v="${m}">
-          <div class="oicon">📍</div><div class="otxt"><b>${m}</b></div><span class="check">✓</span></button>`).join('') + `</div>`;
-  }
-
-  else if(s.id==='base'){
-    html = head('What are we kashering?','Most kitchens are counters and sinks together. Sinks only is for just the sinks.')
-      + `<div class="opts">
-          <button class="opt ${state.base==='counters'?'sel':''}" data-v="counters">
-            <div class="oicon">🍽</div>
-            <div class="otxt"><b>Counters + sinks</b><small>The full kitchen — countertops and sinks</small></div>
-            <span class="price"><small>from</small> $230</span><span class="check">✓</span>
-          </button>
-          <button class="opt ${state.base==='sinks'?'sel':''}" data-v="sinks">
-            <div class="oicon">⌾</div>
-            <div class="otxt"><b>Sinks only</b><small>Just the sink(s) — no countertops</small></div>
-            <span class="price"><small>from</small> $100</span><span class="check">✓</span>
-          </button>
-        </div>`;
-  }
-
-  else if(s.id==='size'){
-    const S=[['small','Small','$230'],['medium','Medium','$265'],['large','Large','$300']];
-    html = head('How big is your kitchen?','')
-      + `<div class="reassure">🛈 <span><b>Go with your gut.</b> The worker double-checks everything when they arrive, so a close guess is fine. Want to be sure? Add a photo or video below.</span></div>`
-      + `<div class="opts three">` + S.map(([v,t,p])=>
-        `<button class="opt stack ${state.size===v?'sel':''}" data-v="${v}">
-           <div class="toprow"><div class="oicon">${v==='small'?'▪':v==='medium'?'◼':'⬛'}</div><span class="price">${p}</span></div>
-           <div class="otxt"><b>${t}</b></div></button>`).join('') + `</div>`
-      + uploadBlock();
-  }
-
-  else if(s.id==='sinks'){
-    const S=[[1,'1 sink','$100'],[2,'2 sinks','$155'],[3,'3 sinks','$185']];
-    html = head('How many sinks?','')
-      + `<div class="reassure">🛈 <span><b>Not sure?</b> Pick your best guess — the worker confirms on arrival. You can add a photo or video below.</span></div>`
-      + `<div class="opts three">` + S.map(([v,t,p])=>
-        `<button class="opt stack ${state.sinkCount===v?'sel':''}" data-v="${v}">
-           <div class="toprow"><div class="oicon">⌾</div><span class="price">${p}</span></div>
-           <div class="otxt"><b>${t}</b></div></button>`).join('') + `</div>`
-      + uploadBlock();
-  }
-
-  else if(s.id==='addons'){
-    const A=[['stovetop','Stovetop','Kasher the cooktop','♨',50],
-             ['warming','Warming drawer','','▤',40],
-             ['microwave','Microwave','','⊡',25],
-             ['oven','Oven','','▥',10]];
-    let islandHtml='';
-    if(state.base==='counters'){
-      islandHtml = `<p class="multihint" style="margin-top:22px">Island — pick a size if you have one</p>
-        <div class="opts three">
-          <button class="opt stack ${state.island===null?'sel':''}" data-island="none">
-            <div class="toprow"><div class="oicon">—</div><span class="price">$0</span></div><div class="otxt"><b>No island</b></div></button>
-          <button class="opt stack ${state.island==='small'?'sel':''}" data-island="small">
-            <div class="toprow"><div class="oicon">▬</div><span class="price">+$30</span></div><div class="otxt"><b>Small island</b></div></button>
-          <button class="opt stack ${state.island==='large'?'sel':''}" data-island="large">
-            <div class="toprow"><div class="oicon">▭</div><span class="price">+$50</span></div><div class="otxt"><b>Large island</b></div></button>
-        </div>`;
-    }
-    html = head('Add anything else?','Optional — pick anything extra you’d like kashered.')
-      + `<p class="multihint">＋ Choose as many as you need, or skip</p>`
-      + `<div class="opts two">` + A.map(([v,t,d,i,p])=>
-        `<button class="opt ${state.addons.includes(v)?'sel':''}" data-addon="${v}">
-          <div class="oicon">${i}</div><div class="otxt"><b>${t}</b>${d?`<small>${d}</small>`:''}</div>
-          <span class="price">+$${p}</span><span class="check">☑</span></button>`).join('') + `</div>`
-      + islandHtml;
-  }
-
-  else if(s.id==='when'){
-    const today=new Date().toISOString().split('T')[0];
-    html = head('When would you like us?','Pick your preferred date — we’ll confirm the best time with you.')
-      + `<div class="field"><label for="d">Preferred date</label><input type="date" id="d" min="${today}" value="${state.date}"></div>`;
-  }
-
-  else if(s.id==='flex'){
-    const F=[['exact','Exact time','I need this specific time','◉'],
-             ['limited','Some flexibility','An hour either way is fine','◐']];
-    html = head('How firm is your time?','A locked time we protect. A flexible one lets us route the crew smarter — and sometimes get to you sooner.')
-      + `<div class="opts">` + F.map(([v,t,d,i])=>
-        `<button class="opt ${state.flex===v?'sel':''}" data-v="${v}">
-          <div class="oicon">${i}</div><div class="otxt"><b>${t}</b><small>${d}</small></div><span class="check">✓</span></button>`).join('') + `</div>`;
-  }
-
-  else if(s.id==='time'){
-    const flexible = state.flex!=='exact';
-    const dayName = new Date(state.date+'T00:00').toLocaleDateString(undefined,{weekday:'long'});
-    // Two modes: 'best' (recommended times) or 'all' (full grid). Default to 'best'.
-    if(!state._timeMode) state._timeMode='best';
-
-    // In the last week before Pesach, if this day is within 36 hrs, remove the
-    // "see all times" override — the customer must take a suggested time.
-    const noOverride = inLastWeek() && (()=>{
-      const dow0 = dayOfDate(); const openMin = (HOURS[dow0]?.open ?? 8*60);
-      const earliest = new Date(`${state.date}T00:00:00`); earliest.setMinutes(openMin);
-      return (earliest.getTime() - Date.now())/36e5 < NO_OVERRIDE_HOURS;
-    })();
-
-    if(state._timeMode==='best' || noOverride){
-      if(noOverride && state._timeMode==='all') state._timeMode='best';
-      html = head('Our best times for you',
-        noOverride
-          ? 'It’s close to Pesach — please choose one of these times so we can route to you in time.'
-          : 'These times let us get to you most efficiently. Pick one — or see all times if none work.')
-        + `<div id="bestWrap"><div class="reassure">🔎 <span>Finding the best times for ${esc(dayName)}…</span></div></div>`
-        + (noOverride ? '' : `<button class="btn link" id="showAll" style="margin-top:8px">None of these work for me →</button>`)
-        + `<div id="crunchBlock" class="crunch-block" style="display:none"></div>`;
-    } else {
-      const dow = dayOfDate();
-      const {open,close}=HOURS[dow];
-      const hoursNote = `${dayName}: ${slotLabel(open)} – ${slotLabel(close===24*60?23*60+59:close)}`;
-      const title = flexible ? 'Pick your ideal time' : 'Pick your time';
-      const sub = flexible
-        ? 'Tap the time you’d most like. We’ll shade the hour before and after.'
-        : 'Tap the slot you need. We’ll protect this time for you.';
-      html = head(title, sub)
-        + `<button class="btn link" id="backToBest" style="margin-bottom:12px">← Back to recommended times</button>`
-        + `<div class="reassure" style="margin-bottom:18px">🕒 <span>Showing all times for <b>${hoursNote}</b>.</span></div>`
-        + timeGrid()
-        + (flexible ? `<div class="timekey">
-            <span><i class="swatch a"></i> Your ideal time</span>
-            <span><i class="swatch b"></i> You’ll allow this too</span>
-          </div>` : '')
-        + `<div id="crunchBlock" class="crunch-block" style="display:none"></div>`;
-    }
-  }
-
-  else if(s.id==='contact'){
-    html = head('Where do we send your quote?','')
-      + `<div class="field"><label for="n">Full name</label><input id="n" value="${esc(state.name)}" placeholder="Sarah Cohen"><div class="err">Please add your name.</div></div>
-         <div class="row2">
-           <div class="field"><label for="p">Phone</label><input id="p" value="${esc(state.phone)}" placeholder="(555) 123-4567"><div class="err">Add a phone we can reach you on.</div></div>
-           <div class="field"><label for="e">Email</label><input id="e" type="email" value="${esc(state.email)}" placeholder="you@email.com"><div class="err">We need a valid email for your receipt.</div></div>
-         </div>
-         <div class="field"><label for="a">Home address</label><input id="a" value="${esc(state.address)}" placeholder="123 Main St, Apt 4"><div class="err">We need the address to plan the visit.</div></div>
-         <div class="field"><label for="ref">How did you hear about us?</label>
-           <select id="ref" style="width:100%;padding:13px 14px;border:1.5px solid var(--line);border-radius:11px;font-family:inherit;font-size:15px;background:var(--card);color:inherit">
-             <option value="">Choose one…</option>
-             <option ${state.referral==='friend'?'selected':''} value="friend">Friend / word of mouth</option>
-             <option ${state.referral==='returning'?'selected':''} value="returning">I've used you before</option>
-             <option ${state.referral==='google'?'selected':''} value="google">Google search</option>
-             <option ${state.referral==='instagram'?'selected':''} value="instagram">Instagram / social media</option>
-             <option ${state.referral==='whatsapp'?'selected':''} value="whatsapp">WhatsApp status / group</option>
-             <option ${state.referral==='flyer'?'selected':''} value="flyer">Flyer / ad</option>
-             <option ${state.referral==='shul'?'selected':''} value="shul">Shul / community</option>
-             <option ${state.referral==='other'?'selected':''} value="other">Other</option>
-           </select>
-         </div>
-         <div class="field"><label for="nt">Notes for the team (optional)</label><textarea id="nt" rows="2" placeholder="Parking, stairs, pets, anything else…">${esc(state.notes)}</textarea></div>`;
-  }
-
-  else if(s.id==='review'){
-    const items=lineItems();
-    html = head('Look good?','Here’s your request. A team member confirms your final price and time — nothing is charged now.')
-      + `<div class="review">
-          ${rrow('Location', state.market, 'market')}
-          ${items.map(([k,v])=>`<div class="rrow"><span class="k">${k}</span><span class="v">${money(v)}</span></div>`).join('')}
-          ${rrow('Date', fmtDate(state.date), 'when')}
-          ${rrow('Time', timeSummary(), 'time')}
-          ${state.media.length?`<div class="rrow"><span class="k">Photos / video</span><span class="v">${state.media.length} attached</span></div>`:''}
-          ${rrow('Name', state.name, 'contact')}
-          ${rrow('Contact', [state.phone,state.email].filter(Boolean).join(' · '), 'contact')}
-          ${rrow('Address', state.address, 'contact')}
-        </div>
-        <div class="total"><span class="k">Estimated total</span><span class="v">${money(total())}</span></div>
-        <div class="note">🛈 <span>Next you’ll add a card to confirm — a <b>$100 deposit</b> secures your booking, and the balance is charged after the job. This is a starting estimate; a team member confirms your final price.</span></div>`;
-  }
-
-  else if(s.id==='payment'){
-    html = head('Confirm your booking',
-      'Add a card to lock in your appointment. We charge a <b>$100 deposit</b> now; the rest is charged after your kitchen is kashered.')
-      + `<div class="review" style="margin-bottom:16px">
-          <div class="rrow"><span class="k">Deposit today</span><span class="v">$100</span></div>
-          <div class="rrow"><span class="k">Estimated total</span><span class="v">${money(total())}</span></div>
-          <div class="rrow"><span class="k">Balance after job</span><span class="v">${money(Math.max(0,total()-100))}</span></div>
-        </div>
-        <div class="field"><label>Card details</label>
-          <div id="card-element" style="padding:14px;border:1.5px solid var(--line);border-radius:11px;background:var(--card)"></div>
-          <div class="err" id="card-err" style="display:block;color:var(--orange);font-size:13px;margin-top:8px;min-height:16px"></div>
-        </div>
-        <div class="note" style="margin-top:12px">🔒 <span>Your card is handled securely by Stripe — we never see or store your full card number.</span></div>`;
-  }
-
-  slot.className='card-q anim-in';
-  slot.innerHTML=html;
-  void slot.offsetWidth;
-  bindStep(); paintNav(); paintRail(); paintEstimate();
-}
-
-function head(t,s){return `<p class="eyebrow">${STEPS[step].label}</p><h1>${t}</h1>${s?`<p class="sub">${s}</p>`:''}`;}
-function uploadBlock(){
-  return `<div class="upload">
-    <label class="drop" for="mediaInput"><b>Add a photo or video</b> (optional) — tap to choose or drop a file here</label>
-    <input id="mediaInput" type="file" accept="image/*,video/*" multiple hidden>
-    <ul class="files" id="fileList">${state.media.map((m,i)=>`<li>📎 ${esc(m)}<button class="rm" data-rm="${i}" aria-label="Remove">✕</button></li>`).join('')}</ul>
-  </div>`;
-}
-/* ---- Service hours by weekday (0=Sun … 6=Sat) ----
-   open/close in minutes from midnight. lastStart = close - 60 (1-hour job). */
-const HOURS = {
-  0:{open:8*60,  close:23*60},   // Sunday    8:00 AM – 11:00 PM
-  1:{open:8*60,  close:23*60},   // Monday
-  2:{open:8*60,  close:23*60},   // Tuesday
-  3:{open:8*60,  close:23*60},   // Wednesday
-  4:{open:8*60,  close:23*60},   // Thursday
-  5:{open:8*60,  close:15*60},   // Friday    8:00 AM – 3:00 PM
-  6:{open:20*60+30, close:24*60} // Saturday  8:30 PM – 12:00 AM (Motzei Shabbos)
-};
-function dayOfDate(){ if(!state.date) return null; return new Date(state.date+'T00:00').getDay(); }
-
-/* slots for the chosen day, every 30 min, last start = close - 60 */
-function allSlots(){
-  const dow = dayOfDate();
-  if(dow===null) return [];
-  const {open,close}=HOURS[dow];
-  const lastStart = close-60;              // leave room for the 1-hour job
-  const out=[];
-  for(let m=open; m<=lastStart; m+=30) out.push(m);
-  return out;
-}
-function slotLabel(m){
-  let h=Math.floor(m/60), min=m%60;
-  const ampm = h>=12?'PM':'AM';
-  let hh = h%12; if(hh===0) hh=12;
-  return `${hh}:${min===0?'00':min} ${ampm}`;
-}
-function slotKey(m){ const h=Math.floor(m/60),min=m%60; return `${String(h).padStart(2,'0')}:${min===0?'00':'30'}`; }
-function fmtTime(key){ if(!key) return ''; const [h,mm]=key.split(':').map(Number); return slotLabel(h*60+mm); }
-function partOf(m){ if(m<12*60) return 'Morning'; if(m<17*60) return 'Afternoon'; return 'Evening'; }
-
-/* Fetch AI-recommended times from the server function and render them as buttons.
-   Keeps worker data private — only ranked slots come back. */
-async function fetchBestTimes(){
-  const wrap = document.querySelector('#bestWrap');
-  if(!wrap) return;
-  try{
-    const res = await fetch(`${SUPABASE_URL}/functions/v1/best-times`, {
-      method:'POST',
-      headers:{ apikey:SUPABASE_KEY, Authorization:`Bearer ${SUPABASE_KEY}`, 'Content-Type':'application/json' },
-      body: JSON.stringify({ date: state.date, market: state.market, lat: state.lat, lng: state.lng })
-    });
-    const data = await res.json();
-    const recs = (data.recommended||[]);
-    if(!recs.length){ wrap.innerHTML = `<div class="reassure">No recommended times — tap “see all times” below to choose any slot.</div>`; return; }
-    wrap.innerHTML = `<div class="opts">` + recs.map(key=>{
-      const sel = state.time===key ? 'sel' : '';
-      return `<button class="opt ${sel}" data-slot="${key}">
-        <div class="oicon">★</div><div class="otxt"><b>${slotLabel(keyMin(key))}</b><small>Great for our route</small></div>
-        <span class="check">✓</span></button>`;
-    }).join('') + `</div>`;
-    // wire these recommended buttons to select the time
-    wrap.querySelectorAll('.opt[data-slot]').forEach(btn=>btn.addEventListener('click',()=>{
-      state.time = btn.dataset.slot; render();
-    }));
-  }catch(e){
-    wrap.innerHTML = `<div class="reassure">Couldn’t load recommended times — tap “see all times” below.</div>`;
-  }
-}
-function keyMin(k){ const[h,m]=k.split(':').map(Number); return h*60+m; }
-
-function timeGrid(){
-  const flexible = state.flex!=='exact';
-  const anchor = state.time;               // "HH:MM"
-  const anchorMin = anchor ? (()=>{const[h,mm]=anchor.split(':').map(Number);return h*60+mm;})() : null;
-  const slots = allSlots();
-  let html='<div class="timewrap">';
-  ['Morning','Afternoon','Evening'].forEach(p=>{
-    const grp = slots.filter(m=>partOf(m)===p);
-    if(!grp.length) return;
-    html += `<div class="daypart">${p}</div><div class="timegrid">`;
-    grp.forEach(m=>{
-      const key = slotKey(m);
-      let cls='slot';
-      if(anchorMin!==null){
-        if(m===anchorMin) cls+=' anchor';
-        else if(flexible && Math.abs(m-anchorMin)<=60 && m!==anchorMin) cls+=' buffer'; // ±1 hour
-      }
-      html += `<button class="${cls}" data-slot="${key}">${slotLabel(m)}</button>`;
-    });
-    html += `</div>`;
-  });
-  html += '</div>';
-  return html;
-}
-
-function rrow(k,v,goto){return `<div class="rrow"><span class="k">${k}</span><span class="v">${esc(v)||'—'}<button data-goto="${goto}">Edit</button></span></div>`;}
-function flexLabel(v){return ({exact:'Exact time',limited:'Some flexibility'})[v]||'';}
-function timeSummary(){
-  if(!state.time) return '';
-  const t = fmtTime(state.time);
-  if(state.flex==='exact') return `${t} · exact`;
-  // buffer window ±1 hour, clamped to that day's open/last-start
-  const dow = dayOfDate();
-  const {open,close}=HOURS[dow]; const lastStart=close-60;
-  const [h,mm]=state.time.split(':').map(Number); const m=h*60+mm;
-  const lo=Math.max(m-60,open), hi=Math.min(m+60,lastStart);
-  if(lo===hi) return `${t} · no earlier/later room that day`;
-  return `${t} preferred · ok ${slotLabel(lo)}–${slotLabel(hi)}`;
-}
-function fmtDate(d){if(!d)return '';const dt=new Date(d+'T00:00');return dt.toLocaleDateString(undefined,{weekday:'short',month:'long',day:'numeric',year:'numeric'});}
-
-/* ---------------- Interactions ---------------- */
-function bindStep(){
-  const s = STEPS[step];
-
-  // Payment step: mount the Stripe card field
-  if(s.id==='payment'){
-    initStripe();
-    if(stripe){
-      const elements = stripe.elements();
-      cardElement = elements.create('card', {style:{base:{fontSize:'16px'}}});
-      const mount = slot.querySelector('#card-element');
-      if(mount) cardElement.mount(mount);
-      cardElement.on('change', ev=>{
-        const err = slot.querySelector('#card-err');
-        if(err) err.textContent = ev.error ? ev.error.message : '';
-        paintNav();
-      });
-    } else {
-      const err = slot.querySelector('#card-err');
-      if(err) err.textContent = 'Payment is loading… if this persists, refresh the page.';
-    }
-  }
-
-  // single-select value cards (market, base, size, sinks, flex)
-  slot.querySelectorAll('.opt[data-v]').forEach(btn=>{
-    btn.addEventListener('click',()=>{
-      const v = btn.dataset.v;
-      if(s.id==='sinks'){ state.sinkCount = +v; }
-      else if(s.id==='base'){
-        if(state.base!==v){ // switching base clears the other path
-          state.base=v; state.size=null; state.sinkCount=null;
-          if(v==='sinks') state.island=null; // sinks path can't have island
-        }
-      }
-      else {
-        if(s.id==='flex' && state.flex!==v) state.time=null; // clear stale time when firmness changes
-        state[s.id] = v;
-      }
-      slot.querySelectorAll('.opt[data-v]').forEach(o=>o.classList.remove('sel'));
-      btn.classList.add('sel');
-      paintNav(); paintEstimate();
-      // auto-advance for the quick single-choice steps (not size/sinks — they have uploads)
-      if(['market','base','flex'].includes(s.id)){
-        setTimeout(()=>{ if(!done) go(1); }, 240);
-      }
-    });
-  });
-
-  // island (single-select within addons step)
-  slot.querySelectorAll('.opt[data-island]').forEach(btn=>{
-    btn.addEventListener('click',()=>{
-      const v = btn.dataset.island;
-      state.island = (v==='none') ? null : v;
-      slot.querySelectorAll('.opt[data-island]').forEach(o=>o.classList.remove('sel'));
-      btn.classList.add('sel'); paintEstimate();
-    });
-  });
-
-  // addons (multi)
-  slot.querySelectorAll('.opt[data-addon]').forEach(btn=>{
-    btn.addEventListener('click',()=>{
-      const v=btn.dataset.addon; const i=state.addons.indexOf(v);
-      i>-1 ? state.addons.splice(i,1) : state.addons.push(v);
-      btn.classList.toggle('sel'); paintEstimate();
-    });
-  });
-
-  // upload
-  const mi = slot.querySelector('#mediaInput');
-  if(mi){
-    mi.addEventListener('change',e=>{
-      [...e.target.files].forEach(f=> state.media.push(f.name));
-      render();
-    });
-    slot.querySelectorAll('[data-rm]').forEach(b=>b.addEventListener('click',()=>{ state.media.splice(+b.dataset.rm,1); render(); }));
-  }
-
-  // time slots
-  // --- Best-times mode: fetch recommended slots + wire toggles ---
-  if(STEPS[step].id==='time' && state._timeMode==='best'){
-    const showAll = slot.querySelector('#showAll');
-    if(showAll) showAll.addEventListener('click',()=>{ state._timeMode='all'; render(); });
-    fetchBestTimes();
-  }
-  if(STEPS[step].id==='time'){
-    const backBtn = slot.querySelector('#backToBest');
-    if(backBtn) backBtn.addEventListener('click',()=>{ state._timeMode='best'; render(); });
-  }
-
-  const slotBtns = slot.querySelectorAll('.slot[data-slot]');
-  const flexiblePick = STEPS[step].id==='time' && state.flex!=='exact';
-  const keyToMin = k=>{const[h,mm]=k.split(':').map(Number);return h*60+mm;};
-  const clearPreview = ()=> slotBtns.forEach(b=>b.classList.remove('preview-anchor','preview-buffer'));
-
-  slotBtns.forEach(btn=>{
-    btn.addEventListener('click',()=>{
-      state.time = btn.dataset.slot;
-      render();               // re-render so buffer shading updates around the new anchor
-    });
-    if(flexiblePick){
-      btn.addEventListener('mouseenter',()=>{
-        const hm = keyToMin(btn.dataset.slot);
-        clearPreview();
-        slotBtns.forEach(b=>{
-          const m = keyToMin(b.dataset.slot);
-          if(m===hm) b.classList.add('preview-anchor');
-          else if(Math.abs(m-hm)<=60) b.classList.add('preview-buffer'); // ±1 hour
-        });
-      });
-      btn.addEventListener('mouseleave', clearPreview);
-    }
-  });
-
-  const d=$('#d'); if(d) d.addEventListener('change',e=>{state.date=e.target.value; state.time=null; state._timeMode='best'; paintNav();});
-  bindField('#n','name'); bindField('#p','phone'); bindField('#e','email'); bindField('#a','address'); bindField('#nt','notes');
-  const refSel=slot.querySelector('#ref'); if(refSel) refSel.addEventListener('change',e=>{ state.referral=e.target.value; });
-  attachAddressAutocomplete();   // Google address dropdown on the address field
-  slot.querySelectorAll('[data-goto]').forEach(b=>b.addEventListener('click',()=>{ jumpTo(b.dataset.goto); }));
-}
-function bindField(sel,key){const el=slot.querySelector(sel); if(el) el.addEventListener('input',e=>{state[key]=e.target.value; el.closest('.field')?.classList.remove('invalid'); paintNav();});}
-function jumpTo(id){ const i=STEPS.findIndex(x=>x.id===id); if(i>-1){ step=i; render(); } }
-
-function stepValid(){
-  const s=STEPS[step].id;
-  if(s==='market') return !!state.market;
-  if(s==='base') return !!state.base;
-  if(s==='size') return !!state.size;
-  if(s==='sinks') return !!state.sinkCount;
-  if(s==='addons') return true;
-  if(s==='when') return !!state.date;
-  if(s==='flex') return !!state.flex;
-  if(s==='time') return !!state.time;
-  if(s==='contact') return state.name && state.phone && state.address && state.email && /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(state.email);
-  return true;
-}
-function paintNav(){
-  $('#next').disabled = !stepValid();
-  const id = STEPS[step].id;
-  $('#next').textContent = id==='review' ? 'Continue to payment →'
-    : id==='payment' ? 'Pay $100 & book' : 'Continue';
-  $('#back').classList.toggle('hidden', step===0);
-}
-async function go(dir){
-  if(dir>0){
-    if(STEPS[step].id==='contact' && !stepValid()){
-      [['#n','name'],['#p','phone'],['#a','address'],['#e','email']].forEach(([sel,k])=>{ if(!state[k]) slot.querySelector(sel)?.closest('.field')?.classList.add('invalid'); });
-      if(state.email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(state.email)) slot.querySelector('#e')?.closest('.field')?.classList.add('invalid');
-      return;
-    }
-    if(!stepValid()) return;
-    // Crunch guard: within 12 hrs of the appointment in the last week -> block online booking.
-    if(STEPS[step].id==='time' && crunchGuard()==='too-soon'){
-      const box = slot.querySelector('#crunchBlock');
-      const msg = `This time is less than 12 hours away. In the final days before Pesach we can’t take same-day online bookings — please call the office and we’ll do our best to fit you in.`;
-      if(box){ box.textContent = msg; box.style.display='block'; }
-      else { alert(msg); }
-      return;
-    }
-    // Payment step: charge the card + save the booking, then finish
-    if(STEPS[step].id==='payment'){ await handlePayment(); return; }
-    step=Math.min(step+1,STEPS.length-1);
-  } else { step=Math.max(step-1,0); }
-  render();
-}
-
-/* Charge the deposit + save card via Stripe, then create the booking. */
-async function handlePayment(){
-  const btn = $('#next'), err = slot.querySelector('#card-err');
-  if(!stripe || !cardElement){ if(err) err.textContent='Payment not ready — refresh and try again.'; return; }
-  btn.disabled = true; btn.textContent = 'Processing…'; if(err) err.textContent='';
-  try{
-    // 1. turn the card into a secure token (card details never touch our server)
-    const { paymentMethod, error } = await stripe.createPaymentMethod({
-      type:'card', card:cardElement, billing_details:{ name:state.name, email:state.email }
-    });
-    if(error){ if(err) err.textContent=error.message; btn.disabled=false; paintNav(); return; }
-
-    // 2. charge the deposit + save the card on file; the SERVER creates the booking
-    //    only if that succeeds (so no booking ever exists without a saved card).
-    const record = buildBookingRecord();
-    const bookingId = record.id;
-    const res = await fetch(`${SUPABASE_URL}/functions/v1/stripe-pay`,{
-      method:'POST',
-      headers:{ apikey:SUPABASE_KEY, Authorization:`Bearer ${SUPABASE_KEY}`, 'Content-Type':'application/json' },
-      body: JSON.stringify({ action:'setup', payment_method:paymentMethod.id, email:state.email, name:state.name, booking:record })
-    });
-    const data = await res.json();
-    if(!data.ok){ if(err) err.textContent = data.error || 'Payment failed — please try another card.'; btn.disabled=false; paintNav(); return; }
-
-    // success!
-    state._last4 = data.last4;
-    // send the booking confirmation email (fire-and-forget)
-    if(bookingId){
-      fetch(`${SUPABASE_URL}/functions/v1/send-email`, {
-        method:'POST',
-        headers:{ apikey:SUPABASE_KEY, Authorization:`Bearer ${SUPABASE_KEY}`, 'Content-Type':'application/json' },
-        body: JSON.stringify({ action:'confirmation', booking_id:bookingId })
-      }).catch(()=>{});
-      // push the booking into Workiz (booking is already saved; safe if Workiz is down).
-      // Then mirror the $100 deposit onto the Workiz job once it exists.
-      fetch(`${SUPABASE_URL}/functions/v1/workiz-push-job`, {
-        method:'POST',
-        headers:{ apikey:SUPABASE_KEY, Authorization:`Bearer ${SUPABASE_KEY}`, 'Content-Type':'application/json' },
-        body: JSON.stringify({ booking_id:bookingId })
-      }).then(r=>r.json()).then(pj=>{
-        if(pj && pj.workiz_job_id){
-          fetch(`${SUPABASE_URL}/functions/v1/workiz-push-payment`, {
-            method:'POST',
-            headers:{ apikey:SUPABASE_KEY, Authorization:`Bearer ${SUPABASE_KEY}`, 'Content-Type':'application/json' },
-            body: JSON.stringify({ booking_id:bookingId, event:'deposit', amount:100 })
-          }).catch(()=>{});
-        }
-      }).catch(()=>{});
-    }
-    done=true; render();
-  }catch(e){
-    if(err) err.textContent = 'Something went wrong. Please try again.';
-    btn.disabled=false; paintNav();
-  }
-}
-$('#next').addEventListener('click',()=>go(1));
-$('#back').addEventListener('click',()=>go(-1));
-
-/* ---------------- Rail + estimate ---------------- */
-function chevSVG(){return `<svg class="chev" viewBox="0 0 24 24" fill="none"><path d="M8 5l8 7-8 7" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>`;}
-function paintRail(){
-  $('#steps').innerHTML = STEPS.map((s,i)=>`<li class="${i<step?'done':''} ${i===step&&!done?'active':''}">${chevSVG()} ${s.label}</li>`).join('');
-  const pct = done?100:Math.round(step/(STEPS.length-1)*100);
-  $('#bar').style.width = pct+'%';
-  $('#pnum').textContent = done ? 'All done' : `Step ${step+1} of ${STEPS.length}`;
-}
-function paintEstimate(){
-  const t=total();
-  $('#estAmt').innerHTML = t>0 ? `$${t}` : `$0 <small>so far</small>`;
-}
-
-/* ---------------- Done ---------------- */
-function renderDone(){
-  document.querySelector('.nav').style.display='none';
-  paintRail(); $('#steps').querySelectorAll('li').forEach(li=>li.classList.add('done'));
-  slot.className='done anim-in';
-  slot.innerHTML=`
-    <div class="big"><svg width="34" height="34" viewBox="0 0 24 24" fill="none"><path d="M5 13l4 4L19 7" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
-    <p class="eyebrow" style="text-align:center">Request received</p>
-    <h1>Thanks, ${esc(state.name.split(' ')[0]||'there')} — we’ve got it.</h1>
-    <p class="sub" style="max-width:460px">Your <b>$100 deposit</b> is paid${state._last4?` (card ending ${esc(state._last4)})`:''} and your booking is confirmed. A receipt is on its way to your email. A team member will confirm your final price (estimate: <b>${money(total())}</b>) and time — the balance is charged after your kitchen is kashered.</p>
-    <button class="btn primary" id="again" style="margin-top:8px">Book another kitchen</button>
-    <details style="margin-top:22px;max-width:480px;width:100%;text-align:left">
-      <summary style="cursor:pointer;color:var(--muted);font-size:13px">See the booking record we created</summary>
-      <pre style="background:var(--card);border:1px solid var(--line);border-radius:11px;padding:14px;font-size:12px;overflow:auto;margin-top:10px">${esc(JSON.stringify({...state, estimate:total()},null,2))}</pre>
-    </details>`;
-  $('#again').addEventListener('click',()=>{ state=blank(); step=0; done=false; document.querySelector('.nav').style.display=''; render(); });
-}
-
-/* ---------------- Theme ---------------- */
-$('#theme').addEventListener('click',()=>{
-  const cur=document.documentElement.getAttribute('data-theme');
-  const sysDark=matchMedia('(prefers-color-scheme: dark)').matches;
-  const next=cur?(cur==='dark'?'light':'dark'):(sysDark?'light':'dark');
-  document.documentElement.setAttribute('data-theme',next);
-});
-
-render();
+})();
 </script>
-<script async
-  src="https://maps.googleapis.com/maps/api/js?key=AIzaSyDiFIE0_u7OuBN0k9PkyUgNBLWVsAlz20I&libraries=places&callback=gmapsReady">
+
+<!-- TESTIMONIALS (sliding carousel) -->
+<section class="block quote-sec" id="reviews">
+  <div class="wrap">
+    <div class="shead" style="margin-bottom:34px">
+      <span class="eyebrow">What people are saying</span>
+      <h2>Loved by families like yours</h2>
+    </div>
+    <div class="carousel" id="carousel">
+      <div class="track-win">
+        <div class="track" id="track">
+          <div class="slide">
+            <div class="stars">★★★★★</div>
+            <blockquote>“This was my first experience with Pristine Kosher and it was stress free. The man that came was pleasant, efficient and knowledgeable. Minimal water on the floor and he wiped down the counters and floor when he was done. Highly recommend!”</blockquote>
+            <div class="who"><b>Rochie Jeidel</b></div>
+          </div>
+          <div class="slide">
+            <div class="stars">★★★★★</div>
+            <blockquote>“Great and professional service! The person who came to kasher was pleasant, did a thorough job and was clear about what needed to be covered or replaced for Pesach. Appropriate reminders were sent and I was called when he was on his way over.”</blockquote>
+            <div class="who"><b>Frumie Piekarski</b></div>
+          </div>
+          <div class="slide">
+            <div class="stars">★★★★★</div>
+            <blockquote>“From start to finish, I enjoyed the experience with Pristine Kosher. They were responsive and prompt and did a professional job kashering my kitchen sinks, counters and stove top for Pesach. Highly recommend them and hope to use them again next year.”</blockquote>
+            <div class="who"><b>Beth Jawary</b></div>
+          </div>
+          <div class="slide">
+            <div class="stars">★★★★★</div>
+            <blockquote>“I was going away for Chanukah and needed my villa kashered. Noam is easy to communicate with, pleasant, and extremely on top of every detail. The entire experience was hassle-free and a real pleasure. I strongly recommend using his service.”</blockquote>
+            <div class="who"><b>Eli Loebenstein</b> · Orlando</div>
+          </div>
+          <div class="slide">
+            <div class="stars">★★★★★</div>
+            <blockquote>“Pristine Kosher was amazing! They were prompt, professional, and knowledgeable. The entire experience was quick and easy. I highly recommend them!!”</blockquote>
+            <div class="who"><b>Tzippy Kirschner</b> · Monsey</div>
+          </div>
+        </div>
+      </div>
+      <div class="c-nav">
+        <button class="c-arrow" id="cPrev" aria-label="Previous review">‹</button>
+        <span id="cDots" style="display:flex;gap:10px;align-items:center"></span>
+        <button class="c-arrow" id="cNext" aria-label="Next review">›</button>
+      </div>
+      <span class="c-gbadge">⭐ Real reviews from our customers</span>
+    </div>
+  </div>
+</section>
+
+<script>
+(function(){
+  const track = document.getElementById('track');
+  const slides = track ? track.children.length : 0;
+  if(!track) return;
+  let i = 0;
+  const dotsWrap = document.getElementById('cDots');
+  for(let d=0; d<slides; d++){
+    const b = document.createElement('button');
+    b.className = 'c-dot' + (d===0?' on':'');
+    b.setAttribute('aria-label', 'Go to review ' + (d+1));
+    b.addEventListener('click', ()=>{ go(d); reset(); });
+    dotsWrap.appendChild(b);
+  }
+  const dots = () => [...dotsWrap.children];
+  function go(n){
+    i = (n + slides) % slides;
+    track.style.transform = `translateX(-${i*100}%)`;
+    dots().forEach((d,x)=>d.classList.toggle('on', x===i));
+  }
+  document.getElementById('cPrev').addEventListener('click', ()=>{ go(i-1); reset(); });
+  document.getElementById('cNext').addEventListener('click', ()=>{ go(i+1); reset(); });
+  // auto-advance every 5s; pause on hover
+  let timer = setInterval(()=>go(i+1), 5000);
+  function reset(){ clearInterval(timer); timer = setInterval(()=>go(i+1), 5000); }
+  const car = document.getElementById('carousel');
+  car.addEventListener('mouseenter', ()=>clearInterval(timer));
+  car.addEventListener('mouseleave', reset);
+})();
 </script>
+
+<!-- FAQ -->
+<section class="block" id="faq">
+  <div class="wrap">
+    <div class="shead">
+      <span class="eyebrow">Have a question?</span>
+      <h2>Frequently asked</h2>
+      <p>The things people ask us most. Still unsure? Call 845-756-7437 — we’re happy to help.</p>
+    </div>
+    <div class="faq">
+      <details open>
+        <summary>What do I need to do before my kitchen is kashered?<span class="plus">+</span></summary>
+        <div class="ans">For 24 hours before, nothing hot can be used on the things getting kashered — sinks, stovetops, counters and ovens. Give everything a thorough cleaning, and clear your counters.</div>
+      </details>
+      <details>
+        <summary>How long does the process take?<span class="plus">+</span></summary>
+        <div class="ans">Depending on the size of your kitchen, usually between 45 minutes and about an hour and a quarter.</div>
+      </details>
+      <details>
+        <summary>Do I have to wait or do anything after you leave?<span class="plus">+</span></summary>
+        <div class="ans">No. Your kitchen is chometz-free and ready to cook — unless you’ve left time for your oven to self-clean.</div>
+      </details>
+      <details>
+        <summary>Do you kasher all counters and sinks?<span class="plus">+</span></summary>
+        <div class="ans">Not every material. Some sinks — like porcelain and ceramic — can’t be kashered and need an insert. We check your kitchen first to make sure everything can be kashered before we start.</div>
+      </details>
+      <details>
+        <summary>Do I have to cover after you kasher?<span class="plus">+</span></summary>
+        <div class="ans">The cRc does not require covering after we finish. That said, there are different customs and stringencies — check with your local Orthodox Rabbi.</div>
+      </details>
+      <details>
+        <summary>Will my new wooden cabinets or kitchen be safe?<span class="plus">+</span></summary>
+        <div class="ans">Yes. We use a precise amount of water that kashers efficiently without soaking or ruining your kitchen, and we clean it up quickly.</div>
+      </details>
+      <details>
+        <summary>Do you also offer cleaning and covering services?<span class="plus">+</span></summary>
+        <div class="ans">Not at this time — we focus on kashering your kitchen to halachic standards.</div>
+      </details>
+    </div>
+  </div>
+</section>
+
+<!-- FINAL CTA -->
+<section class="cta-final">
+  <div class="wrap">
+    <div class="cta-box">
+      <h2>Your Pristine Kosher getaway is on the horizon.</h2>
+      <p>Book your Pesach kashering in a few minutes. No deposit to get a quote — nothing is charged until you confirm.</p>
+      <a class="btn primary" href="index-onepage.html">Book your kashering →</a>
+    </div>
+  </div>
+</section>
+
+<!-- FOOTER -->
+<footer>
+  <div class="wrap">
+    <a class="logo" href="#top"><img src="logo/pk-mark.jpg" alt="Pristine Kosher"></a>
+    <div class="fcontact">
+      <span>📞 <a href="tel:8457567437">845-756-7437</a></span>
+      <span>✉️ <a href="mailto:info@pristinekosher.com">info@pristinekosher.com</a></span>
+      <span>🛡️ cRc supervised</span>
+    </div>
+    <div class="copy">© Pristine Kosher — Expanding Kosher Convenience. Kashering under the supervision of the cRc.</div>
+  </div>
+</footer>
+
 <!--Start of Tawk.to Script-->
 <script type="text/javascript">
 var Tawk_API=Tawk_API||{}, Tawk_LoadStart=new Date();
