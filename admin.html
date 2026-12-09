@@ -154,8 +154,14 @@ let selWorker='', wDate=todayStr(), wData=null, staffEmail='';
 
 /* ---------- data ---------- */
 let loadFailed=false;   // set when any read fails, so we never show a false "all clear"
+let loadDiag=[];        // TEMP: records what failed, shown on the page for diagnosis
 async function get(path){
-  try{ const r=await fetch(`${SUPABASE_URL}/rest/v1/${path}`,{headers:H()}); if(r.ok) return await r.json(); }catch(e){}
+  const short = path.split('?')[0];
+  try{
+    const r=await fetch(`${SUPABASE_URL}/rest/v1/${path}`,{headers:H()});
+    if(r.ok) return await r.json();
+    loadDiag.push(`${short} → HTTP ${r.status}`);
+  }catch(e){ loadDiag.push(`${short} → ${e.name}: ${e.message}`); }
   loadFailed=true; return [];
 }
 async function loadAll(){
@@ -380,7 +386,7 @@ async function markReviewed(id){
 function render(){
   document.querySelectorAll('#tabs button').forEach(b=>b.classList.toggle('on',b.dataset.tab===tab));
   if(tab==='open') renderOpen(); else if(tab==='pay') renderCollect(); else if(tab==='workers') renderWorkers(); else renderRevs();
-  if(loadFailed) $('#view').insertAdjacentHTML('afterbegin',`<div id="loadWarn" class="panel" style="border-color:var(--red);color:var(--red)"><b>Some information could not be loaded.</b> What you see may be incomplete — please reload the page. If it keeps happening, sign out and back in.</div>`);
+  if(loadFailed) $('#view').insertAdjacentHTML('afterbegin',`<div id="loadWarn" class="panel" style="border-color:var(--red);color:var(--red)"><b>Some information could not be loaded.</b> What you see may be incomplete — please reload the page. If it keeps happening, sign out and back in.${loadDiag.length?`<div style="margin-top:10px;font-family:monospace;font-size:12px;white-space:pre-wrap">DIAG:\n${loadDiag.map(x=>esc(x)).join('\n')}</div>`:''}</div>`);
 }
 $('#tabs').addEventListener('click',async e=>{ const b=e.target.closest('button'); if(!b) return; tab=b.dataset.tab; if(tab==='workers'&&selWorker&&!wData) await loadWorkerData(); render(); });
 $('#view').addEventListener('click',async e=>{
