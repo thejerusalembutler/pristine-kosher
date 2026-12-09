@@ -11,6 +11,7 @@
 
 import { createClient } from "jsr:@supabase/supabase-js@2";
 import { finalizeIfPaid } from "../_shared/finalize.ts";
+import { syncDiscountToWorkiz } from "../_shared/discount.ts";
 
 const TOKEN = Deno.env.get("WORKIZ_API_TOKEN")!;
 const BASE = "https://api.workiz.com/crm/api/v2";
@@ -57,7 +58,11 @@ Deno.serve(async (req) => {
     // only takes positive amounts, so a discount can't be a payment. Handle it as
     // a negative line item instead (future work). No-op here so callers don't error.
     if (event === "discount") {
-      return json({ ok: true, skipped: "discount is not a payment; use a negative line item", event });
+      const { data: db } = await sb.from("bookings")
+        .select("workiz_job_id,discount_type,discount_value").eq("id", booking_id).single();
+      if (!db) return json({ error: "booking not found" }, 404);
+      const r = await syncDiscountToWorkiz(db);
+      return json({ ok: r.ok !== false, event: "discount", ...r });
     }
 
     const { data: b } = await sb.from("bookings")
