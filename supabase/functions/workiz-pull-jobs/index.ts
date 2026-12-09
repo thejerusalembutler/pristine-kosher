@@ -7,11 +7,13 @@
 //     using Workiz's own Latitude/Longitude (cost-saver — no Google geocode needed).
 //
 // Meant to be run on a schedule (pg_cron) and callable manually.
-// Workiz read (verified): GET /api/v1/{TOKEN}/job/all/?start_date=...&offset=..&records=..&only_open=false
+// Workiz read (v2, verified): GET /crm/api/v2/jobs?pageSize=100&page=N
+//   Auth: header  Authorization: Bearer <WORKIZ_API_TOKEN>
 
 import { createClient } from "jsr:@supabase/supabase-js@2";
 
 const TOKEN = Deno.env.get("WORKIZ_API_TOKEN")!;
+const BASE = "https://api.workiz.com/crm/api/v2";
 const sb = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
 
 const cors = {
@@ -20,42 +22,85 @@ const cors = {
   "Access-Control-Allow-Methods": "POST, OPTIONS",
 };
 
+// --- v2 job shape (only the fields we use) ---
+type Addr = {
+  country?: string; state?: string; city?: string; zipCode?: string;
+  address?: string; unit?: string; latitude?: number | null; longitude?: number | null;
+};
 type WJob = {
-  UUID: string;
-  JobDateTime?: string;         // "2027-04-14 10:00:00"
-  Status?: string;
-  FirstName?: string; LastName?: string; Phone?: string; Email?: string;
-  Address?: string; City?: string; State?: string; PostalCode?: string;
-  Latitude?: number; Longitude?: number;
-  JobTotalPrice?: number;
-  JobAmountDue?: number;        // negative or reduced when a payment was taken in Workiz
-  Team?: { id: number; Name: string }[];
+  id?: string;                 // "JOB-xxxx" — stable job id (we use this as workiz_job_id)
+  uuid?: string;               // short code like "3DRQHH"
+  status?: string;
+  date?: string;               // "2026-11-11 18:16:12"
+  totalPrice?: number;
+  amountDue?: number;          // what's still owed; drops as payments are taken in Workiz
+  clientInfo?: {
+    firstName?: string; lastName?: string;
+    email?: string; primaryPhone?: string;
+    addressDetails?: Addr;
+  };
+  team?: { id?: string; name?: string }[];
 };
 
-// Workiz caps `records` at 100 per call, so page through with offsets.
-async function fetchWorkizJobs(maxPages = 20): Promise<WJob[]> {
+// Workiz v2 pages with pageSize + page. Page through until hasMore is false.
+async function fetchWorkizJobs(maxPages = 30): Promise<WJob[]> {
   const PAGE = 100;
   const all: WJob[] = [];
-  for (let page = 0; page < maxPages; page++) {
-    const offset = page * PAGE;
-    const url = `https://api.workiz.com/api/v1/${TOKEN}/job/all/?start_date=2020-01-01&offset=${offset}&records=${PAGE}&only_open=false`;
-    const res = await fetch(url);
+  for (let page = 1; page <= maxPages; page++) {
+    const url = `${BASE}/jobs?pageSize=${PAGE}&page=${page}`;
+    const res = await fetch(url, { headers: { Authorization: `Bearer ${TOKEN}` } });
+    if (!res.ok) {
+      throw new Error(`Workiz ${res.status}: ${(await res.text()).slice(0, 200)}`);
+    }
     const data = await res.json();
-    if (data?.flag !== true || !Array.isArray(data.data) || data.data.length === 0) break;
-    all.push(...data.data);
-    if (data.data.length < PAGE) break;   // last page
+    const rows: WJob[] = Array.isArray(data?.data) ? data.data : [];
+    if (rows.length === 0) break;
+    all.push(...rows);
+    if (data?.hasMore !== true) break;   // last page
   }
   return all;
 }
 
-// Split "2027-04-14 10:00:00" -> { date:"2027-04-14", time:"10:00" }
+// The stable id we tie bookings to. Prefer "id" (JOB-xxxx); fall back to uuid.
+function jobKey(j: WJob): string | null {
+  return j.id || j.uuid || null;
+}
+
+// Split "2026-11-11 18:16:12" -> { date:"2026-11-11", time:"18:16" }
 function splitDateTime(dt?: string): { date: string | null; time: string | null } {
   if (!dt) return { date: null, time: null };
   const [d, t] = dt.split(" ");
   return { date: d || null, time: t ? t.slice(0, 5) : null };
 }
 function teamName(j: WJob): string | null {
-  return j.Team && j.Team.length ? j.Team[0].Name : null;
+  return j.team && j.team.length ? (j.team[0].name ?? null) : null;
+}
+function teamId(j: WJob): string | null {
+  return j.team && j.team.length ? (j.team[0].id ?? null) : null;
+}
+
+// Find the app worker for a Workiz job. Reliable order:
+//  1. match on workiz_tech_id (exact) — the robust way
+//  2. fall back to matching by name, and if found, LINK the tech id so future
+//     lookups use the reliable path. Returns the app worker id, or null.
+async function matchWorker(j: WJob): Promise<string | null> {
+  const tid = teamId(j);
+  if (tid) {
+    const { data: byId } = await sb.from("workers").select("id").eq("workiz_tech_id", tid).maybeSingle();
+    if (byId) return byId.id;
+  }
+  const name = teamName(j);
+  if (name) {
+    const { data: byName } = await sb.from("workers").select("id,workiz_tech_id").ilike("name", name).maybeSingle();
+    if (byName) {
+      // self-heal: link the tech id so next time matches by id, not name
+      if (tid && !byName.workiz_tech_id) {
+        await sb.from("workers").update({ workiz_tech_id: tid }).eq("id", byName.id);
+      }
+      return byName.id;
+    }
+  }
+  return null;
 }
 
 // Map a Workiz job status onto the app's booking status.
@@ -69,23 +114,43 @@ function mapStatus(workizStatus?: string): string | null {
   return null; // unknown status -> leave the app's status alone
 }
 
+// Workiz sometimes sends "" (empty string) for a missing number like lat/lng.
+// An empty string breaks a numeric DB column, so turn "" / undefined into null,
+// and anything else into a real number.
+function numOrNull(v: unknown): number | null {
+  if (v === null || v === undefined || v === "") return null;
+  const n = Number(v);
+  return Number.isFinite(n) ? n : null;
+}
+
+// Build a one-line address from v2's nested addressDetails.
+function fullAddress(j: WJob): string {
+  const a = j.clientInfo?.addressDetails;
+  if (!a) return "";
+  return [a.address, a.city, a.state, a.zipCode].filter(Boolean).join(", ");
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   try {
     const body = await req.json().catch(() => ({}));
     const dryRun = body?.dry_run === true;   // report what WOULD happen, write nothing
     const jobs = await fetchWorkizJobs();
-    let matched = 0, locked = 0, created = 0, unchanged = 0;
+    let matched = 0, locked = 0, created = 0, unchanged = 0, skipped = 0;
+    const errors: { job: string; error: string }[] = [];
 
     for (const j of jobs) {
-      if (!j.UUID) continue;
-      const { date, time } = splitDateTime(j.JobDateTime);
+      const key = jobKey(j);
+      if (!key) { skipped++; continue; }
+      const { date, time } = splitDateTime(j.date);
+      const c = j.clientInfo ?? {};
+      const a = c.addressDetails ?? {};
 
       // find a booking already tied to this Workiz job
       const { data: existing } = await sb
         .from("bookings")
         .select("id,service_date,time_slot,assigned_worker_id,ai_locked,status,workiz_collected,workiz_extra_paid")
-        .eq("workiz_job_id", j.UUID)
+        .eq("workiz_job_id", key)
         .maybeSingle();
 
       if (existing) {
@@ -94,9 +159,9 @@ Deno.serve(async (req) => {
         // --- Reverse payment sync: detect a payment taken IN Workiz ---
         // Workiz's "collected so far" = total price minus what's still due.
         // If that rises above what we last saw, someone recorded a payment in Workiz.
-        const total = Number(j.JobTotalPrice ?? 0);
-        const due = Number(j.JobAmountDue ?? 0);
-        const workizCollectedNow = total - due;               // e.g. total 0, due -100 => 100 collected
+        const total = Number(j.totalPrice ?? 0);
+        const due = Number(j.amountDue ?? 0);
+        const workizCollectedNow = total - due;
         const lastSeen = Number(existing.workiz_collected ?? 0);
         if (!dryRun && workizCollectedNow > lastSeen + 0.005) {
           const delta = workizCollectedNow - lastSeen;        // the new payment amount
@@ -113,16 +178,13 @@ Deno.serve(async (req) => {
           (date && date !== (existing.service_date ?? null)) ||
           (time && time !== (existing.time_slot ?? null));
 
-        // did the tech change? match Workiz tech name -> app worker
-        const wName = teamName(j);
+        // did the tech change? match Workiz tech (by id, then name) -> app worker
         let workerChanged = false, appWorkerId: string | null = existing.assigned_worker_id ?? null;
-        if (wName) {
-          const { data: w } = await sb.from("workers").select("id,name").ilike("name", wName).maybeSingle();
-          if (w && w.id !== existing.assigned_worker_id) { workerChanged = true; appWorkerId = w.id; }
-        }
+        const matchedId = await matchWorker(j);
+        if (matchedId && matchedId !== existing.assigned_worker_id) { workerChanged = true; appWorkerId = matchedId; }
 
         // did the status change in Workiz? (e.g. marked "Done")
-        const newStatus = mapStatus(j.Status);
+        const newStatus = mapStatus(j.status);
         const statusChanged = newStatus !== null && newStatus !== (existing.status ?? null);
 
         if (scheduleChanged || workerChanged || statusChanged) {
@@ -152,27 +214,37 @@ Deno.serve(async (req) => {
         // Use Workiz's own lat/lng (cost-saver: skip Google geocoding).
         created++;
         if (dryRun) continue;
-        await sb.from("bookings").insert({
-          status: "new",
-          customer_name: `${j.FirstName ?? ""} ${j.LastName ?? ""}`.trim() || "Workiz customer",
-          phone: j.Phone ?? null,
-          email: j.Email ?? null,
-          address: [j.Address, j.City, j.State, j.PostalCode].filter(Boolean).join(", "),
+
+        const importWorkerId = await matchWorker(j);
+        const importStatus = mapStatus(j.status) ?? "new";
+
+        const { error: insErr } = await sb.from("bookings").insert({
+          status: importStatus,
+          assigned_worker_id: importWorkerId,
+          customer_name: `${c.firstName ?? ""} ${c.lastName ?? ""}`.trim() || "Workiz customer",
+          phone: c.primaryPhone ?? null,
+          email: c.email ?? null,
+          address: fullAddress(j),
           service_date: date,
           time_slot: time,
-          estimate: j.JobTotalPrice ?? null,
-          lat: j.Latitude ?? null,
-          lng: j.Longitude ?? null,
-          workiz_job_id: j.UUID,
+          estimate: numOrNull(j.totalPrice),
+          lat: numOrNull(a.latitude),
+          lng: numOrNull(a.longitude),
+          workiz_job_id: key,
           workiz_sync_status: "synced",
           workiz_synced_at: new Date().toISOString(),
           ai_locked: true,                 // came from Workiz -> respect it
           ai_locked_reason: "created-in-workiz",
         });
+        // Don't silently swallow a failed insert — count it and remember why.
+        if (insErr) {
+          created--;                        // it did NOT actually get created
+          errors.push({ job: key, error: insErr.message });
+        }
       }
     }
 
-    return json({ ok: true, pulled: jobs.length, matched, locked, unchanged, created });
+    return json({ ok: true, pulled: jobs.length, matched, locked, unchanged, created, skipped, errors });
   } catch (e) {
     return json({ error: String(e) }, 500);
   }
