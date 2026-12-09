@@ -79,7 +79,7 @@
     if(location.pathname.endsWith('customers.html')) return;
     const bar = document.createElement('div');
     bar.id = 'pkSearchBar';
-    bar.style.cssText = 'position:fixed;top:12px;right:12px;z-index:9998;display:flex;align-items:center;gap:0;background:rgba(255,255,255,.96);border:1.5px solid #E4E8E7;border-radius:11px;box-shadow:0 6px 24px rgba(0,0,0,.12);overflow:hidden';
+    bar.style.cssText = 'position:fixed;bottom:16px;right:16px;z-index:9998;display:flex;align-items:center;gap:0;background:rgba(255,255,255,.96);border:1.5px solid #E4E8E7;border-radius:11px;box-shadow:0 6px 24px rgba(0,0,0,.12);overflow:hidden';
     bar.innerHTML = `
       <span style="padding:0 4px 0 12px;color:#5C6663;font-size:14px">🔍</span>
       <input id="pkSearchInput" placeholder="Find customer…" style="border:none;outline:none;padding:10px 12px 10px 6px;font-size:14px;font-family:inherit;width:180px;background:transparent;color:#0A0A0A">`;
