@@ -3,7 +3,16 @@
 <head>
 <meta charset="utf-8">
 <title>Pristine Kosher — My Jobs</title>
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<!-- PWA: installable "add to home screen" app -->
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#20A59F">
+<!-- iPhone install support -->
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="PK Jobs">
+<link rel="apple-touch-icon" href="icons/pk-app-192.png">
+<link rel="icon" href="icons/pk-app-192.png">
 <style>
   :root{
     --teal:#20A59F; --teal-dark:#178079; --teal-soft:#E3F4F2;
@@ -652,5 +661,13 @@ s0.parentNode.insertBefore(s1,s0);
 })();
 </script>
 <!--End of Tawk.to Script-->
+<script>
+  // Register the service worker so this page is an installable app.
+  if ('serviceWorker' in navigator) {
+    window.addEventListener('load', () => {
+      navigator.serviceWorker.register('sw.js').catch(() => {});
+    });
+  }
+</script>
 </body>
 </html>
