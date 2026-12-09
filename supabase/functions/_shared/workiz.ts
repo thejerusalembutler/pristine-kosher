@@ -24,6 +24,19 @@ export async function addLineItem(jobId: string, itemId: string, name: string, p
   return (await call("POST", `/jobs/${jobId}/items`, { items: [{ itemId, name, quantity: 1, price }] })).ok;
 }
 
+// Like addLineItem but returns the raw Workiz response (status + data) so callers
+// can see WHY an add failed. Omits itemId from the body when it is empty.
+export async function addLineItemRaw(
+  jobId: string,
+  itemId: string,
+  name: string,
+  price: number,
+): Promise<{ ok: boolean; status: number; data: any }> {
+  const item: Record<string, unknown> = { name, quantity: 1, price };
+  if (itemId) item.itemId = itemId;
+  return await call("POST", `/jobs/${jobId}/items`, { items: [item] });
+}
+
 export async function removeLineItem(jobId: string, lineItemId: string): Promise<boolean> {
   return (await call("DELETE", `/jobs/${jobId}/items/${lineItemId}`)).ok;
 }

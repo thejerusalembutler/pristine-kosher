@@ -12,6 +12,7 @@
 
 import { createClient } from "jsr:@supabase/supabase-js@2";
 import { itemsForBooking } from "../_shared/catalog.ts";
+import { syncDiscountToWorkiz } from "../_shared/discount.ts";
 
 const TOKEN = Deno.env.get("WORKIZ_API_TOKEN")!;
 const BASE = "https://api.workiz.com/crm/api/v2";
@@ -187,7 +188,19 @@ Deno.serve(async (req) => {
       // (and the only place unmapped options would appear).
       await workizAddNote(jobId, buildComment(b));
 
-      return json({ ok: true, workiz_job_id: jobId, lineItems: lineItemsResult, unmapped });
+      // If this booking already has a discount, carry it onto the new job as a
+      // negative line item (best-effort; never undoes the sync). The booking row
+      // now has workiz_job_id set, so pass it explicitly.
+      let discountResult: unknown = null;
+      if (Number(b.discount_value ?? 0) > 0) {
+        discountResult = await syncDiscountToWorkiz({
+          workiz_job_id: jobId,
+          discount_type: b.discount_type,
+          discount_value: b.discount_value,
+        }).catch((e) => ({ ok: false, error: String(e) }));
+      }
+
+      return json({ ok: true, workiz_job_id: jobId, lineItems: lineItemsResult, discount: discountResult, unmapped });
     } else {
       await sb.from("bookings").update({ workiz_sync_status: "error" }).eq("id", booking_id);
       return json({ ok: false, status: r.status, error: r.data }, 502);
