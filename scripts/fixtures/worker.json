@@ -1,0 +1,26 @@
+{
+  "user": {"id": "u1", "email": "preview@example.com"},
+  "tables": {
+    "workers": [{"id": "w1", "name": "Test Worker", "user_id": "u1", "hourly_rate": 30, "drive_rate": 25}],
+    "bookings": [
+      {"id": "b1", "job_number": 6301, "customer_name": "Sarah Cohen", "phone": "732-555-0101", "address": "12 Oak Ln, Lakewood, NJ 08701", "market": "Lakewood",
+       "base": "counters", "size": "standard", "island": "large", "addons": ["stovetop", "oven"], "sink_count": 1,
+       "service_date": "TODAY", "time_slot": "09:00", "estimate": 375, "deposit_paid": 100, "balance_charged": 0, "offline_paid": 0, "cash_collected": 0,
+       "adjustment": 0, "assigned_worker_id": "w1", "completed": false, "filed_at": null, "pay_total": null, "notes": "Please use the side door."},
+      {"id": "b2", "job_number": 6302, "customer_name": "David Levy", "phone": "732-555-0102", "address": "5 Pine St, Lakewood, NJ 08701", "market": "Lakewood",
+       "base": "sinks", "size": null, "island": null, "addons": [], "sink_count": 2,
+       "service_date": "TODAY", "time_slot": "11:30", "estimate": 155, "deposit_paid": 100, "balance_charged": 0, "offline_paid": 0, "cash_collected": 0,
+       "adjustment": 0, "assigned_worker_id": "w1", "completed": false, "filed_at": null, "pay_total": null},
+      {"id": "b3", "job_number": 6300, "customer_name": "Rivka Katz", "phone": "732-555-0103", "address": "9 Elm Ct, Lakewood, NJ 08701", "market": "Lakewood",
+       "base": "counters", "size": "small", "island": null, "addons": ["microwave"], "sink_count": 1,
+       "service_date": "TODAY", "time_slot": "07:30", "estimate": 255, "deposit_paid": 100, "balance_charged": 0, "offline_paid": 0, "cash_collected": 155,
+       "adjustment": 0, "assigned_worker_id": "w1", "completed": true, "filed_at": "2020-01-01T12:00:00Z", "pay_total": 51.25, "payment_method": "cash"},
+      {"id": "b9", "job_number": 6200, "customer_name": "Old Filed", "assigned_worker_id": "w1", "service_date": "2020-01-02", "completed": true, "filed_at": "2020-01-02T12:00:00Z", "pay_total": 20, "base": "sinks", "sink_count": 1, "addons": []}
+    ],
+    "job_revisions": []
+  },
+  "functions": {
+    "job-file": {"ok": true, "pay": {"payKitchen": 30, "payDrive": 6.25, "payTotal": 51.25}, "earnedTotal": 122.5},
+    "job-revise": {"ok": true, "adjustment": -50, "owed": 225, "refundDue": 0, "flagged": false, "workiz_sync": "ok"}
+  }
+}

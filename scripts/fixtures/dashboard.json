@@ -1,0 +1,24 @@
+{
+  "user": {"id": "s1", "email": "office@example.com"},
+  "tables": {
+    "workers": [{"id": "w1", "name": "Moshe Test", "phone": "732-555-0111", "has_car": true}],
+    "markets": [{"id": "m1", "name": "Lakewood"}],
+    "worker_markets": [],
+    "applications": [],
+    "bookings": [
+      {"id": "d1", "created_at": "2026-12-01T00:00:00Z", "customer_name": "Card Carla", "market": "Lakewood", "base": "counters", "size": "standard", "addons": [], "island": null, "estimate": 375, "status": "confirmed",
+       "stripe_customer_id": "cus_x", "card_last4": "4242", "deposit_paid": 100, "balance_charged": 0, "cash_collected": 0, "offline_paid": 0, "adjustment": -50, "service_date": "TODAY", "time_slot": "09:00"},
+      {"id": "d2", "created_at": "2026-12-02T00:00:00Z", "customer_name": "Refund Rina", "market": "Lakewood", "base": "counters", "size": "standard", "addons": [], "island": null, "estimate": 255, "status": "confirmed",
+       "stripe_customer_id": "cus_y", "card_last4": "1111", "deposit_paid": 100, "balance_charged": 155, "cash_collected": 0, "offline_paid": 0, "adjustment": -80, "service_date": "TODAY", "time_slot": "10:00"},
+      {"id": "d3", "created_at": "2026-12-03T00:00:00Z", "customer_name": "NoCard Noa", "market": "Lakewood", "base": "sinks", "sink_count": 1, "addons": [], "estimate": 105, "status": "confirmed",
+       "stripe_customer_id": null, "deposit_paid": 105, "balance_charged": 0, "cash_collected": 0, "offline_paid": 0, "adjustment": -30, "service_date": "TODAY", "time_slot": "11:00"},
+      {"id": "d4", "created_at": "2026-12-04T00:00:00Z", "customer_name": "Plain Pam", "market": "Lakewood", "base": "sinks", "sink_count": 1, "addons": [], "estimate": 105, "status": "confirmed",
+       "stripe_customer_id": "cus_z", "card_last4": "2222", "deposit_paid": 100, "balance_charged": 0, "cash_collected": 0, "offline_paid": 0, "adjustment": 0, "service_date": "TODAY", "time_slot": "12:00"},
+      {"id": "d5", "created_at": "2026-12-05T00:00:00Z", "customer_name": "Zero Zeke", "market": "Lakewood", "base": "sinks", "sink_count": 1, "addons": [], "estimate": 100, "status": "confirmed",
+       "stripe_customer_id": "cus_q", "card_last4": "3333", "deposit_paid": 100, "balance_charged": 0, "cash_collected": 0, "offline_paid": 0, "adjustment": -150, "service_date": "TODAY", "time_slot": "13:00"}
+    ],
+    "job_revisions": [
+      {"id": "r1", "booking_id": "d1", "reviewed_at": null}, {"id": "r2", "booking_id": "d2", "reviewed_at": null}, {"id": "r3", "booking_id": "d3", "reviewed_at": "2026-12-05T00:00:00Z"}
+    ]
+  }
+}
