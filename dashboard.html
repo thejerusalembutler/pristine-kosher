@@ -141,6 +141,8 @@
   .mini-btn:hover{background:var(--teal);color:#fff}
   .no-match{background:color-mix(in srgb,var(--orange) 12%,transparent);border:1px solid var(--orange);border-radius:10px;padding:12px 14px;font-size:13px;color:var(--muted)}
   .no-match b{color:var(--ink)}
+  .navbadge[hidden]{display:none}
+  .navbadge{display:inline-block;min-width:18px;padding:0 6px;margin-left:6px;border-radius:99px;background:#F78700;color:#fff;font-size:11.5px;font-weight:800;text-align:center}
 </style>
 </head>
 <body>
@@ -171,6 +173,7 @@
     <a href="route.html">Routes</a>
     <a href="map.html">Map</a>
     <a href="worker.html">Worker view</a>
+    <a href="admin.html" id="adminLink">Operations<span id="revBadge" class="navbadge" hidden></span></a>
   </div>
   <button class="themebtn" id="theme" title="Switch light / dark" aria-label="Switch theme">◑</button>
 </div>
@@ -232,6 +235,16 @@
 /* ---------------- Supabase connection ---------------- */
 const SUPABASE_URL = 'https://qkgdobpazyoxesyiznus.supabase.co';
 const SUPABASE_KEY = 'sb_publishable_cjaMPpEPhe-HxUd616SSRg_ShraAso2';
+/* Writes to protected tables (bookings, applications, workers…) must use the signed-in STAFF login,
+   not the public key — the public key is refused ("permission denied"). */
+const staffAuth = () => `Bearer ${localStorage.getItem('pk_staff_token')||SUPABASE_KEY}`;
+/* Save a change; returns true only if the database accepted it. */
+async function saveOk(url, body){
+  try{
+    const r = await fetch(url,{method:'PATCH',headers:{'Content-Type':'application/json',apikey:SUPABASE_KEY,Authorization:staffAuth(),'Prefer':'return=minimal'},body:JSON.stringify(body)});
+    return r.ok;
+  }catch(e){ return false; }
+}
 
 /* Bookings load from the real database (starts empty, filled by loadBookings). */
 let bookings = [];
@@ -273,13 +286,35 @@ function fromDb(r){
 async function loadBookings(){
   try{
     const res = await fetch(`${SUPABASE_URL}/rest/v1/bookings?select=*&order=created_at.desc`, {
-      headers:{ 'apikey':SUPABASE_KEY, 'Authorization':`Bearer ${SUPABASE_KEY}` }
+      headers:{ 'apikey':SUPABASE_KEY, 'Authorization':`Bearer ${localStorage.getItem('pk_staff_token')||SUPABASE_KEY}` }
     });
     if(!res.ok){ console.error('Load failed:', res.status, await res.text()); return; }
     const rows = await res.json();
     bookings = rows.map(fromDb);
     renderAll();
+    openFromHash();
   }catch(err){ console.error('Load error:', err); }
+}
+/* Links like dashboard.html#booking=<id> (used by the Operations console) open that booking's drawer. */
+let openedFromHash = null;
+function openFromHash(){
+  const m = location.hash.match(/^#booking=([^&]+)/); if(!m) return;
+  const id = decodeURIComponent(m[1]);
+  if(openedFromHash===id || !bookings.some(b=>b.id===id)) return;
+  openedFromHash = id; openBooking(id);
+}
+window.addEventListener('hashchange',()=>{ openedFromHash=null; openFromHash(); });
+
+/* Orange count on the "Operations" link = on-site changes nobody has reviewed yet. */
+async function loadRevBadge(){
+  try{
+    const r = await fetch(`${SUPABASE_URL}/rest/v1/job_revisions?select=id&reviewed_at=is.null`, {
+      headers:{ apikey:SUPABASE_KEY, Authorization:`Bearer ${localStorage.getItem('pk_staff_token')||SUPABASE_KEY}` } });
+    if(!r.ok) return;
+    const n = (await r.json()).length, el = $('#revBadge');
+    el.textContent = n; el.hidden = !n;
+    el.title = n+' change'+(n===1?'':'s')+' made on site waiting for your review';
+  }catch(e){}
 }
 
 /* ---------------- Workers + market links (for the scheduler) ---------------- */
@@ -394,7 +429,7 @@ function appFromDb(r){
 async function loadApplications(){
   try{
     const res = await fetch(`${SUPABASE_URL}/rest/v1/applications?select=*&order=created_at.desc`, {
-      headers:{ 'apikey':SUPABASE_KEY, 'Authorization':`Bearer ${SUPABASE_KEY}` }
+      headers:{ 'apikey':SUPABASE_KEY, 'Authorization':staffAuth() }
     });
     if(!res.ok){ console.error('Load applications failed:', res.status, await res.text()); return; }
     const rows = await res.json();
@@ -417,13 +452,11 @@ function renderTiles(){
   const attn = bookings.filter(b=>ATTN_BOOKING(b.status)).length;
   const pending = applications.filter(a=>a.status==='pending').length;
   const confirmed = bookings.filter(b=>b.status==='confirmed').length;
-  const revenue = bookings.filter(b=>b.status==='confirmed').reduce((s,b)=>s+b.est,0);
   const tiles=[
     {n:bookings.length,l:'Total bookings'},
     {n:attn,l:'Bookings need action',alert:attn>0},
     {n:pending,l:'Applications pending',alert:pending>0},
-    {n:confirmed,l:'Confirmed jobs'},
-    {n:'$'+revenue,l:'Confirmed revenue'}
+    {n:confirmed,l:'Confirmed jobs'}
   ];
   $('#tiles').innerHTML = tiles.map(t=>`<div class="tile ${t.alert?'alert':''}"><span class="stripe"></span><div class="n">${t.n}</div><div class="l">${t.l}</div></div>`).join('');
 }
@@ -485,17 +518,24 @@ function paymentSection(b){
   const charged = +r.balance_charged || 0;
   const last4 = r.card_last4;
   const cashCollected = +r.cash_collected || 0;   // what worker collected in the field
-  if(!r.stripe_customer_id){
-    return `<div class="drow"><span class="k">Card on file</span><span class="v" style="color:var(--muted)">None</span></div>`;
-  }
   const offline = +r.offline_paid || 0;
   const discounted = discountedTotal(r);
+  // On-site changes + refund flag. Nothing is ever refunded automatically: this only tells staff.
+  const adj = Number(r.adjustment || 0);
+  const refund = Math.max(0, deposit + charged + cashCollected + offline - discounted);
+  const siteRows = (adj?`<div class="drow"><span class="k">Changed on site</span><span class="v">${adj<0?'−':'+'}$${Math.abs(adj)} → total $${discounted}</span></div>`:'')
+    + (refund>0?`<div class="drow refundflag"><span class="k">⚠ Refund due</span><span class="v" style="color:var(--red,#D64545);font-weight:800">$${refund}</span></div>
+       <div style="font-size:12.5px;color:var(--muted);margin:2px 0 8px">The customer has paid more than the new total. Please refund them yourself (Stripe or Zelle) — nothing is refunded automatically.</div>`:'');
+  if(!r.stripe_customer_id){
+    return `<div class="drow"><span class="k">Card on file</span><span class="v" style="color:var(--muted)">None</span></div>${siteRows}`;
+  }
   // remaining = discounted total - all money in
   const paidIn = deposit + charged + cashCollected + offline;
   const remaining = Math.max(0, discounted - paidIn);
   return `
     <div class="drow"><span class="k">Card on file</span><span class="v">•••• ${esc(last4||'****')}</span></div>
     ${r.discount_value?`<div class="drow"><span class="k">Discount</span><span class="v">${r.discount_type==='percent'?r.discount_value+'%':'$'+r.discount_value} off → total $${discounted}</span></div>`:''}
+    ${siteRows}
     <div class="drow"><span class="k">Deposit paid</span><span class="v">$${deposit}</span></div>
     ${charged>0?`<div class="drow"><span class="k">Card balance charged</span><span class="v">$${charged}</span></div>`:''}
     ${cashCollected>0?`<div class="drow"><span class="k">Worker collected</span><span class="v">$${cashCollected}</span></div>`:''}
@@ -535,6 +575,7 @@ function discountedTotal(r){
   let t=r.estimate||0;
   if(r.discount_type==='percent') t=t*(1-(r.discount_value||0)/100);
   else if(r.discount_type==='amount') t=t-(r.discount_value||0);
+  t+=Number(r.adjustment||0);            // price changes the worker made on site (see job_revisions)
   return Math.max(0,Math.round(t));
 }
 
@@ -630,28 +671,24 @@ function assignmentSection(b){
 
 window.assignWorker = async (bookingId, workerId) => {
   const b = bookings.find(x=>x.id===bookingId);
+  const was = b.assignedWorkerId;
   b.assignedWorkerId = workerId;            // update locally
   openBooking(bookingId);                    // re-render drawer to show "assigned"
   renderAll();
-  try{
-    await fetch(`${SUPABASE_URL}/rest/v1/bookings?id=eq.${bookingId}`, {
-      method:'PATCH',
-      headers:{ 'Content-Type':'application/json', 'apikey':SUPABASE_KEY, 'Authorization':`Bearer ${SUPABASE_KEY}`, 'Prefer':'return=minimal' },
-      body: JSON.stringify({ assigned_worker_id: workerId })
-    });
-  }catch(err){ console.error('Assign failed:', err); }
+  if(!await saveOk(`${SUPABASE_URL}/rest/v1/bookings?id=eq.${bookingId}`, { assigned_worker_id: workerId })){
+    b.assignedWorkerId = was; openBooking(bookingId); renderAll();
+    alert('The worker was not saved — the change was refused. Please sign out, sign back in, and try again.');
+  }
 };
 window.unassign = async (bookingId) => {
   const b = bookings.find(x=>x.id===bookingId);
+  const was = b.assignedWorkerId;
   b.assignedWorkerId = null;
   openBooking(bookingId); renderAll();
-  try{
-    await fetch(`${SUPABASE_URL}/rest/v1/bookings?id=eq.${bookingId}`, {
-      method:'PATCH',
-      headers:{ 'Content-Type':'application/json', 'apikey':SUPABASE_KEY, 'Authorization':`Bearer ${SUPABASE_KEY}`, 'Prefer':'return=minimal' },
-      body: JSON.stringify({ assigned_worker_id: null })
-    });
-  }catch(err){ console.error('Unassign failed:', err); }
+  if(!await saveOk(`${SUPABASE_URL}/rest/v1/bookings?id=eq.${bookingId}`, { assigned_worker_id: null })){
+    b.assignedWorkerId = was; openBooking(bookingId); renderAll();
+    alert('The change was not saved — it was refused. Please sign out, sign back in, and try again.');
+  }
 };
 
 /* Manually trigger the route-optimization engine right now (after an override).
@@ -737,15 +774,13 @@ function openBooking(id){
   openDrawer();
 }
 window.setBooking=async(id,status)=>{
-  bookings.find(b=>b.id===id).status=status; renderAll(); closeDrawer();
+  const bk = bookings.find(b=>b.id===id), was = bk.status;
+  bk.status=status; renderAll(); closeDrawer();
   // save the status change back to the database
-  try{
-    await fetch(`${SUPABASE_URL}/rest/v1/bookings?id=eq.${id}`, {
-      method:'PATCH',
-      headers:{ 'Content-Type':'application/json', 'apikey':SUPABASE_KEY, 'Authorization':`Bearer ${SUPABASE_KEY}`, 'Prefer':'return=minimal' },
-      body: JSON.stringify({status})
-    });
-  }catch(err){ console.error('Status update failed:', err); }
+  if(!await saveOk(`${SUPABASE_URL}/rest/v1/bookings?id=eq.${id}`, {status})){
+    bk.status = was; renderAll();
+    alert('The status was not saved — the change was refused. Please sign out, sign back in, and try again.');
+  }
 };
 
 /* ---------------- Drawer: application ---------------- */
@@ -788,7 +823,7 @@ window.setApp=async(id,status)=>{
   try{
     await fetch(`${SUPABASE_URL}/rest/v1/applications?id=eq.${id}`, {
       method:'PATCH',
-      headers:{ 'Content-Type':'application/json', 'apikey':SUPABASE_KEY, 'Authorization':`Bearer ${SUPABASE_KEY}`, 'Prefer':'return=minimal' },
+      headers:{ 'Content-Type':'application/json', 'apikey':SUPABASE_KEY, 'Authorization':staffAuth(), 'Prefer':'return=minimal' },
       body: JSON.stringify({status})
     });
   }catch(err){ console.error('Application status update failed:', err); }
@@ -811,7 +846,7 @@ window.setApp=async(id,status)=>{
     try{
       const res = await fetch(`${SUPABASE_URL}/rest/v1/workers`, {
         method:'POST',
-        headers:{ 'Content-Type':'application/json', 'apikey':SUPABASE_KEY, 'Authorization':`Bearer ${SUPABASE_KEY}`, 'Prefer':'return=representation' },
+        headers:{ 'Content-Type':'application/json', 'apikey':SUPABASE_KEY, 'Authorization':staffAuth(), 'Prefer':'return=representation' },
         body: JSON.stringify(worker)
       });
       if(res.ok){
@@ -819,13 +854,13 @@ window.setApp=async(id,status)=>{
         // link the worker to their market (many-to-many), if the market name matches one of ours
         if(created && r.market){
           const mRes = await fetch(`${SUPABASE_URL}/rest/v1/markets?select=id&name=eq.${encodeURIComponent(r.market)}`, {
-            headers:{ 'apikey':SUPABASE_KEY, 'Authorization':`Bearer ${SUPABASE_KEY}` }
+            headers:{ 'apikey':SUPABASE_KEY, 'Authorization':staffAuth() }
           });
           const markets = mRes.ok ? await mRes.json() : [];
           if(markets[0]){
             await fetch(`${SUPABASE_URL}/rest/v1/worker_markets`, {
               method:'POST',
-              headers:{ 'Content-Type':'application/json', 'apikey':SUPABASE_KEY, 'Authorization':`Bearer ${SUPABASE_KEY}`, 'Prefer':'return=minimal' },
+              headers:{ 'Content-Type':'application/json', 'apikey':SUPABASE_KEY, 'Authorization':staffAuth(), 'Prefer':'return=minimal' },
               body: JSON.stringify({ worker_id: created.id, market_id: markets[0].id })
             });
           }
@@ -919,6 +954,7 @@ function startDashboard(){
   loadWorkers();        // load workers + market links (for the scheduler)
   loadBookings();       // fetch real bookings
   loadApplications();   // fetch real worker applications
+  loadRevBadge();       // count of unreviewed on-site changes
 }
 
 /* theme */
@@ -993,5 +1029,18 @@ document.getElementById('loginPass').addEventListener('keydown', e=>{ if(e.key==
   // else the gate stays visible (it's shown by default)
 })();
 </script>
+<!--Start of Tawk.to Script-->
+<script type="text/javascript">
+var Tawk_API=Tawk_API||{}, Tawk_LoadStart=new Date();
+(function(){
+var s1=document.createElement("script"),s0=document.getElementsByTagName("script")[0];
+s1.async=true;
+s1.src='https://embed.tawk.to/6b0ccfe3fb23f33cbb5ddcef/1k8l0o4d2';
+s1.charset='UTF-8';
+s1.setAttribute('crossorigin','*');
+s0.parentNode.insertBefore(s1,s0);
+})();
+</script>
+<!--End of Tawk.to Script-->
 </body>
 </html>

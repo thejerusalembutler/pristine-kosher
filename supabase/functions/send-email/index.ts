@@ -122,6 +122,7 @@ function discounted(bk: any) {
   let t = bk.estimate || 0;
   if (bk.discount_type === "percent") t = t * (1 - (bk.discount_value || 0) / 100);
   else if (bk.discount_type === "amount") t = t - (bk.discount_value || 0);
+  t += Number(bk.adjustment || 0); // price changes the worker made on site, so a receipt shows the real total
   return Math.max(0, Math.round(t));
 }
 function json(x: unknown, s = 200) { return new Response(JSON.stringify(x), { status: s, headers: { ...cors, "Content-Type": "application/json" } }); }
