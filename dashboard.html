@@ -38,6 +38,11 @@
   .top .navlinks{margin-left:auto;display:flex;gap:16px;font-size:13px}
   .top .navlinks a{color:#9aa7a4;text-decoration:none;transition:color .12s}
   .top .navlinks a:hover{color:#fff}
+  .top .navlinks a.here{color:#fff;font-weight:700;border-bottom:2px solid var(--teal);padding-bottom:2px}
+  .top .pageswitch{display:flex;gap:14px;margin-left:16px;padding-left:16px;border-left:1px solid #2a3432}
+  .top .pageswitch a{color:#9aa7a4;text-decoration:none;font-size:13px;font-weight:600}
+  .top .pageswitch a:hover{color:#fff}
+  .top .pageswitch a.here{color:#fff;border-bottom:2px solid var(--teal);padding-bottom:2px}
   .top .themebtn{background:none;border:1px solid #2a3432;color:#9aa7a4;border-radius:8px;width:34px;height:34px;cursor:pointer;font-size:15px}
   @media (max-width:720px){ .top .navlinks{display:none} }
   .top .themebtn:hover{border-color:var(--teal);color:var(--teal)}
@@ -164,6 +169,10 @@
   <img class="mark" src="logo/pk-mark.jpg" alt="Pristine Kosher" style="width:38px;height:auto;background:#fff;border-radius:7px;padding:4px 5px;box-sizing:content-box;display:block">
   <div class="name">PRISTINE <span>KOSHER</span></div>
   <div class="crumb">Operations dashboard</div>
+  <div class="pageswitch">
+    <a href="dashboard.html" class="here">Overview</a>
+    <a href="admin.html" id="opsSwitch">Operations<span id="revBadge2" class="navbadge" hidden></span></a>
+  </div>
   <div class="navlinks">
     <a href="new-booking.html">+ New booking</a>
     <a href="customers.html">Customers</a>
@@ -172,8 +181,6 @@
     <a href="calendar.html">Calendar</a>
     <a href="route.html">Routes</a>
     <a href="map.html">Map</a>
-    <a href="worker.html">Worker view</a>
-    <a href="admin.html" id="adminLink">Operations<span id="revBadge" class="navbadge" hidden></span></a>
   </div>
   <button class="themebtn" id="theme" title="Switch light / dark" aria-label="Switch theme">◑</button>
 </div>
@@ -311,7 +318,7 @@ async function loadRevBadge(){
     const r = await fetch(`${SUPABASE_URL}/rest/v1/job_revisions?select=id&reviewed_at=is.null`, {
       headers:{ apikey:SUPABASE_KEY, Authorization:`Bearer ${localStorage.getItem('pk_staff_token')||SUPABASE_KEY}` } });
     if(!r.ok) return;
-    const n = (await r.json()).length, el = $('#revBadge');
+    const n = (await r.json()).length, el = $('#revBadge2');
     el.textContent = n; el.hidden = !n;
     el.title = n+' change'+(n===1?'':'s')+' made on site waiting for your review';
   }catch(e){}
