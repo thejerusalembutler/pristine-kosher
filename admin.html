@@ -233,7 +233,7 @@ async function get(path){
 }
 async function loadAll(){
   loadFailed=false;
-  const cols='id,job_number,customer_name,phone,address,market,base,size,sink_count,island,addons,service_date,time_slot,status,assigned_worker_id,estimate,adjustment,discount_type,discount_value,deposit_paid,balance_charged,cash_collected,offline_paid,workiz_job_id';
+  const cols='id,job_number,customer_name,phone,address,market,service_area,base,size,sink_count,island,addons,service_date,time_slot,status,assigned_worker_id,estimate,adjustment,discount_type,discount_value,deposit_paid,balance_charged,cash_collected,offline_paid,workiz_job_id';
   const [w,o,r,c,f]=await Promise.all([
     get('workers?select=id,name,phone,hourly_rate,drive_rate,status&order=name.asc'),
     get(`bookings?select=${cols}&filed_at=is.null&status=neq.declined&order=service_date.asc`),
@@ -297,7 +297,7 @@ function renderOpen(){
   // 1) narrow by worker / assigned-or-not, 2) then by time chip (counts on the chips reflect step 1)
   const q=locQuery.trim().toLowerCase();
   const scoped=base.filter(j=> (wf ? j.assigned_worker_id===wf : asg==='assigned' ? !!j.assigned_worker_id : asg==='unassigned' ? !j.assigned_worker_id : true)
-    && (!q || `${j.market||''} ${j.address||''}`.toLowerCase().includes(q)));
+    && (!q || `${jobArea(j)} ${j.address||''}`.toLowerCase().includes(q)));
   const cnt={all:scoped.length,overdue:scoped.filter(j=>bucket(j)==='overdue').length,today:scoped.filter(j=>bucket(j)==='today').length,
     upcoming:scoped.filter(j=>bucket(j)==='upcoming').length};
   const nAssigned=base.filter(j=>j.assigned_worker_id).length, nOpenBy=id=>base.filter(j=>j.assigned_worker_id===id).length;
@@ -323,7 +323,7 @@ function renderOpen(){
         ${k?`<a ${w&&w.phone?'':'class="sp"'} href="#" data-openworker="${esc(k)}">View worker →</a>`:''}</div>`
         +js.map(j=>{ const b=bucket(j); return `<div class="row" data-job="${esc(j.id)}">
           <div class="when ${b}">${b==='overdue'?'Overdue':b==='today'?'Today':'Upcoming'}<small>${esc(dlabel(j.service_date))}${j.time_slot?' · '+esc(tlabel(j.time_slot)):''}</small></div>
-          <div><b>${j.job_number?`#${esc(j.job_number)} `:''}${esc(j.customer_name)}</b><div class="muted" style="font-size:12.5px">${esc(j.market||'')}</div></div>
+          <div><b>${j.job_number?`#${esc(j.job_number)} `:''}${esc(j.customer_name)}</b><div class="muted" style="font-size:12.5px">${esc(jobArea(j))}</div></div>
           <div>${esc(svc(j))}<div class="muted" style="font-size:12.5px">${owedOf(j)>0?`${d0(owedOf(j))} still owed · `:''}<span class="pill ${j.status==='done'?'ok':''}">${esc(j.status==='done'?'Done in Workiz':(j.status||''))}</span></div></div>
           <div><a href="dashboard.html#booking=${encodeURIComponent(j.id)}">Open →</a></div></div>`; }).join('')+`</div>`;
     }).join(''):(loadFailed?'':((chip!=='all'||wf||asg!=='all')?`<div class="empty">No open jobs match these filters.</div>`:`<div class="empty">🎉 No open jobs. Everything is filed.</div>`)));
@@ -394,7 +394,7 @@ function renderWorkers(){
    The secretary records how it was finally paid (Zelle/cash/check/card charged elsewhere). */
 function renderCollect(){
   const q=locQuery.trim().toLowerCase();
-  const list=collectJobs.filter(j=>(!wf||j.assigned_worker_id===wf)&&(!q||`${j.market||''} ${j.address||''}`.toLowerCase().includes(q)));
+  const list=collectJobs.filter(j=>(!wf||j.assigned_worker_id===wf)&&(!q||`${jobArea(j)} ${j.address||''}`.toLowerCase().includes(q)));
   const total=list.reduce((s,j)=>s+owedOf(j),0);
   $('#view').innerHTML=`<div class="chips"><span class="locbox">🔎 <input id="locSearch" placeholder="Search location — city or address" value="${esc(locQuery)}"></span>
       <span class="muted" style="font-size:13px;margin-left:auto">${list.length} job${list.length===1?'':'s'} · <b style="color:var(--blue)">${d0(total)} to collect</b></span></div>
@@ -405,7 +405,7 @@ function renderCollect(){
       return `<div class="collectrow" data-pay-row="${esc(j.id)}">
         <div class="when"><span class="pill" style="background:var(--blue);color:#fff">To collect</span><small style="display:block;color:var(--muted);margin-top:3px">${esc(dlabel(j.service_date))}</small></div>
         <div><b>${j.job_number?`#${esc(j.job_number)} `:''}${esc(j.customer_name)}</b>
-          <div class="muted" style="font-size:12.5px">${esc(j.market||'')}${w?` · ${esc(w.name)}`:''}</div>
+          <div class="muted" style="font-size:12.5px">${esc(jobArea(j))}${w?` · ${esc(w.name)}`:''}</div>
           <div class="muted" style="font-size:12px;margin-top:2px">${how}</div></div>
         <div><span class="owed">${d0(owed)} owed</span>
           <div class="recbox" style="margin-top:6px">
@@ -460,10 +460,13 @@ function schedAll(){
   filedJobs.forEach(j=>{ if(!map.has(j.id)) map.set(j.id,j); });
   return [...map.values()];
 }
+// The location we group/filter a job by: the Workiz service area if we have it,
+// else fall back to the old market text (for jobs not yet synced from Workiz).
+function jobArea(j){ return j.service_area || j.market || ''; }
 function schedVisible(){
   return schedAll().filter(j=>{
     if(!j.service_date) return false;
-    if(schedMarket && j.market!==schedMarket) return false;
+    if(schedMarket && jobArea(j)!==schedMarket) return false;
     if(wf && j.assigned_worker_id!==wf) return false;   // top-bar worker lens
     const st=jobStatus(j);
     return schedStatus[st];
@@ -472,8 +475,8 @@ function schedVisible(){
 function jobChipClass(j){ return STATUS_CLASS[jobStatus(j)]||'sGood'; }
 function renderSched(){
   const w=workers; // for name lookups (workerName uses `workers`)
-  // market options
-  const markets=[...new Set(schedAll().map(j=>j.market).filter(Boolean))].sort();
+  // location options — built from the Workiz service area (fallback: market)
+  const markets=[...new Set(schedAll().map(j=>jobArea(j)).filter(Boolean))].sort();
   const marketSel=`<select id="schedMarket"><option value="">All locations</option>`
     +markets.map(m=>`<option value="${esc(m)}" ${m===schedMarket?'selected':''}>${esc(m)}</option>`).join('')+`</select>`;
   const vtab=(k,l)=>`<button data-sv="${k}" class="${schedView===k?'on':''}">${l}</button>`;
@@ -559,7 +562,7 @@ function schedDay(){
     list.forEach(j=>{ const st=jobStatus(j);
       html+=`<a class="djob ${STATUS_CLASS[st]}" href="${jobHref(j)}">
         <div><div class="jt">${esc(tlabel(j.time_slot))} · ${j.job_number?`#${esc(j.job_number)} `:''}${esc(j.customer_name||'')}</div>
-        <div class="jm">${esc(j.market||'')} · ${esc(svc(j))}${j.assigned_worker_id?` · ${esc(workerName(j.assigned_worker_id))}`:''}</div></div>
+        <div class="jm">${esc(jobArea(j))} · ${esc(svc(j))}${j.assigned_worker_id?` · ${esc(workerName(j.assigned_worker_id))}`:''}</div></div>
         <div class="jright"><span class="sbadge ${STATUS_CLASS[st]}">${STATUS_LABEL[st]}</span></div></a>`;
     });
     html+='</div></div>';
@@ -574,7 +577,7 @@ function schedDay(){
 function renderFiled(){
   const q=filedQuery.trim().toLowerCase();
   const list=filedJobs.filter(j=>(!wf||j.assigned_worker_id===wf)
-    && (!q || `${j.job_number||''} ${j.customer_name||''} ${j.market||''} ${dlabel(j.service_date)} ${workerName(j.assigned_worker_id)}`.toLowerCase().includes(q)));
+    && (!q || `${j.job_number||''} ${j.customer_name||''} ${jobArea(j)} ${dlabel(j.service_date)} ${workerName(j.assigned_worker_id)}`.toLowerCase().includes(q)));
   const nFix=list.filter(j=>j.fix_request).length;
   $('#view').innerHTML=`<div class="chips"><span class="locbox">🔎 <input id="filedSearch" placeholder="Search name, job #, city, worker or date" value="${esc(filedQuery)}"></span>
       <span class="muted" style="font-size:13px;margin-left:auto">${list.length} filed job${list.length===1?'':'s'}${nFix?` · <b style="color:var(--orange)">${nFix} fix request${nFix===1?'':'s'}</b>`:''}</span></div>
@@ -584,7 +587,7 @@ function renderFiled(){
       return `<div class="row ${j.fix_request?'':''}" data-job="${esc(j.id)}"${j.fix_request?' style="border-left:3px solid var(--orange)"':''}>
         <div class="when"><small style="color:var(--muted)">Filed ${esc(dlabel((j.filed_at||'').slice(0,10)))}</small><br><small style="color:var(--muted)">Job ${esc(dlabel(j.service_date))}</small></div>
         <div><b>${j.job_number?`#${esc(j.job_number)} `:''}${esc(j.customer_name)}</b>
-          <div class="muted" style="font-size:12.5px">${esc(j.market||'')}${w?` · ${esc(w.name)}`:''}</div>
+          <div class="muted" style="font-size:12.5px">${esc(jobArea(j))}${w?` · ${esc(w.name)}`:''}</div>
           ${j.fix_request?`<div class="muted" style="font-size:12.5px;color:var(--orange);margin-top:3px">⚑ Fix requested: “${esc(j.fix_request)}”</div>`:''}</div>
         <div>${esc(svc(j))}<div class="muted" style="font-size:12.5px">paid by: ${esc(PAYN[j.payment_method]||j.payment_method||'—')}${j.pay_total!=null?` · pay ${usd(j.pay_total)}`:''}</div></div>
         <div><a href="dashboard.html#booking=${encodeURIComponent(j.id)}">Open →</a>${j.fix_request?`<div style="margin-top:6px"><button class="btn" data-clearfix="${esc(j.id)}">Mark handled</button></div>`:''}</div>
