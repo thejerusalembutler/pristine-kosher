@@ -499,13 +499,21 @@ const PRICE = {
 const ORLANDO_PRICE = {
   counters: {standard:300, large:350}
 };
-function isOrlando(){ return (state.market||'').toLowerCase().includes('orlando'); }
+// ISRAEL PRICES — PLACEHOLDER. Israel kitchens are smaller, so counters will be
+// ~$50 cheaper. Noam to send the real numbers. For now these MIRROR the standard
+// PRICE.counters so no made-up price is ever shown to a customer. To update:
+// change ONLY the numbers below, then redeploy.
+const ISRAEL_PRICE = {
+  counters: {small:230, medium:265, large:300}   // <-- replace with Israel's cheaper prices when confirmed
+};
+function isOrlando(){ return (state.market||'').toLowerCase()==='orlando'; }
+function isIsrael(){ return (state.market||'').toLowerCase()==='israel'; }
 // The resort to record: the typed-in value when "Other" is chosen, else the dropdown pick.
 function resortValue(){ return state.resort==='Other' ? (state.resortOther||'Other') : state.resort; }
 
 /* ---------------- State ---------------- */
 const blank = ()=>({
-  market:null,
+  market:'None of these',   // default = standard pricing; customer can switch to Orlando/Israel
   base:null,              // 'counters' | 'sinks'
   size:null,              // small/medium/large  (counters)
   sinkCount:null,         // 1/2/3               (sinks)
@@ -541,7 +549,14 @@ function buildSteps(){
 let STEPS = buildSteps();
 
 /* ---------------- Content data ---------------- */
-const MARKETS = ['Lakewood, NJ','Monsey, NY','Brooklyn, NY','Miami, FL','Orlando, FL','Houston, TX','Los Angeles, CA','San Diego, CA','Toronto, ON','Other / not sure'];
+// Location is now a PRICING question only — Workiz sorts the real location from the
+// address automatically. We only ask about the two places with their own price list.
+// value, label, icon
+const MARKETS = [
+  { v:'None of these', label:'None of these', icon:'🏠' },
+  { v:'Orlando',       label:'Orlando (vacation villa)', icon:'🌴' },
+  { v:'Israel',        label:'Israel', icon:'✈️' },
+];
 
 /* ---------------- Helpers ---------------- */
 const $ = s => document.querySelector(s);
@@ -553,6 +568,7 @@ const money = n => '$'+n;
 /* The counters price for the chosen size, respecting Orlando's special pricing. */
 function countersPrice(size){
   if(isOrlando()) return ORLANDO_PRICE.counters[size] || 0;
+  if(isIsrael())  return ISRAEL_PRICE.counters[size] || 0;
   return PRICE.counters[size] || 0;
 }
 /* ---------------- Total ---------------- */
@@ -583,12 +599,12 @@ function render(){
   let html='';
 
   if(s.id==='market'){
-    html = head('First — where are we headed?','Pick your area so we can get a team to you and show you the right pricing. Close to a boundary? Choose “Other” and we’ll take a look — we never auto-decline.')
+    html = head('Is your kitchen in one of these places?','Most kitchens get our standard pricing — just choose “None of these.” We only ask because Orlando vacation villas and Israel have their own price list.')
       + whyStrip()
       + testimonial()
       + `<div class="opts" style="margin-top:20px">` + MARKETS.map(m=>
-        `<button class="opt ${state.market===m?'sel':''}" data-v="${m}">
-          <div class="oicon">📍</div><div class="otxt"><b>${m}</b></div><span class="check">✓</span></button>`).join('') + `</div>`;
+        `<button class="opt ${state.market===m.v?'sel':''}" data-v="${m.v}">
+          <div class="oicon">${m.icon}</div><div class="otxt"><b>${m.label}</b></div><span class="check">✓</span></button>`).join('') + `</div>`;
   }
 
   else if(s.id==='service'){
@@ -703,7 +719,7 @@ function render(){
     const items=lineItems();
     html = head('Look good?','Here’s your request. A team member confirms your final price and time — nothing is charged now.')
       + `<div class="review">
-          ${rrow('Location', state.market, 'market')}
+          ${(state.market==='Orlando'||state.market==='Israel') ? rrow('Location', state.market, 'market') : ''}
           ${items.map(([k,v])=>`<div class="rrow"><span class="k">${k}</span><span class="v">${money(v)}</span></div>`).join('')}
           ${rrow('Date', fmtDate(state.date), 'when')}
           ${rrow('Time', timeSummary(), 'time')}
