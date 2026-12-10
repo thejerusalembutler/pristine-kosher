@@ -889,6 +889,18 @@ window.setApp=async(id,status)=>{
             });
           }
         }
+        // 3. auto-create the worker's LOGIN: emails them an invite to set a password.
+        //    Needs an email on the application; skip quietly if none.
+        if(created && r.email){
+          try{
+            const loginRes = await fetch(`${SUPABASE_URL}/functions/v1/create-worker-login`, {
+              method:'POST',
+              headers:{ 'Content-Type':'application/json', 'apikey':SUPABASE_KEY, 'Authorization':staffAuth() },
+              body: JSON.stringify({ worker_id: created.id, email: r.email })
+            });
+            if(!loginRes.ok){ console.error('Create login failed:', loginRes.status, await loginRes.text()); }
+          }catch(err){ console.error('Create login error:', err); }
+        }
       } else { console.error('Create worker failed:', res.status, await res.text()); }
     }catch(err){ console.error('Create worker error:', err); }
   }

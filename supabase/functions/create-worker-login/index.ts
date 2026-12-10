@@ -39,7 +39,7 @@ Deno.serve(async (req) => {
       // invite: worker sets their own password via emailed link
       const { data: invited, error: iErr } = await sb.auth.admin.inviteUserByEmail(email, {
         data: { role: "worker", worker_id },
-        redirectTo: "https://pristine-kosher.vercel.app/set-password.html",
+        redirectTo: "https://pristinekosher.com/set-password.html",
       });
       if (iErr) return json({ error: iErr.message }, 400);
       userId = invited.user.id;
