@@ -60,7 +60,13 @@
   .section .lead{color:var(--muted);font-size:14px;margin:0 0 18px}
   .section .lead.warn{color:var(--orange);font-weight:600}
 
-  .field{margin-bottom:15px}
+  .field{margin-bottom:15px;position:relative}
+  .acbox{position:absolute;left:0;right:0;top:100%;margin-top:4px;z-index:50;
+    background:var(--card,#fff);border:1.5px solid var(--line,#e4e8e7);border-radius:12px;
+    box-shadow:0 10px 30px rgba(18,35,32,.12);overflow:hidden;max-height:260px;overflow-y:auto}
+  .acitem{padding:11px 14px;font-size:14.5px;color:var(--ink,#0a0a0a);cursor:pointer;line-height:1.35}
+  .acitem:hover{background:var(--card-hover,#f0faf9)}
+  .acitem + .acitem{border-top:1px solid var(--line,#e4e8e7)}
   .field:last-child{margin-bottom:0}
   .field label{display:block;font-size:13px;font-weight:600;margin-bottom:6px}
   .field .req{color:var(--red)}
@@ -179,21 +185,10 @@
     <h2>Tell us about yourself</h2>
     <div class="field" data-req><label>Full name <span class="req">*</span></label><input id="fullName" autocomplete="name"><div class="err">Please enter your name.</div></div>
     <div class="frow">
-      <div class="field" data-req><label>Date of birth <span class="req">*</span></label><input id="dob" type="date"><div class="err">Please enter your date of birth.</div></div>
-      <div class="field"><label>Age</label><input id="age" readonly placeholder="—" style="background:var(--mist)"></div>
-    </div>
-    <div class="frow">
       <div class="field" data-req><label>Phone number <span class="req">*</span></label><input id="phone" type="tel" placeholder="(555) 123-4567"><div class="err">Please enter a phone number.</div></div>
       <div class="field" data-req><label>Email <span class="req">*</span></label><input id="email" type="email" placeholder="you@email.com"><div class="err">Please enter a valid email.</div></div>
     </div>
-    <div class="field" data-req><label>Home address <span class="req">*</span></label><input id="address" autocomplete="street-address"><div class="err">Please enter your address.</div></div>
-
-    <div class="subhead">Emergency contact</div>
-    <div class="frow3">
-      <div class="field"><label>Name</label><input id="ecName"></div>
-      <div class="field"><label>Relationship</label><input id="ecRel"></div>
-      <div class="field"><label>Phone</label><input id="ecPhone" type="tel"></div>
-    </div>
+    <div class="field" data-req><label>Home address <span class="req">*</span></label><input id="address" autocomplete="off"><div class="err">Please enter your address.</div></div>
   </div>
 
   <!-- 2 Work area -->
@@ -350,17 +345,70 @@
 const SUPABASE_URL = 'https://qkgdobpazyoxesyiznus.supabase.co';
 const SUPABASE_KEY = 'sb_publishable_cjaMPpEPhe-HxUd616SSRg_ShraAso2';
 
+/* ---------------- Google address autocomplete (same API as the booking page) ---------------- */
+const GMAPS_KEY = 'AIzaSyCVPckKDvFVHvbLnbBCYqtYKWVxfkjXGwA';
+let _acToken = '';
+function _newAcToken(){ _acToken = (crypto.randomUUID ? crypto.randomUUID() : String(Date.now()+Math.random())); }
+const _esc = x => (x||'').replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;');
+function attachAddressAutocomplete(){
+  const el = document.querySelector('#address');
+  if(!el || el.dataset.acAttached) return;
+  el.dataset.acAttached = '1';
+  el.setAttribute('autocomplete','off');
+  _newAcToken();
+  const field = el.closest('.field');
+  if(field) field.style.position = 'relative';
+  const box = document.createElement('div');
+  box.className = 'acbox'; box.style.display = 'none';
+  (field || el.parentElement).appendChild(box);
+  let timer = null, lastQuery = '';
+  const hide = () => { box.style.display = 'none'; box.innerHTML = ''; };
+  async function search(q){
+    try{
+      const res = await fetch('https://places.googleapis.com/v1/places:autocomplete', {
+        method:'POST',
+        headers:{ 'Content-Type':'application/json', 'X-Goog-Api-Key': GMAPS_KEY },
+        body: JSON.stringify({ input:q, sessionToken:_acToken, includedRegionCodes:['us','ca'],
+          includedPrimaryTypes:['street_address','premise','subpremise','route'] })
+      });
+      const d = await res.json();
+      const items = (d.suggestions||[]).map(s=>s.placePrediction).filter(Boolean)
+        .map(p=>({ id:p.placeId, text:(p.text&&p.text.text)||'' }));
+      if(!items.length){ hide(); return; }
+      box.innerHTML = items.map((it,i)=>`<div class="acitem" data-i="${i}">${_esc(it.text)}</div>`).join('');
+      box.style.display = 'block';
+      box.querySelectorAll('.acitem').forEach(node=>{
+        node.addEventListener('mousedown', async (ev)=>{ ev.preventDefault();
+          const it = items[Number(node.dataset.i)]; el.value = it.text; field?.classList.remove('invalid'); hide();
+          try{
+            const r2 = await fetch(`https://places.googleapis.com/v1/places/${encodeURIComponent(it.id)}?fields=formattedAddress&sessionToken=${encodeURIComponent(_acToken)}`, { headers:{ 'X-Goog-Api-Key': GMAPS_KEY } });
+            const d2 = await r2.json(); if(d2.formattedAddress){ el.value = d2.formattedAddress; }
+          }catch(_){}
+          _newAcToken();
+        });
+      });
+    }catch(_){ hide(); }
+  }
+  el.addEventListener('input', ()=>{
+    field?.classList.remove('invalid');
+    const q = el.value.trim();
+    if(q.length < 3){ hide(); return; }
+    if(q === lastQuery) return; lastQuery = q;
+    clearTimeout(timer); timer = setTimeout(()=>search(q), 250);
+  });
+  el.addEventListener('blur', ()=> setTimeout(hide, 150));
+}
+document.addEventListener('DOMContentLoaded', attachAddressAutocomplete);
+
 /* Saves the application into the Supabase `applications` table.
    Returns true on success, false on failure. */
 async function saveApplication(profile){
   const record = {
     status: 'pending',
     full_name: profile.personal.fullName,
-    dob: profile.personal.dob || null,
     phone: profile.personal.phone,
     email: profile.personal.email,
     address: profile.personal.address,
-    emergency: profile.emergency,
     market: profile.market,
     has_car: profile.hasCar === 'yes',
     communication: profile.communication,
@@ -413,12 +461,6 @@ $('#expectations').innerHTML = EXPECTATIONS.map((t,i)=>
 $('#sigDate').value = new Date().toLocaleDateString();
 
 /* ---------------- Age auto-calc ---------------- */
-$('#dob').addEventListener('change',()=>{
-  const d=new Date($('#dob').value); if(isNaN(d)){$('#age').value='';return;}
-  const now=new Date(); let a=now.getFullYear()-d.getFullYear();
-  const mm=now.getMonth()-d.getMonth(); if(mm<0||(mm===0&&now.getDate()<d.getDate())) a--;
-  $('#age').value = a>=0 && a<120 ? a : '';
-});
 
 /* ---------------- Returning worker → years ---------------- */
 document.querySelectorAll('input[name="returning"]').forEach(r=>r.addEventListener('change',()=>{
@@ -554,8 +596,7 @@ $('#app').addEventListener('submit',e=>{
   const profile = {
     status:'Pending',
     submittedAt:new Date().toISOString(),
-    personal:{ fullName:$('#fullName').value.trim(), dob:$('#dob').value, age:$('#age').value, phone:$('#phone').value.trim(), email:$('#email').value.trim(), address:$('#address').value.trim() },
-    emergency:{ name:$('#ecName').value.trim(), relationship:$('#ecRel').value.trim(), phone:$('#ecPhone').value.trim() },
+    personal:{ fullName:$('#fullName').value.trim(), phone:$('#phone').value.trim(), email:$('#email').value.trim(), address:$('#address').value.trim() },
     market:$('#market').value,
     hasCar:(document.querySelector('input[name="car"]:checked')||{}).value,
     communication:(document.querySelector('input[name="comm"]:checked')||{}).value,

@@ -173,6 +173,10 @@
     <a href="dashboard.html" class="here">Overview</a>
     <a href="admin.html" id="opsSwitch">Operations<span id="revBadge2" class="navbadge" hidden></span></a>
   </div>
+  <div id="pkSearchBar" style="margin-left:24px;display:flex;align-items:center;background:rgba(255,255,255,.08);border:1px solid #2a3432;border-radius:9px;overflow:hidden">
+    <span style="padding:0 2px 0 10px;color:#9aa7a4;font-size:13px">🔍</span>
+    <input id="pkSearchInput" placeholder="Find customer…" style="border:none;outline:none;padding:8px 12px 8px 6px;font-size:13px;font-family:inherit;width:150px;background:transparent;color:#fff">
+  </div>
   <div class="navlinks">
     <a href="new-booking.html">+ New booking</a>
     <a href="customers.html">Customers</a>
@@ -1032,16 +1036,13 @@ function unlock(){
   addCustomerSearchBar();
   startDashboard();
 }
-// universal customer search bar (jumps to customers page)
+// universal customer search — now a field in the top nav bar (no longer floating).
+// Just wires up its Enter key to jump to the customers page.
 function addCustomerSearchBar(){
-  if(document.getElementById('pkSearchBar')) return;
-  const bar=document.createElement('div');
-  bar.id='pkSearchBar';
-  bar.style.cssText='position:fixed;bottom:16px;right:16px;z-index:9998;display:flex;align-items:center;background:var(--card);border:1.5px solid var(--line);border-radius:11px;box-shadow:0 6px 24px rgba(0,0,0,.12);overflow:hidden';
-  bar.innerHTML=`<span style="padding:0 4px 0 12px;color:var(--muted);font-size:14px">🔍</span>
-    <input id="pkSearchInput" placeholder="Find customer…" style="border:none;outline:none;padding:10px 12px 10px 6px;font-size:14px;font-family:inherit;width:180px;background:transparent;color:var(--ink)">`;
-  document.body.appendChild(bar);
-  bar.querySelector('#pkSearchInput').addEventListener('keydown',e=>{
+  const input=document.getElementById('pkSearchInput');
+  if(!input || input.dataset.wired) return;
+  input.dataset.wired='1';
+  input.addEventListener('keydown',e=>{
     if(e.key==='Enter'&&e.target.value.trim()) location.href=`customers.html?q=${encodeURIComponent(e.target.value.trim())}`;
   });
 }
