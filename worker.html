@@ -168,7 +168,7 @@
   </div>
   <div class="viewbar" id="viewbar">
     <button data-view="list">All jobs today</button>
-    <button data-view="one">One job at a time</button>
+    <button data-view="one">Next job</button>
   </div>
   <div id="daysum"></div>
   <div id="jobs"><div class="msg">Pick a date to see your jobs.</div></div>
@@ -648,19 +648,6 @@ $('#logout').addEventListener('click',()=>{ localStorage.removeItem(WTOKEN); loc
 // On load: if already signed in as a worker, skip the gate.
 (async ()=>{ if(wtoken()) await startWorker(); })();
 </script>
-<!--Start of Tawk.to Script-->
-<script type="text/javascript">
-var Tawk_API=Tawk_API||{}, Tawk_LoadStart=new Date();
-(function(){
-var s1=document.createElement("script"),s0=document.getElementsByTagName("script")[0];
-s1.async=true;
-s1.src='https://embed.tawk.to/6b0ccfe3fb23f33cbb5ddcef/1k8l0o4d2';
-s1.charset='UTF-8';
-s1.setAttribute('crossorigin','*');
-s0.parentNode.insertBefore(s1,s0);
-})();
-</script>
-<!--End of Tawk.to Script-->
 <script>
   // Register the service worker so this page is an installable app.
   if ('serviceWorker' in navigator) {
