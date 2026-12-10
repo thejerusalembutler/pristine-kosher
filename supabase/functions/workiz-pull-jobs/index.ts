@@ -38,6 +38,7 @@ type WJob = {
     firstName?: string; lastName?: string;
     email?: string; primaryPhone?: string;
     addressDetails?: Addr;
+    serviceArea?: { id?: string; name?: string };   // Workiz auto-assigns this from the address
   };
   team?: { id?: string; name?: string }[];
 };
@@ -130,6 +131,12 @@ function fullAddress(j: WJob): string {
   return [a.address, a.city, a.state, a.zipCode].filter(Boolean).join(", ");
 }
 
+// The Workiz service area (name + id), or nulls if Workiz hasn't assigned one.
+function serviceArea(j: WJob): { name: string | null; id: string | null } {
+  const sa = j.clientInfo?.serviceArea;
+  return { name: sa?.name ?? null, id: sa?.id ?? null };
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   try {
@@ -149,7 +156,7 @@ Deno.serve(async (req) => {
       // find a booking already tied to this Workiz job
       const { data: existing } = await sb
         .from("bookings")
-        .select("id,service_date,time_slot,assigned_worker_id,ai_locked,status,workiz_collected,workiz_extra_paid")
+        .select("id,service_date,time_slot,assigned_worker_id,ai_locked,status,workiz_collected,workiz_extra_paid,service_area,service_area_id")
         .eq("workiz_job_id", key)
         .maybeSingle();
 
@@ -173,6 +180,14 @@ Deno.serve(async (req) => {
           // collected went down (refund/adjustment) — just keep the baseline current
           await sb.from("bookings").update({ workiz_collected: workizCollectedNow }).eq("id", existing.id);
         }
+        // Keep the service area in step with Workiz (Workiz assigns it from the
+        // address). This runs every sync, even when nothing else changed, so the
+        // area backfills onto older jobs on their next sweep.
+        const sa = serviceArea(j);
+        if (!dryRun && sa.name && (sa.name !== (existing.service_area ?? null) || sa.id !== (existing.service_area_id ?? null))) {
+          await sb.from("bookings").update({ service_area: sa.name, service_area_id: sa.id }).eq("id", existing.id);
+        }
+
         // did the schedule change in Workiz vs. what the app has?
         const scheduleChanged =
           (date && date !== (existing.service_date ?? null)) ||
@@ -230,6 +245,8 @@ Deno.serve(async (req) => {
           estimate: numOrNull(j.totalPrice),
           lat: numOrNull(a.latitude),
           lng: numOrNull(a.longitude),
+          service_area: serviceArea(j).name,
+          service_area_id: serviceArea(j).id,
           workiz_job_id: key,
           workiz_sync_status: "synced",
           workiz_synced_at: new Date().toISOString(),
