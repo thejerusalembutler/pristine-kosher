@@ -234,17 +234,17 @@ async function get(path){
 async function loadAll(){
   loadFailed=false;
   const cols='id,job_number,customer_name,phone,address,market,service_area,base,size,sink_count,island,addons,service_date,time_slot,status,assigned_worker_id,estimate,adjustment,discount_type,discount_value,deposit_paid,balance_charged,cash_collected,offline_paid,workiz_job_id';
-  const [w,o,r,c,f]=await Promise.all([
+  const [w,o,r,f]=await Promise.all([
     get('workers?select=id,name,phone,hourly_rate,drive_rate,status&order=name.asc'),
     get(`bookings?select=${cols}&filed_at=is.null&status=neq.declined&order=service_date.asc`),
     get('job_revisions?select=*&order=created_at.desc&limit=500'),
-    // Filed jobs (money was NOT finished in the field) that the office still has to collect.
-    get(`bookings?select=${cols},filed_at,payment_method,paid_in_full&filed_at=not.is.null&paid_in_full=is.false&order=filed_at.desc&limit=500`),
-    // ALL filed jobs, newest first — the Filed jobs tab.
+    // ALL filed jobs, newest first — used by the Filed/Schedule views AND to derive
+    // the "payments to collect" list below (so we don't fetch filed jobs twice).
     get(`bookings?select=${cols},filed_at,payment_method,paid_in_full,pay_total,fix_request,fix_requested_at&filed_at=not.is.null&order=filed_at.desc&limit=500`)
   ]);
   workers=w; openJobs=o; revisions=r; filedJobs=f||[];
-  collectJobs=(c||[]).filter(j=>owedOf(j)>0);   // only ones that actually still owe
+  // Payments to collect = filed jobs not fully paid that still owe money.
+  collectJobs=(filedJobs||[]).filter(j=>j.paid_in_full!==true && owedOf(j)>0);
   const ids=[...new Set(r.map(x=>x.booking_id))];
   revBooking={};
   for(let i=0;i<ids.length;i+=40){   // small batches: one huge list would make the web address too long
