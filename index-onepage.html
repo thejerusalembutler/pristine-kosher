@@ -504,8 +504,21 @@ const ORLANDO_PRICE = {
 const ISRAEL_PRICE = {
   counters: {small:200, medium:240, large:280}
 };
+// OFF-SEASON flat pricing (May 1 – end of Feb), one flat fee by size, ALL locations,
+// NO add-ons. 'medium' is the internal key we show to the customer as "Standard".
+const FLAT_PRICE = { small:275, medium:300, large:350 };
 function isOrlando(){ return (state.market||'').toLowerCase()==='orlando'; }
 function isIsrael(){ return (state.market||'').toLowerCase()==='israel'; }
+/* ---- Season: Pesach per-item pricing runs Mar 1 – Apr 30. Everything else
+   (May 1 through end of Feb) uses the flat FLAT_PRICE by size. The chosen
+   KASHERING date decides it — not today's date. No date yet → off-season. ---- */
+function isPesachDate(dateStr){
+  if(!dateStr) return false;
+  const mo = Number(dateStr.slice(5,7));   // "YYYY-MM-DD" → month 1-12
+  return mo===3 || mo===4;                 // March or April only
+}
+function isPesach(){ return isPesachDate(state.date); }
+function isFlat(){ return !isPesach(); }   // off-season flat pricing
 // The resort to record: the typed-in value when "Other" is chosen, else the dropdown pick.
 function resortValue(){ return state.resort==='Other' ? (state.resortOther||'Other') : state.resort; }
 
@@ -532,13 +545,19 @@ let step = 0, done = false;
 
 /* ---------------- Dynamic step list ---------------- */
 function buildSteps(){
-  // Location FIRST — pricing depends on the market (e.g. Orlando has its own prices).
-  // Then the one-page service block: base + size/sinks + add-ons + island on one screen.
-  const s = [{id:'market',label:'Location'}];
-  s.push({id:'service',label:'Your kitchen'});
-  s.push({id:'when',label:'Preferred date'});
-  s.push({id:'flex',label:'Timing'});
-  s.push({id:'time',label:'Pick a time'});
+  // DATE FIRST — the chosen day decides the pricing mode (Pesach per-item vs off-season flat).
+  const s = [{id:'when',label:'Preferred day'}];
+  if(isPesach()){
+    // Pesach (Mar 1 – Apr 30): full per-item flow, with location + time picking.
+    s.push({id:'market',label:'Location'});
+    s.push({id:'service',label:'Your kitchen'});
+    s.push({id:'flex',label:'Timing'});
+    s.push({id:'time',label:'Pick a time'});
+  } else {
+    // Off-season (May 1 – end of Feb): flat pricing by size only — no location,
+    // no add-ons, and no time picking (the office confirms the time by phone).
+    s.push({id:'service',label:'Your kitchen'});
+  }
   s.push({id:'contact',label:'Your details'});
   s.push({id:'review',label:'Review & book'});
   s.push({id:'payment',label:'Confirm with card'});
@@ -564,13 +583,18 @@ const cap = x => x?x.charAt(0).toUpperCase()+x.slice(1):'';
 const money = n => '$'+n;
 
 /* The counters price for the chosen size, respecting Orlando's special pricing. */
+// Label we show the customer for each flat size (internal key → label).
+const FLAT_LABEL = { small:'Small', medium:'Standard', large:'Large' };
 function countersPrice(size){
+  if(isFlat())    return FLAT_PRICE[size] || 0;    // off-season flat, all locations
   if(isOrlando()) return ORLANDO_PRICE.counters[size] || 0;
   if(isIsrael())  return ISRAEL_PRICE.counters[size] || 0;
   return PRICE.counters[size] || 0;
 }
 /* ---------------- Total ---------------- */
 function total(){
+  // Off-season: one flat fee by size, nothing else counts.
+  if(isFlat()) return state.size ? (FLAT_PRICE[state.size]||0) : 0;
   let t=0;
   if(state.base==='counters' && state.size) t+=countersPrice(state.size);
   if(state.base==='sinks' && state.sinkCount) t+=PRICE.sinks[state.sinkCount];
@@ -579,6 +603,10 @@ function total(){
   return t;
 }
 function lineItems(){
+  // Off-season: a single flat line by size.
+  if(isFlat()){
+    return state.size ? [[`Full kitchen · ${FLAT_LABEL[state.size]||cap(state.size)}`, FLAT_PRICE[state.size]||0]] : [];
+  }
   const items=[];
   if(state.base==='counters' && state.size) items.push([`Counters + sinks · ${cap(state.size)}`, countersPrice(state.size)]);
   if(state.base==='sinks' && state.sinkCount) items.push([`${state.sinkCount} sink${state.sinkCount>1?'s':''} only`, PRICE.sinks[state.sinkCount]]);
@@ -614,8 +642,8 @@ function render(){
 
   else if(s.id==='when'){
     const today=new Date().toISOString().split('T')[0];
-    html = head('When works for you?','Pick the day you’d love us to come — we’ll find the best time together.')
-      + `<div class="field"><label for="d">Preferred date</label><input type="date" id="d" min="${today}" value="${state.date}"></div>`;
+    html = head('Which day works for you?','Pick the day you’d like us to come. A team member will reach out to confirm the exact time once we’ve lined up a worker for you.')
+      + `<div class="field"><label for="d">Preferred day</label><input type="date" id="d" min="${today}" value="${state.date}"></div>`;
   }
 
   else if(s.id==='flex'){
@@ -719,8 +747,10 @@ function render(){
       + `<div class="review">
           ${(state.market==='Orlando'||state.market==='Israel') ? rrow('Location', state.market, 'market') : ''}
           ${items.map(([k,v])=>`<div class="rrow"><span class="k">${k}</span><span class="v">${money(v)}</span></div>`).join('')}
-          ${rrow('Date', fmtDate(state.date), 'when')}
-          ${rrow('Time', timeSummary(), 'time')}
+          ${rrow('Day', fmtDate(state.date), 'when')}
+          ${isFlat()
+            ? `<div class="rrow"><span class="k">Time</span><span class="v">We’ll call to confirm</span></div>`
+            : rrow('Time', timeSummary(), 'time')}
           ${state.media.length?`<div class="rrow"><span class="k">Photos / video</span><span class="v">${state.media.length} attached</span></div>`:''}
           ${rrow('Name', state.name, 'contact')}
           ${rrow('Contact', [state.phone,state.email].filter(Boolean).join(' · '), 'contact')}
@@ -820,6 +850,19 @@ function activeServiceBlock(){
   return o[o.length-1];   // all done → keep last highlighted
 }
 function serviceBlocks(){
+  // OFF-SEASON (flat): simplest possible — just pick a kitchen size. One flat fee,
+  // all locations, no base/sinks/island/add-ons.
+  if(isFlat()){
+    const S = [['small','Small','$275','▪'],['medium','Standard','$300','◼'],['large','Large','$350','⬛']];
+    const sizeInner = `<div class="opts three">`+S.map(([v,t,p,ic])=>
+      `<button class="opt stack ${state.size===v?'sel':''}" data-v="${v}" data-field="size">
+         <div class="toprow"><div class="oicon">${ic}</div><span class="price">${p}</span></div>
+         <div class="otxt"><b>${t}</b></div></button>`).join('')+`</div>` + uploadBlock();
+    return `<div class="blocks"><div class="block active" data-block="size">
+      <div class="bhead"><span class="bnum">1</span><span class="btitle">How big is your kitchen?</span><span class="bdone">✓ done</span></div>
+      <p class="bnote">Off-season we do the <b>whole kitchen</b> — counters, sinks and everything in it — for one flat price. Just pick the size. Not sure? Snap a quick photo and we'll size it for you.</p>
+      ${sizeInner}</div></div>`;
+  }
   const order = serviceOrder();
   const active = activeServiceBlock();
   let n=0;
@@ -1161,7 +1204,16 @@ function bindStep(){
     }
   });
 
-  const d=$('#d'); if(d) d.addEventListener('change',e=>{state.date=e.target.value; state.time=null; state._timeMode='best'; paintNav();});
+  const d=$('#d'); if(d) d.addEventListener('change',e=>{
+    const wasPesach=isPesach();
+    state.date=e.target.value; state.time=null; state._timeMode='best';
+    // Season may have flipped, which changes the step list and pricing. In
+    // off-season we always treat it as the full kitchen (base='counters') and
+    // clear the per-item extras so a stale add-on can't ride along on the record.
+    if(isFlat()){ state.base='counters'; state.sinkCount=null; state.island=null; state.addons=[]; }
+    // If the mode changed, re-render so the step list rebuilds; else just repaint.
+    if(isPesach()!==wasPesach) render(); else paintNav();
+  });
   bindField('#n','name'); bindField('#p','phone'); bindField('#e','email'); bindField('#a','address'); bindField('#nt','notes');
   const refSel=slot.querySelector('#ref'); if(refSel) refSel.addEventListener('change',e=>{ state.referral=e.target.value; });
   const resortSel=slot.querySelector('#resort');
@@ -1200,8 +1252,9 @@ function jumpTo(id){ const i=STEPS.findIndex(x=>x.id===id); if(i>-1){ step=i; re
 function stepValid(){
   const s=STEPS[step].id;
   if(s==='market') return !!state.market;
-  // one-page service step: need a base, and if counters a size, if sinks a count
+  // one-page service step.
   if(s==='service'){
+    if(isFlat()) return !!state.size;   // off-season: just a size
     if(!state.base) return false;
     if(state.base==='counters' && !state.size) return false;
     if(state.base==='sinks' && !state.sinkCount) return false;
