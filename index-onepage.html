@@ -499,12 +499,10 @@ const PRICE = {
 const ORLANDO_PRICE = {
   counters: {standard:300, large:350}
 };
-// ISRAEL PRICES — PLACEHOLDER. Israel kitchens are smaller, so counters will be
-// ~$50 cheaper. Noam to send the real numbers. For now these MIRROR the standard
-// PRICE.counters so no made-up price is ever shown to a customer. To update:
-// change ONLY the numbers below, then redeploy.
+// ISRAEL PRICES — from the Workiz price book (read 2026-12-10):
+//   Israel Small Counters And Sinks $200, Standard $240, Large $280.
 const ISRAEL_PRICE = {
-  counters: {small:230, medium:265, large:300}   // <-- replace with Israel's cheaper prices when confirmed
+  counters: {small:200, medium:240, large:280}
 };
 function isOrlando(){ return (state.market||'').toLowerCase()==='orlando'; }
 function isIsrael(){ return (state.market||'').toLowerCase()==='israel'; }
@@ -888,13 +886,15 @@ function serviceBlocks(){
   // so Orlando shows only that one option. Everywhere else shows the full list.
   let addonsBlock='';
   {
-    const A = isOrlando()
+    let A = isOrlando()
       ? [['lomi','Lomi cooktop mat','Reusable kosher cooktop cover','▦',65]]
       : [['stovetop','Stovetop','Kasher the cooktop','♨',50],
          ['warming','Warming drawer','','▤',40],
          ['microwave','Microwave','','⊡',25],
          ['oven','Oven','','▥',10],
          ['lomi','Lomi cooktop mat','Reusable kosher cooktop cover','▦',65]];
+    // Israel: the Lomi cooktop mat is not offered.
+    if(isIsrael()) A = A.filter(row => row[0] !== 'lomi');
     addonsBlock = blk('addons',
       isOrlando()?'Add a Lomi cooktop mat?':'Add anything else?',
       isOrlando()
