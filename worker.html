@@ -238,8 +238,9 @@ function arrivalMessage(key,customer){
 function fmt12(t){ if(!t) return ''; let [h,m]=t.split(':').map(Number); const ap=h>=12?'PM':'AM'; let hh=h%12||12; return `${hh}:${String(m).padStart(2,'0')} ${ap}`; }
 function serviceLabel(b){
   if(b.base==='sinks') return `Sinks only · ${b.sink_count||'?'} sink${b.sink_count>1?'s':''}`;
-  const names=(b.addons||[]).map(a=>(CAT['addon:'+a]||{}).label||a);
-  if(b.island) names.push(`${b.island[0].toUpperCase()+b.island.slice(1)} island`);
+  const counts={}; (b.addons||[]).forEach(a=>counts[a]=(counts[a]||0)+1);
+  const names=Object.keys(counts).map(a=>{ const lbl=(CAT['addon:'+a]||{}).label||a; return counts[a]>1?`${lbl} ×${counts[a]}`:lbl; });
+  if(b.island){ const q=Number(b.island_count||1)||1; names.push(`${b.island[0].toUpperCase()+b.island.slice(1)} island${q>1?` ×${q}`:''}`); }
   let s=`Counters · ${b.size?b.size[0].toUpperCase()+b.size.slice(1):'—'}`;
   return names.length ? `${s} + ${names.join(', ')}` : s;
 }

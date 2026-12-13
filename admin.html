@@ -233,7 +233,7 @@ async function get(path){
 }
 async function loadAll(){
   loadFailed=false;
-  const cols='id,job_number,customer_name,phone,address,market,service_area,base,size,sink_count,island,addons,service_date,time_slot,status,assigned_worker_id,estimate,adjustment,discount_type,discount_value,deposit_paid,balance_charged,cash_collected,offline_paid,workiz_job_id';
+  const cols='id,job_number,customer_name,phone,address,market,service_area,base,size,sink_count,island,island_count,addons,service_date,time_slot,status,assigned_worker_id,estimate,adjustment,discount_type,discount_value,deposit_paid,balance_charged,cash_collected,offline_paid,workiz_job_id';
   const [w,o,r,f]=await Promise.all([
     get('workers?select=id,name,phone,hourly_rate,drive_rate,status&order=name.asc'),
     get(`bookings?select=${cols}&filed_at=is.null&status=neq.declined&order=service_date.asc`),
@@ -286,7 +286,10 @@ function jobTotal(j){
 const owedOf=j=>Math.max(0,jobTotal(j)-(+j.deposit_paid||0)-(+j.balance_charged||0)-(+j.offline_paid||0)-(+j.cash_collected||0));
 function svc(b){
   if(b.base==='sinks') return `Sinks · ${b.sink_count||'?'}`;
-  const x=(b.addons||[]).slice(); if(b.island) x.push(b.island+' island');
+  // Collapse repeated add-ons into "name ×N".
+  const counts={}; (b.addons||[]).forEach(a=>counts[a]=(counts[a]||0)+1);
+  const x=Object.keys(counts).map(a=>counts[a]>1?`${a} ×${counts[a]}`:a);
+  if(b.island){ const q=Number(b.island_count||1)||1; x.push(`${b.island} island${q>1?` ×${q}`:''}`); }
   return `Counters ${b.size||''}${x.length?' + '+x.join(', '):''}`;
 }
 function visibleOpen(){

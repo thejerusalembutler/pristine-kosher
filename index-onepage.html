@@ -140,6 +140,9 @@
   .qbtn:hover{border-color:var(--teal)}
   .qbtn.on{background:var(--teal);border-color:var(--teal);color:#fff}
   @media(max-width:480px){ .addon-row{flex-wrap:wrap} .addon-row .otxt{flex-basis:calc(100% - 54px)} .addon-row .qty{margin-left:54px} }
+  /* island count picker (shown after a size is chosen) */
+  .islandqty{display:flex;align-items:center;gap:12px;margin-top:14px;padding:12px 14px;border:1.5px solid var(--line);border-radius:12px;background:var(--mist)}
+  .islandqty .iqlabel{font-size:14px;font-weight:600;flex:1}
 
   /* ---------- "Why choose us" trust touches ---------- */
   /* a small strip of reasons under the question, to reassure + fill the space */
@@ -456,6 +459,7 @@ function buildBookingRecord(){
     size: state.size==='medium' ? 'standard' : state.size,   // the back end (worker page, Workiz) calls the middle size "standard"
     sink_count: state.sinkCount,
     island: state.island,
+    island_count: islandQty(),
     addons: state.addons,
     service_date: state.date || null,
     time_slot: state.time,
@@ -545,6 +549,7 @@ const blank = ()=>({
   size:null,              // small/medium/large  (counters)
   sinkCount:null,         // 1/2/3               (sinks)
   island:null,            // null | 'small' | 'large'  (counters only)
+  islandCount:0,          // how many islands of the chosen size (0–3)
   addons:[],              // stovetop, warming, microwave, oven
   media:[],               // uploaded file names
   date:'', flex:null, time:null,   // time = "HH:MM" 24h anchor slot
@@ -623,13 +628,17 @@ function addonPrice(a, n){
   if(a==='stovetop') return 50 + 25*(n-1);   // 1st $50, extras $25
   return (PRICE.addon[a]||0) * n;             // everything else: full price each
 }
+// Island price: count × the chosen size's price (full price each). Backward-compat:
+// an old booking with a size but no count counts as 1.
+function islandQty(){ if(!state.island) return 0; return state.islandCount>0 ? state.islandCount : 1; }
+function islandPrice(){ return islandQty() * (PRICE.island[state.island]||0); }
 function total(){
   // Off-season: one flat fee by size, nothing else counts.
   if(isFlat()) return state.size ? (FLAT_PRICE[state.size]||0) : 0;
   let t=0;
   if(state.base==='counters' && state.size) t+=countersPrice(state.size);
   if(state.base==='sinks' && state.sinkCount) t+=PRICE.sinks[state.sinkCount];
-  if(state.island) t+=PRICE.island[state.island];
+  t+=islandPrice();
   addonUnits().forEach(a=> t+=addonPrice(a));
   return t;
 }
@@ -641,7 +650,7 @@ function lineItems(){
   const items=[];
   if(state.base==='counters' && state.size) items.push([`Counters + sinks · ${cap(state.size)}`, countersPrice(state.size)]);
   if(state.base==='sinks' && state.sinkCount) items.push([`${state.sinkCount} sink${state.sinkCount>1?'s':''} only`, PRICE.sinks[state.sinkCount]]);
-  if(state.island) items.push([`${cap(state.island)} island`, PRICE.island[state.island]]);
+  if(state.island){ const q=islandQty(); items.push([`${cap(state.island)} island${q>1?` ×${q}`:''}`, islandPrice()]); }
   const names={stovetop:'Stovetop',warming:'Warming drawer',microwave:'Microwave',oven:'Oven',lomi:'Lomi cooktop mat'};
   addonUnits().forEach(a=>{
     const n=addonCount(a);
@@ -866,7 +875,7 @@ function serviceOrder(){
   // question entirely and go straight to size (Standard/Large) + add-ons + island.
   if(isOrlando()){
     if(state.base!=='counters') state.base='counters';   // force full kitchen
-    if(state.island) state.island=null;                  // island included — no extra charge
+    if(state.island){ state.island=null; state.islandCount=0; }  // island included — no extra charge
     return ['size','addons'];   // island is included for Orlando — not shown
   }
   const o=['base'];
@@ -995,16 +1004,24 @@ function serviceBlocks(){
   // Block 4: island (counters path). Hidden for Orlando — included in the villa price.
   let islandBlock='';
   if(state.base!=='sinks' && !isOrlando()){
+    // Once a size is picked, show a 0–3 count. All islands are that size, full price each.
+    const q = islandQty();
+    const countPicker = state.island ? `
+      <div class="islandqty">
+        <span class="iqlabel">How many ${esc(state.island)} islands?</span>
+        <div class="qty">${[1,2,3].map(c=>
+          `<button type="button" class="qbtn ${q===c?'on':''}" data-islandqty="${c}">${c}</button>`).join('')}</div>
+      </div>` : '';
     islandBlock = blk('island','Do you have an island?',
-      'If your kitchen has an island with a surface to kasher, let us know its size. No island? Just tap “No island” and move on.',
+      'If your kitchen has an island with a surface to kasher, let us know its size. Have more than one? Pick the size, then choose how many. No island? Just tap “No island.”',
       `<div class="opts three">
         <button class="opt stack ${state.island===null?'sel':''}" data-island="none">
           <div class="toprow"><div class="oicon">—</div><span class="price">$0</span></div><div class="otxt"><b>No island</b></div></button>
         <button class="opt stack ${state.island==='small'?'sel':''}" data-island="small">
-          <div class="toprow"><div class="oicon">▬</div><span class="price">+$30</span></div><div class="otxt"><b>Small island</b></div></button>
+          <div class="toprow"><div class="oicon">▬</div><span class="price">+$30 ea</span></div><div class="otxt"><b>Small island</b></div></button>
         <button class="opt stack ${state.island==='large'?'sel':''}" data-island="large">
-          <div class="toprow"><div class="oicon">▭</div><span class="price">+$50</span></div><div class="otxt"><b>Large island</b></div></button>
-      </div>`);
+          <div class="toprow"><div class="oicon">▭</div><span class="price">+$50 ea</span></div><div class="otxt"><b>Large island</b></div></button>
+      </div>${countPicker}`);
   }
 
   return `<div class="blocks">${baseBlock}${sizeBlock}${sinksBlock}${addonsBlock}${islandBlock}</div>`;
@@ -1173,7 +1190,7 @@ function bindStep(){
         else { // base button
           if(state.base!==v){
             state.base=v; state.size=null; state.sinkCount=null;
-            if(v==='sinks') state.island=null;
+            if(v==='sinks'){ state.island=null; state.islandCount=0; }
           }
         }
         render();   // re-render the whole service page so the active highlight moves
@@ -1181,13 +1198,22 @@ function bindStep(){
     });
   }
 
-  // island (single-select within service step)
+  // island size (single-select). Picking a size defaults the count to 1 and shows
+  // the 0–3 count picker; "No island" clears both.
   slot.querySelectorAll('.opt[data-island]').forEach(btn=>{
     btn.addEventListener('click',()=>{
       const v = btn.dataset.island;
-      state.island = (v==='none') ? null : v;
-      slot.querySelectorAll('.opt[data-island]').forEach(o=>o.classList.remove('sel'));
-      btn.classList.add('sel'); paintEstimate();
+      if(v==='none'){ state.island=null; state.islandCount=0; }
+      else { if(state.island!==v) state.islandCount=1; state.island=v; }
+      render();   // re-render so the count picker appears/updates
+    });
+  });
+
+  // island count (1–3 of the chosen size)
+  slot.querySelectorAll('.qbtn[data-islandqty]').forEach(btn=>{
+    btn.addEventListener('click',()=>{
+      state.islandCount = +btn.dataset.islandqty;
+      render();
     });
   });
 
@@ -1254,7 +1280,7 @@ function bindStep(){
     // Season may have flipped, which changes the step list and pricing. In
     // off-season we always treat it as the full kitchen (base='counters') and
     // clear the per-item extras so a stale add-on can't ride along on the record.
-    if(isFlat()){ state.base='counters'; state.sinkCount=null; state.island=null; state.addons=[]; }
+    if(isFlat()){ state.base='counters'; state.sinkCount=null; state.island=null; state.islandCount=0; state.addons=[]; }
     // If the mode changed, re-render so the step list rebuilds; else just repaint.
     if(isPesach()!==wasPesach) render(); else paintNav();
   });

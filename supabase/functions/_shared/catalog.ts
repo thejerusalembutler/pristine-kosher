@@ -26,22 +26,42 @@ export function findItem(key: string): CatalogItem | undefined {
 
 // The catalog items a booking contains, from its base/size/sink_count/island/addons fields.
 // `unknown` lists options that have no catalog entry (so callers can fall back to a note).
-export function itemsForBooking(b: Record<string, unknown>): { items: CatalogItem[]; unknown: string[] } {
-  const items: CatalogItem[] = [];
+// Price of N of an item. Stovetop is tiered: 1st $50, each extra $25. Everything
+// else is full catalog price per unit. Keep in sync with index-onepage.html addonPrice().
+export function lineTotalFor(key: string, unitPrice: number, quantity: number): number {
+  if (quantity <= 0) return 0;
+  if (key === "addon:stovetop") return 50 + 25 * (quantity - 1);
+  return unitPrice * quantity;
+}
+
+// Each returned item carries a `quantity` (default 1) and `lineTotal` (the price for
+// that quantity, tiering included). Islands use `island_count` (backward-compat: an
+// island with no count = 1). Repeated add-ons in the list are collapsed into one
+// entry with a quantity.
+export type BookingItem = CatalogItem & { quantity: number; lineTotal: number };
+export function itemsForBooking(b: Record<string, unknown>): { items: BookingItem[]; unknown: string[] } {
+  const items: BookingItem[] = [];
   const unknown: string[] = [];
-  const add = (key: string, what: string) => {
+  const add = (key: string, what: string, quantity = 1) => {
+    if (quantity <= 0) return;
     const it = findItem(key);
-    if (it) items.push(it); else unknown.push(what);
+    if (it) items.push({ ...it, quantity, lineTotal: lineTotalFor(key, it.price, quantity) }); else unknown.push(what);
   };
   const base = String(b.base || "").toLowerCase();
   if (base === "counters") {
     add(`counters:${String(b.size || "").toLowerCase()}`, `Counters (${b.size})`);
-    if (b.island) add(`island:${String(b.island).toLowerCase()}`, `Island (${b.island})`);
+    if (b.island) {
+      const qty = Number(b.island_count ?? 1) || 1;
+      add(`island:${String(b.island).toLowerCase()}`, `Island (${b.island})`, qty);
+    }
   } else if (base === "sinks") {
     add(`sinks:${Number(b.sink_count || 0)}`, `Sinks (${b.sink_count})`);
   }
   if (Array.isArray(b.addons)) {
-    for (const a of b.addons as string[]) add(`addon:${a}`, String(a));
+    // Collapse repeats (e.g. ['oven','oven']) into one item with a quantity.
+    const counts: Record<string, number> = {};
+    for (const a of b.addons as string[]) counts[a] = (counts[a] || 0) + 1;
+    for (const a of Object.keys(counts)) add(`addon:${a}`, String(a), counts[a]);
   }
   return { items, unknown };
 }
