@@ -265,9 +265,10 @@ function fromDb(r){
   const sizeLabel = r.base==='sinks'
     ? `Sinks only · ${r.sink_count||'?'} sink${r.sink_count>1?'s':''}`
     : `Counters + sinks · ${r.size?r.size.charAt(0).toUpperCase()+r.size.slice(1):'—'}`;
-  const names = {stovetop:'Stovetop',warming:'Warming drawer',microwave:'Microwave',oven:'Oven'};
-  const addons = (r.addons||[]).map(a=>names[a]||a);
-  if(r.island) addons.push(`${r.island.charAt(0).toUpperCase()+r.island.slice(1)} island`);
+  const names = {stovetop:'Stovetop',warming:'Warming drawer',microwave:'Microwave',oven:'Oven',lomi:'Lomi cooktop mat'};
+  const counts={}; (r.addons||[]).forEach(a=>counts[a]=(counts[a]||0)+1);
+  const addons = Object.keys(counts).map(a=>{ const lbl=names[a]||a; return counts[a]>1?`${lbl} ×${counts[a]}`:lbl; });
+  if(r.island){ const cap=r.island.charAt(0).toUpperCase()+r.island.slice(1); const q=Number(r.island_count||1)||1; addons.push(`${cap} island${q>1?` ×${q}`:''}`); }
   return {
     id: r.id,
     name: r.customer_name || 'No name',

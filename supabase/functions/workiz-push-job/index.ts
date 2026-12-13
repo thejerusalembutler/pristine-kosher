@@ -97,7 +97,14 @@ function buildLineItems(b: Record<string, unknown>): {
 } {
   const { items, unknown } = itemsForBooking(b);
   return {
-    items: items.map((i) => ({ itemId: i.itemId, name: i.label, quantity: 1, price: i.price })),
+    // Per-unit price = lineTotal / quantity so quantity × price matches the real line
+    // total (handles the stovetop tier, e.g. 2 stovetops = $75 → qty 2 × $37.50).
+    items: items.map((i) => ({
+      itemId: i.itemId,
+      name: i.quantity > 1 ? `${i.label} ×${i.quantity}` : i.label,
+      quantity: i.quantity,
+      price: Math.round((i.lineTotal / i.quantity) * 100) / 100,
+    })),
     unmapped: unknown,
   };
 }
@@ -220,8 +227,8 @@ function pad(label: string, price: number) {
 // An itemized, invoice-like breakdown dropped into the Workiz job.
 function buildComment(b: Record<string, unknown>): string {
   const found = itemsForBooking(b).items;
-  const items = found.map((i) => pad(i.label, i.price));
-  const total = found.reduce((t, i) => t + i.price, 0);
+  const items = found.map((i) => pad(i.quantity > 1 ? `${i.label} ×${i.quantity}` : i.label, i.lineTotal));
+  const total = found.reduce((t, i) => t + i.lineTotal, 0);
 
   const lines: string[] = ["— SERVICE —", ...items];
   const est = Number(b.estimate || total);

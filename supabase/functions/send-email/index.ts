@@ -102,8 +102,15 @@ Deno.serve(async (req) => {
     }
 
     if (b.action === "staff_alert") {
-      // b: { booking_id }  — emails the office a heads-up that a new booking came in.
-      const { data: bk } = await sb.from("bookings").select("*").eq("id", b.booking_id).single();
+      // b: { booking_id }  OR  { booking: {...fields...} } — emails the office a
+      // heads-up that a new booking came in. Looks the row up by id; falls back to
+      // an inline booking object if given (also makes it testable without a card).
+      let bk: any = null;
+      if (b.booking_id) {
+        const { data } = await sb.from("bookings").select("*").eq("id", b.booking_id).single();
+        bk = data;
+      }
+      if (!bk && b.booking) bk = b.booking;
       if (!bk) return json({ error: "booking not found" }, 400);
       const total = discounted(bk);
       const addons = Array.isArray(bk.addons) && bk.addons.length ? bk.addons.join(", ") : "—";
