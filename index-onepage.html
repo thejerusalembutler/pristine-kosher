@@ -127,22 +127,24 @@
   .stack .toprow{display:flex;align-items:center;justify-content:space-between;width:100%}
 
   .multihint{font-size:12.5px;color:var(--muted);margin:0 0 16px;display:flex;align-items:center;gap:6px}
-  /* Add-on rows with a 0–3 quantity picker */
-  .addon-list{display:flex;flex-direction:column;gap:10px}
-  .addon-row{display:flex;align-items:center;gap:14px;padding:12px 14px;border:1.5px solid var(--line);border-radius:14px;background:var(--card);transition:border-color .15s,background .15s}
-  .addon-row.sel{border-color:var(--teal);background:var(--card-hover)}
-  .addon-row .oicon{width:40px;height:40px;flex:none;border-radius:12px;background:var(--mist);display:grid;place-items:center;color:var(--teal);font-size:19px}
+  /* Add-on rows — match the .opt card style exactly, with a quantity dropdown */
+  .addon-list{display:flex;flex-direction:column;gap:12px}
+  .addon-row{display:flex;align-items:center;gap:14px;padding:18px;border:2px solid var(--line);border-radius:16px;background:var(--card);transition:border-color .15s,background .15s}
+  .addon-row.sel{border-color:var(--teal);background:var(--teal-soft);box-shadow:0 6px 18px rgba(32,165,159,.14)}
+  .addon-row .oicon{width:46px;height:46px;flex:none;border-radius:14px;background:var(--mist);display:grid;place-items:center;color:var(--teal);font-size:22px}
+  .addon-row.sel .oicon{background:var(--teal);color:#fff}
   .addon-row .otxt{flex:1;min-width:0}
-  .addon-row .otxt b{display:block;font-weight:600;font-size:15px}
-  .addon-row .otxt small{color:var(--muted);font-size:12.5px}
-  .addon-row .qty{display:flex;gap:4px;flex:none}
-  .qbtn{width:34px;height:34px;border:1.5px solid var(--line);background:var(--paper);color:var(--muted);border-radius:9px;font-size:14px;font-weight:700;cursor:pointer;font-variant-numeric:tabular-nums;transition:all .12s}
-  .qbtn:hover{border-color:var(--teal)}
-  .qbtn.on{background:var(--teal);border-color:var(--teal);color:#fff}
-  @media(max-width:480px){ .addon-row{flex-wrap:wrap} .addon-row .otxt{flex-basis:calc(100% - 54px)} .addon-row .qty{margin-left:54px} }
-  /* island count picker (shown after a size is chosen) */
-  .islandqty{display:flex;align-items:center;gap:12px;margin-top:14px;padding:12px 14px;border:1.5px solid var(--line);border-radius:12px;background:var(--mist)}
-  .islandqty .iqlabel{font-size:14px;font-weight:600;flex:1}
+  .addon-row .otxt b{display:block;font-weight:600;font-size:15.5px}
+  .addon-row .otxt small{color:var(--muted);font-size:13px}
+  /* quantity dropdown — consistent on both add-ons and island count */
+  .qtysel{flex:none;appearance:none;-webkit-appearance:none;background:var(--card) url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%235C6663' stroke-width='3'><path d='M6 9l6 6 6-6'/></svg>") no-repeat right 12px center;
+    border:2px solid var(--line);border-radius:12px;padding:11px 34px 11px 14px;font-family:inherit;font-size:15px;font-weight:700;color:var(--ink);cursor:pointer;min-width:74px;font-variant-numeric:tabular-nums;transition:border-color .15s}
+  .qtysel:hover{border-color:var(--teal)}
+  .addon-row.sel .qtysel{border-color:var(--teal)}
+  @media(max-width:480px){ .addon-row{gap:12px;padding:14px} .addon-row .oicon{width:40px;height:40px;font-size:19px} }
+  /* island count row — same card look, shown after a size is chosen */
+  .islandqty{display:flex;align-items:center;gap:14px;margin-top:12px;padding:16px 18px;border:2px solid var(--teal);border-radius:16px;background:var(--teal-soft)}
+  .islandqty .iqlabel{font-size:15px;font-weight:600;flex:1}
 
   /* ---------- "Why choose us" trust touches ---------- */
   /* a small strip of reasons under the question, to reassure + fill the space */
@@ -170,16 +172,13 @@
   /* Each part of the service question is a card. The block the customer is
      actively on is bold/highlighted; blocks already answered dim; blocks not
      yet reached are muted. */
-  .blocks{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;align-items:start}
+  /* Single column: each block is a full-width card, evenly spaced. (A 2-col grid
+     put blocks of different heights side by side, which read as misaligned.) */
+  .blocks{display:flex;flex-direction:column;gap:16px}
   .blocks > .block{min-width:0}
-  /* the first block (what to kasher) spans the full width as a strong opener */
-  .blocks > .block:first-child{grid-column:1 / -1}
-  /* the add-ons block is a tall list now — span full width so it doesn't leave a
-     lopsided gap next to the island block */
-  .blocks > .block[data-block="addons"]{grid-column:1 / -1}
-  @media (max-width:760px){ .blocks{grid-template-columns:1fr} }
-  /* inside a half-width service block, stack options in one column so they don't squish */
-  .block .opts.two, .block .opts.three{grid-template-columns:1fr}
+  /* full-width blocks: let size/sink/island options sit side by side again */
+  .block .opts.two{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .block .opts.three{grid-template-columns:repeat(3,minmax(0,1fr))}
   .block{
     background:var(--card);border:1.5px solid var(--line);border-radius:var(--radius);
     padding:20px 22px;transition:border-color .2s,box-shadow .2s,opacity .2s,transform .2s;
@@ -991,12 +990,12 @@ function serviceBlocks(){
           const n = addonCount(v);
           // Price note: stovetop shows the 1st/extra deal; others show flat each.
           const note = v==='stovetop' ? `$50 first · +$25 each extra` : `+$${p} each`;
-          const qtyBtns = [0,1,2,3].map(q=>
-            `<button type="button" class="qbtn ${n===q?'on':''}" data-addonkey="${v}" data-qty="${q}">${q}</button>`).join('');
+          const opts = [0,1,2,3].map(q=>
+            `<option value="${q}" ${n===q?'selected':''}>${q===0?'0 — none':q}</option>`).join('');
           return `<div class="addon-row ${n>0?'sel':''}">
             <div class="oicon">${i}</div>
             <div class="otxt"><b>${t}</b><small>${d?d+' · ':''}${note}</small></div>
-            <div class="qty">${qtyBtns}</div>
+            <select class="qtysel" data-addonkey="${v}" aria-label="Quantity of ${t}">${opts}</select>
           </div>`;
         }).join('')+`</div>`);
   }
@@ -1009,8 +1008,8 @@ function serviceBlocks(){
     const countPicker = state.island ? `
       <div class="islandqty">
         <span class="iqlabel">How many ${esc(state.island)} islands?</span>
-        <div class="qty">${[1,2,3].map(c=>
-          `<button type="button" class="qbtn ${q===c?'on':''}" data-islandqty="${c}">${c}</button>`).join('')}</div>
+        <select class="qtysel" data-islandqty aria-label="Number of islands">${[1,2,3].map(c=>
+          `<option value="${c}" ${q===c?'selected':''}>${c}</option>`).join('')}</select>
       </div>` : '';
     islandBlock = blk('island','Do you have an island?',
       'If your kitchen has an island with a surface to kasher, let us know its size. Have more than one? Pick the size, then choose how many. No island? Just tap “No island.”',
@@ -1209,22 +1208,18 @@ function bindStep(){
     });
   });
 
-  // island count (1–3 of the chosen size)
-  slot.querySelectorAll('.qbtn[data-islandqty]').forEach(btn=>{
-    btn.addEventListener('click',()=>{
-      state.islandCount = +btn.dataset.islandqty;
-      render();
-    });
-  });
+  // island count dropdown (1–3 of the chosen size)
+  const isel = slot.querySelector('.qtysel[data-islandqty]');
+  if(isel) isel.addEventListener('change',()=>{ state.islandCount = +isel.value; render(); });
 
-  // addons (quantity 0–3 per add-on). state.addons is a flat list that repeats:
+  // add-on quantity dropdowns (0–3 each). state.addons is a flat list that repeats:
   // setting oven to 2 means the list holds 'oven' twice.
-  slot.querySelectorAll('.qbtn[data-addonkey]').forEach(btn=>{
-    btn.addEventListener('click',()=>{
-      const key=btn.dataset.addonkey, qty=+btn.dataset.qty;
+  slot.querySelectorAll('.qtysel[data-addonkey]').forEach(sel=>{
+    sel.addEventListener('change',()=>{
+      const key=sel.dataset.addonkey, qty=+sel.value;
       state.addons = state.addons.filter(a=>a!==key);        // drop all of this add-on
       for(let k=0;k<qty;k++) state.addons.push(key);          // add back the chosen count
-      render();   // re-render so the selected count + row highlight update
+      render();   // re-render so the row highlight + estimate update
     });
   });
 
