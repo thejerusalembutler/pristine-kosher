@@ -127,6 +127,19 @@
   .stack .toprow{display:flex;align-items:center;justify-content:space-between;width:100%}
 
   .multihint{font-size:12.5px;color:var(--muted);margin:0 0 16px;display:flex;align-items:center;gap:6px}
+  /* Add-on rows with a 0–3 quantity picker */
+  .addon-list{display:flex;flex-direction:column;gap:10px}
+  .addon-row{display:flex;align-items:center;gap:14px;padding:12px 14px;border:1.5px solid var(--line);border-radius:14px;background:var(--card);transition:border-color .15s,background .15s}
+  .addon-row.sel{border-color:var(--teal);background:var(--card-hover)}
+  .addon-row .oicon{width:40px;height:40px;flex:none;border-radius:12px;background:var(--mist);display:grid;place-items:center;color:var(--teal);font-size:19px}
+  .addon-row .otxt{flex:1;min-width:0}
+  .addon-row .otxt b{display:block;font-weight:600;font-size:15px}
+  .addon-row .otxt small{color:var(--muted);font-size:12.5px}
+  .addon-row .qty{display:flex;gap:4px;flex:none}
+  .qbtn{width:34px;height:34px;border:1.5px solid var(--line);background:var(--paper);color:var(--muted);border-radius:9px;font-size:14px;font-weight:700;cursor:pointer;font-variant-numeric:tabular-nums;transition:all .12s}
+  .qbtn:hover{border-color:var(--teal)}
+  .qbtn.on{background:var(--teal);border-color:var(--teal);color:#fff}
+  @media(max-width:480px){ .addon-row{flex-wrap:wrap} .addon-row .otxt{flex-basis:calc(100% - 54px)} .addon-row .qty{margin-left:54px} }
 
   /* ---------- "Why choose us" trust touches ---------- */
   /* a small strip of reasons under the question, to reassure + fill the space */
@@ -592,6 +605,21 @@ function countersPrice(size){
   return PRICE.counters[size] || 0;
 }
 /* ---------------- Total ---------------- */
+/* ---- Add-on quantities ----
+   state.addons is a flat list that MAY repeat, e.g. ['stovetop','stovetop','oven'].
+   Repeats = quantity. addonCount() tallies them; addonPrice() prices N of one add-on.
+   Stovetop is special: the 1st is $50, each extra is $25. Everything else is
+   full price × quantity. */
+function addonCount(a){ return state.addons.filter(x=>x===a).length; }
+function addonUnits(){ // distinct add-ons present, preserving the original list order
+  const seen=[]; state.addons.forEach(a=>{ if(!seen.includes(a)) seen.push(a); }); return seen;
+}
+function addonPrice(a, n){
+  n = n ?? addonCount(a);
+  if(n<=0) return 0;
+  if(a==='stovetop') return 50 + 25*(n-1);   // 1st $50, extras $25
+  return (PRICE.addon[a]||0) * n;             // everything else: full price each
+}
 function total(){
   // Off-season: one flat fee by size, nothing else counts.
   if(isFlat()) return state.size ? (FLAT_PRICE[state.size]||0) : 0;
@@ -599,7 +627,7 @@ function total(){
   if(state.base==='counters' && state.size) t+=countersPrice(state.size);
   if(state.base==='sinks' && state.sinkCount) t+=PRICE.sinks[state.sinkCount];
   if(state.island) t+=PRICE.island[state.island];
-  state.addons.forEach(a=> t+=PRICE.addon[a]);
+  addonUnits().forEach(a=> t+=addonPrice(a));
   return t;
 }
 function lineItems(){
@@ -612,7 +640,10 @@ function lineItems(){
   if(state.base==='sinks' && state.sinkCount) items.push([`${state.sinkCount} sink${state.sinkCount>1?'s':''} only`, PRICE.sinks[state.sinkCount]]);
   if(state.island) items.push([`${cap(state.island)} island`, PRICE.island[state.island]]);
   const names={stovetop:'Stovetop',warming:'Warming drawer',microwave:'Microwave',oven:'Oven',lomi:'Lomi cooktop mat'};
-  state.addons.forEach(a=> items.push([names[a], PRICE.addon[a]]));
+  addonUnits().forEach(a=>{
+    const n=addonCount(a);
+    items.push([n>1 ? `${names[a]} ×${n}` : names[a], addonPrice(a,n)]);
+  });
   return items;
 }
 
@@ -943,11 +974,19 @@ function serviceBlocks(){
       isOrlando()
         ? 'Everything else is included in your villa kitchen price. The only extra is a reusable Lomi cooktop mat, if you’d like one.'
         : 'Totally optional. Pick any extras you’d like kashered while we’re there — it saves you a second visit later.',
-      `<p class="multihint">${isOrlando()?'Optional — add it or skip':'＋ Choose as many as you need, or skip'}</p>`
-      + `<div class="opts two">`+A.map(([v,t,d,i,p])=>
-        `<button class="opt ${state.addons.includes(v)?'sel':''}" data-addon="${v}">
-          <div class="oicon">${i}</div><div class="otxt"><b>${t}</b>${d?`<small>${d}</small>`:''}</div>
-          <span class="price">+$${p}</span><span class="check">☑</span></button>`).join('')+`</div>`);
+      `<p class="multihint">${isOrlando()?'Optional — add it or skip':'＋ Add as many as you need, or skip'}</p>`
+      + `<div class="addon-list">`+A.map(([v,t,d,i,p])=>{
+          const n = addonCount(v);
+          // Price note: stovetop shows the 1st/extra deal; others show flat each.
+          const note = v==='stovetop' ? `$50 first · +$25 each extra` : `+$${p} each`;
+          const qtyBtns = [0,1,2,3].map(q=>
+            `<button type="button" class="qbtn ${n===q?'on':''}" data-addonkey="${v}" data-qty="${q}">${q}</button>`).join('');
+          return `<div class="addon-row ${n>0?'sel':''}">
+            <div class="oicon">${i}</div>
+            <div class="otxt"><b>${t}</b><small>${d?d+' · ':''}${note}</small></div>
+            <div class="qty">${qtyBtns}</div>
+          </div>`;
+        }).join('')+`</div>`);
   }
 
   // Block 4: island (counters path). Hidden for Orlando — included in the villa price.
@@ -1149,12 +1188,14 @@ function bindStep(){
     });
   });
 
-  // addons (multi)
-  slot.querySelectorAll('.opt[data-addon]').forEach(btn=>{
+  // addons (quantity 0–3 per add-on). state.addons is a flat list that repeats:
+  // setting oven to 2 means the list holds 'oven' twice.
+  slot.querySelectorAll('.qbtn[data-addonkey]').forEach(btn=>{
     btn.addEventListener('click',()=>{
-      const v=btn.dataset.addon; const i=state.addons.indexOf(v);
-      i>-1 ? state.addons.splice(i,1) : state.addons.push(v);
-      btn.classList.toggle('sel'); paintEstimate();
+      const key=btn.dataset.addonkey, qty=+btn.dataset.qty;
+      state.addons = state.addons.filter(a=>a!==key);        // drop all of this add-on
+      for(let k=0;k<qty;k++) state.addons.push(key);          // add back the chosen count
+      render();   // re-render so the selected count + row highlight update
     });
   });
 
