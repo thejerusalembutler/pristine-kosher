@@ -102,6 +102,7 @@
   .job.filedcard{opacity:1}
   .chkrow .iprice{margin-left:auto;font-weight:700;color:var(--muted);font-size:13.5px}
   .chkrow .iname{flex:1}
+  .chkrow .iqty{font-family:inherit;font-size:13px;font-weight:700;padding:4px 6px;border:1.5px solid var(--line);border-radius:7px;background:var(--card,#fff);color:inherit;cursor:pointer}
   .reason{font-size:12.5px;color:var(--muted);margin:0 0 9px;min-height:0}
   .fileerr{display:none;color:var(--orange);font-size:13px;margin-bottom:8px;font-weight:600}
   .hint{font-size:11px;color:var(--muted)}
@@ -246,22 +247,36 @@ function serviceLabel(b){
 }
 
 /* ---- items on a job = what was booked, with the worker's logged revisions applied (mirrors server _shared/revisions.ts) ---- */
+// Line total for N of an item. Stovetop tiered (1st $50, extras $25); else unit × N.
+// MUST equal catalog.ts lineTotalFor + index-onepage.html.
+function lineTotalFor(key,unit,qty){ if(qty<=0)return 0; if(key==='addon:stovetop')return 50+25*(qty-1); return unit*qty; }
+// Booked quantity of a key: islands use island_count; add-ons use their repeat count.
+function bookedQty(b,key){
+  if(key.startsWith('island:')) return b.island? (Number(b.island_count||1)||1) : 0;
+  if(key.startsWith('addon:')){ const a=key.slice(6); return (b.addons||[]).filter(x=>x===a).length; }
+  return 1;
+}
 function bookedKeys(b){
   const k=[];
   if(b.base==='counters'){ k.push(`counters:${String(b.size||'').toLowerCase()}`); if(b.island) k.push(`island:${String(b.island).toLowerCase()}`); }
   else if(b.base==='sinks'){ k.push(`sinks:${Number(b.sink_count||0)}`); }
-  (b.addons||[]).forEach(a=>k.push(`addon:${a}`));
+  // distinct add-on keys (quantity comes from bookedQty, not repeats)
+  Array.from(new Set((b.addons||[]))).forEach(a=>k.push(`addon:${a}`));
   return k.filter(x=>CAT[x]);
 }
-// -> {current:[{key,label,standard,price}], removed:[{key,label,note}]}
+// -> {current:[{key,label,standard,price,qty,unit,...}], removed:[{key,label,note}]}
+// price/standard = LINE total for the quantity; unit = per-unit; qty = count.
 function jobItems(b){
   const map=new Map(), removed=new Map();
-  bookedKeys(b).forEach(k=>map.set(k,{key:k,label:CAT[k].label,standard:CAT[k].price,price:CAT[k].price,added:false}));
+  bookedKeys(b).forEach(k=>{ const q=bookedQty(b,k)||1; const lt=lineTotalFor(k,CAT[k].price,q);
+    map.set(k,{key:k,label:CAT[k].label,standard:lt,price:lt,unit:CAT[k].price,qty:q,added:false}); });
   (revs[b.id]||[]).forEach(r=>{
     const c=CAT[r.item_key]; if(!c) return;
     if(r.kind==='removed'){ map.delete(r.item_key); removed.set(r.item_key,{key:r.item_key,label:c.label,note:r.note}); }
-    else if(r.kind==='added'){ removed.delete(r.item_key); map.set(r.item_key,{key:r.item_key,label:c.label,standard:c.price,price:Number(r.charged_price),added:true,note:r.note}); }
-    else if(r.kind==='repriced'){ const it=map.get(r.item_key); if(it){ it.price=Number(r.charged_price); it.repriced=true; it.note=r.note; } }
+    else if(r.kind==='added'){ removed.delete(r.item_key); map.set(r.item_key,{key:r.item_key,label:c.label,standard:c.price,price:Number(r.charged_price),unit:c.price,qty:1,added:true,note:r.note}); }
+    else if(r.kind==='repriced'){ const it=map.get(r.item_key); if(it){ it.price=Number(r.charged_price); it.repriced=true; it.note=r.note;
+      // If the reprice equals a whole-number multiple's line total, show it as a quantity.
+      if(it.unit>0){ const guessQ=Math.round(it.price/it.unit); if(guessQ>=1 && lineTotalFor(it.key,it.unit,guessQ)===it.price) it.qty=guessQ; } } }
   });
   return {current:[...map.values()],removed:[...removed.values()]};
 }
@@ -343,10 +358,14 @@ async function loadJobs(){
 /* ---- drawing ---- */
 function itemRowHtml(j,it,f){
   const note = it.added ? `Added by you${it.price!==it.standard?` at ${d0(it.price)} (standard ${d0(it.standard)})`:''} — “${esc(it.note||'')}”`
-             : it.repriced ? `Price changed to ${d0(it.price)} (standard ${d0(it.standard)}) — “${esc(it.note||'')}”` : '';
+             : it.repriced ? `Changed to ${d0(it.price)} (standard ${d0(it.standard)}) — “${esc(it.note||'')}”` : '';
+  // Items that can have a quantity (islands + add-ons, not added-by-worker) get a count dropdown (1–3).
+  const canQty = !it.added && (it.key.startsWith('island:') || it.key.startsWith('addon:'));
+  const qtySel = canQty ? `<select class="iqty" data-iqty="${it.key}" data-unit="${it.unit}" aria-label="Quantity of ${esc(it.label)}">${
+    [1,2,3].map(q=>`<option value="${q}" ${it.qty===q?'selected':''}>×${q}</option>`).join('')}</select>` : '';
   return `<div class="itemwrap" data-key="${it.key}">
     <label class="chkrow"><input type="checkbox" class="itemchk" data-item="${it.key}" ${f.items.includes(it.key)?'checked':''}>
-      <span class="iname">${esc(it.label)}</span><span class="iprice">${d0(it.price)}</span></label>
+      <span class="iname">${esc(it.label)}</span>${qtySel}<span class="iprice">${d0(it.price)}</span></label>
     ${note?`<div class="inote">${note}</div>`:''}
     <div class="iacts"><button data-rev="remove">Didn’t do this</button><button data-rev="price">Edit price</button></div>
     <div class="revpanel" data-panel="remove" hidden>
@@ -539,13 +558,15 @@ async function undoFile(id){
 
 /* ---- on-site revisions: remove / add / reprice, always with a note ---- */
 async function sendRevision(card,payload,panel){
-  const err=panel.querySelector('.reverr'), btn=panel.querySelector('[data-revgo]');
-  err.style.display='none';
-  if(!String(payload.note||'').trim()){ err.textContent='Please write a note — the office reviews every change.'; err.style.display='block'; return; }
-  btn.disabled=true;
+  // panel may be null (e.g. the quantity dropdown path) — fall back to alert() for errors.
+  const err=panel?panel.querySelector('.reverr'):null, btn=panel?panel.querySelector('[data-revgo]'):null;
+  const showErr=(msg)=>{ if(err){ err.textContent=msg; err.style.display='block'; } else { alert(msg); } };
+  if(err) err.style.display='none';
+  if(!String(payload.note||'').trim()){ showErr('Please write a note — the office reviews every change.'); return; }
+  if(btn) btn.disabled=true;
   let res; try{ res=await callFn('job-revise',{booking_id:card.dataset.job,...payload}); }catch(e){ res={status:0,data:{error:'No connection — try again.'}}; }
   if(res.data&&res.data.ok){ await loadJobs(); return; }
-  err.textContent=(res.data&&res.data.error)||'Could not save that change. Please try again.'; err.style.display='block'; btn.disabled=false;
+  showErr((res.data&&res.data.error)||'Could not save that change. Please try again.'); if(btn) btn.disabled=false;
 }
 function priceHint(panel,standard){
   const v=panel.querySelector('.rprice').value, h=panel.querySelector('.rhint');
@@ -566,6 +587,19 @@ $('#jobs').addEventListener('input',e=>{
 $('#jobs').addEventListener('change',e=>{
   const el=e.target, card=el.closest('.job[data-job]');
   if(card&&el.classList.contains('addsel')){ const p=el.closest('.revpanel'); p.querySelector('.addprice').value=CAT[el.value].price; priceHint(p,CAT[el.value].price); return; }
+  // Quantity dropdown on an item: change the count → reprice the line to the new total.
+  if(card&&el.classList.contains('iqty')){
+    const key=el.dataset.iqty, unit=Number(el.dataset.unit), newQty=+el.value;
+    const newTotal=lineTotalFor(key,unit,newQty);
+    const j=jobs.find(x=>x.id===card.dataset.job), its=jobItems(j), cur=its.current.find(i=>i.key===key);
+    if(!cur || newTotal===cur.price){ return; }   // no change
+    const label=(CAT[key]||{}).label||key;
+    const note=prompt(`Change ${label} to ×${newQty} (${d0(newTotal)})?\nPlease say why (required):`,'');
+    if(note===null){ render(); return; }           // cancelled — redraw to reset the dropdown
+    if(!note.trim()){ alert('A note is required to change the quantity.'); render(); return; }
+    sendRevision(card,{kind:'repriced',item_key:key,charged_price:newTotal,note:note.trim()},null);
+    return;
+  }
   if(!card||!el.classList.contains('itemchk')) return;
   const j=jobs.find(x=>x.id===card.dataset.job), f=formFor(j), k=el.dataset.item;
   f.items=f.items.filter(x=>x!==k); if(el.checked) f.items.push(k);
