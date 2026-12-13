@@ -82,6 +82,18 @@ Deno.serve(async (req) => {
           await stripe("refunds", { payment_intent: pi.data.id });
           return json({ ok: false, error: "We couldn't save your booking, so your deposit was refunded. Please try again." });
         }
+        // Fire a heads-up email to the office. Best-effort: never let a slow or
+        // failed alert affect the customer's booking — swallow any error.
+        try {
+          await fetch(`${Deno.env.get("SUPABASE_URL")}/functions/v1/send-email`, {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              Authorization: `Bearer ${Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")}`,
+            },
+            body: JSON.stringify({ action: "staff_alert", booking_id: rec.id }),
+          });
+        } catch (_) { /* ignore — booking already saved */ }
         return json({ ok: true, customer: customerId, last4, deposit: DEPOSIT_CENTS / 100, booking_id: rec.id, error: null });
       }
 
