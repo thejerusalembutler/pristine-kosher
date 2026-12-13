@@ -55,7 +55,7 @@
   .wrap{display:grid; grid-template-columns:260px 1fr; min-height:100vh}
 
   /* ---------- Brand rail ---------- */
-  .rail{background:var(--ink); color:#fff; padding:32px 26px; display:flex; flex-direction:column; gap:30px; position:relative; overflow:hidden}
+  .rail{background:var(--ink); color:#fff; padding:32px 26px; display:flex; flex-direction:column; gap:30px; position:sticky; top:0; height:100vh; overflow-y:auto}
   /* playful decorative shapes — echo the dots & stripes on pristinekosher.com */
   .rail::before{content:"";position:absolute;top:-40px;right:-40px;width:150px;height:150px;border-radius:50%;background:radial-gradient(circle at 30% 30%,rgba(47,189,182,.22),transparent 70%);pointer-events:none}
   .rail::after{content:"";position:absolute;bottom:120px;left:-30px;width:90px;height:90px;border-radius:50%;border:2px solid rgba(246,178,75,.3);pointer-events:none}
@@ -171,6 +171,9 @@
   .blocks > .block{min-width:0}
   /* the first block (what to kasher) spans the full width as a strong opener */
   .blocks > .block:first-child{grid-column:1 / -1}
+  /* the add-ons block is a tall list now — span full width so it doesn't leave a
+     lopsided gap next to the island block */
+  .blocks > .block[data-block="addons"]{grid-column:1 / -1}
   @media (max-width:760px){ .blocks{grid-template-columns:1fr} }
   /* inside a half-width service block, stack options in one column so they don't squish */
   .block .opts.two, .block .opts.three{grid-template-columns:1fr}
@@ -280,7 +283,7 @@
 
   @media (max-width:820px){
     .wrap{grid-template-columns:1fr}
-    .rail{flex-direction:row; align-items:center; gap:16px; padding:14px 20px; flex-wrap:wrap}
+    .rail{flex-direction:row; align-items:center; gap:16px; padding:14px 20px; flex-wrap:wrap; position:sticky; top:0; height:auto; z-index:50; box-shadow:0 2px 12px rgba(0,0,0,.18)}
     .rail .steps, .rail .trust, .tagline{display:none}
     .estimate{margin:0 0 0 auto;padding:8px 14px;display:flex;align-items:baseline;gap:8px}
     .estimate .lbl,.estimate .hint{display:none}
