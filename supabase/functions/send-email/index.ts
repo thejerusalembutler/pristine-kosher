@@ -1,10 +1,12 @@
 // Email sending for Pristine Kosher via Resend.
-// Actions: "confirmation" | "receipt" | "reminder" | "blast"
+// Actions: "confirmation" | "receipt" | "reminder" | "blast" | "staff_alert"
 // Card/customer data comes from the booking_id where relevant.
 import { createClient } from "jsr:@supabase/supabase-js@2";
 
 const RESEND_KEY = Deno.env.get("RESEND_API_KEY")!;
 const FROM = Deno.env.get("EMAIL_FROM") || "Pristine Kosher <onboarding@resend.dev>";
+// Where new-booking alerts go. Override with STAFF_ALERT_EMAIL if ever needed.
+const STAFF_EMAIL = Deno.env.get("STAFF_ALERT_EMAIL") || "info@pristinekosher.com";
 const sb = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
 
 const cors = {
@@ -97,6 +99,63 @@ Deno.serve(async (req) => {
         const r = await send(bk.email, "Your Pristine Kosher receipt", html);
         return json({ ok: r.ok, error: r.ok ? null : r.data });
       }
+    }
+
+    if (b.action === "staff_alert") {
+      // b: { booking_id }  — emails the office a heads-up that a new booking came in.
+      const { data: bk } = await sb.from("bookings").select("*").eq("id", b.booking_id).single();
+      if (!bk) return json({ error: "booking not found" }, 400);
+      const total = discounted(bk);
+      const addons = Array.isArray(bk.addons) && bk.addons.length ? bk.addons.join(", ") : "—";
+      const kitchen = [bk.base, bk.size].filter(Boolean).join(" · ") || "—";
+      const html = shell("🔔 New booking received", `
+        <p style="font-size:15px;color:#333">A customer just booked and paid their deposit. Details:</p>
+        <table style="width:100%;border-collapse:collapse;margin:16px 0;border-top:1px solid #eee;border-bottom:1px solid #eee">
+          ${row("Customer", bk.customer_name || "—")}
+          ${row("Phone", bk.phone || "—")}
+          ${row("Email", bk.email || "—")}
+          ${row("Address", bk.address || "—")}
+          ${bk.market && bk.market !== "None of these" ? row("Location", bk.market) : ""}
+          ${row("Kitchen", kitchen)}
+          ${bk.sink_count ? row("Sinks", String(bk.sink_count)) : ""}
+          ${bk.island ? row("Island", bk.island) : ""}
+          ${addons !== "—" ? row("Add-ons", addons) : ""}
+          ${row("Requested day", fmtDate(bk.service_date))}
+          ${row("Estimate", "$" + total)}
+          ${bk.deposit_paid ? row("Deposit paid", "$" + bk.deposit_paid) : ""}
+          ${bk.notes ? row("Notes", String(bk.notes)) : ""}
+        </table>
+        <p style="font-size:14px;color:#5c6663">Open the Operations page to confirm a time and assign a worker.</p>`);
+      const r = await send(STAFF_EMAIL, `New booking — ${bk.customer_name || "customer"} (${fmtDate(bk.service_date)})`, html);
+      return json({ ok: r.ok, error: r.ok ? null : r.data });
+    }
+
+    if (b.action === "worker_alert") {
+      // b: { app: {...application fields...} } — emails the office when someone
+      // submits the worker application. Fields are passed in directly (the apply
+      // page inserts with return=minimal, so there's no id to look up).
+      const a = b.app || {};
+      const avail = [
+        a.full_days ? `${a.full_days} full days` : "",
+        a.part_days ? `${a.part_days} part days` : "",
+        a.est_hours ? `~${a.est_hours} hrs` : "",
+      ].filter(Boolean).join(" · ") || "—";
+      const html = shell("🧑‍🔧 New worker application", `
+        <p style="font-size:15px;color:#333">Someone just applied to work. Details:</p>
+        <table style="width:100%;border-collapse:collapse;margin:16px 0;border-top:1px solid #eee;border-bottom:1px solid #eee">
+          ${row("Name", a.full_name || "—")}
+          ${row("Phone", a.phone || "—")}
+          ${row("Email", a.email || "—")}
+          ${row("Address", a.address || "—")}
+          ${a.market ? row("Area", a.market) : ""}
+          ${row("Has a car", a.has_car ? "Yes" : "No")}
+          ${a.is_returning ? row("Returning worker", "Yes" + (a.prior_years ? ` (${a.prior_years})` : "")) : ""}
+          ${row("Availability", avail)}
+          ${a.yeshiva ? row("Yeshiva", String(a.yeshiva)) : ""}
+        </table>
+        <p style="font-size:14px;color:#5c6663">Open the Overview page to review and approve this application.</p>`);
+      const r = await send(STAFF_EMAIL, `New worker application — ${a.full_name || "applicant"}`, html);
+      return json({ ok: r.ok, error: r.ok ? null : r.data });
     }
 
     if (b.action === "blast") {
