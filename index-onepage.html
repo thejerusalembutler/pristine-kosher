@@ -146,6 +146,31 @@
   .islandqty{display:flex;align-items:center;gap:14px;margin-top:12px;padding:16px 18px;border:2px solid var(--teal);border-radius:16px;background:var(--teal-soft)}
   .islandqty .iqlabel{font-size:15px;font-weight:600;flex:1}
 
+  /* ---------- Big month calendar (Preferred day) ---------- */
+  .cal{max-width:460px;border:2px solid var(--line);border-radius:18px;padding:18px;background:var(--card)}
+  .cal-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:14px}
+  .cal-title{font-size:19px;font-weight:800;letter-spacing:-.01em}
+  .cal-nav{width:40px;height:40px;border:2px solid var(--line);background:var(--paper);color:var(--ink);border-radius:12px;font-size:22px;line-height:1;cursor:pointer;transition:border-color .15s,background .15s}
+  .cal-nav:hover:not(:disabled){border-color:var(--teal);background:var(--card-hover)}
+  .cal-nav:disabled{opacity:.3;cursor:not-allowed}
+  .cal-grid{display:grid;grid-template-columns:repeat(7,1fr);gap:6px}
+  .cal-dow{margin-bottom:6px}
+  .cal-cell{text-align:center}
+  .cal-cell.dow{font-size:12px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.04em;padding:4px 0}
+  .cal-cell.empty{aspect-ratio:1}
+  .cal-cell.day{aspect-ratio:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;
+    border:1.5px solid transparent;border-radius:12px;background:var(--mist);color:var(--ink);font-family:inherit;
+    font-size:16px;font-weight:600;cursor:pointer;position:relative;transition:all .12s}
+  .cal-cell.day:hover:not(:disabled){border-color:var(--teal);background:var(--card-hover)}
+  .cal-cell.day.sel{background:var(--teal);border-color:var(--teal);color:#fff;box-shadow:0 6px 16px rgba(32,165,159,.25)}
+  .cal-cell.day.past{opacity:.32;cursor:not-allowed;background:transparent}
+  .cal-cell.day.pesach{border-color:var(--sun);background:var(--sun-soft)}
+  .cal-cell.day.pesach.sel{background:var(--teal)}
+  .cal-cell.day .pdot{font-size:12px;line-height:1}
+  .cal-pnote{display:flex;gap:8px;align-items:flex-start;margin-top:14px;padding:11px 14px;border-radius:12px;background:var(--sun-soft);color:var(--ink);font-size:13.5px;line-height:1.5}
+  .cal-picked{display:flex;gap:8px;align-items:center;margin-top:10px;padding:11px 14px;border-radius:12px;background:var(--teal-soft);color:var(--teal-dark);font-size:14px;font-weight:600}
+  @media(max-width:480px){ .cal{padding:14px} .cal-cell.day{font-size:15px;border-radius:10px} }
+
   /* ---------- "Why choose us" trust touches ---------- */
   /* a small strip of reasons under the question, to reassure + fill the space */
   .why{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin:22px 0 4px}
@@ -538,6 +563,9 @@ function isPesachDate(dateStr){
 }
 function isPesach(){ return isPesachDate(state.date); }
 function isFlat(){ return !isPesach(); }   // off-season flat pricing
+// Pesach 2027: first Seder the evening of Thursday, April 1, 2027. Kashering happens
+// in the weeks before. We mark April 1 on the calendar as the start of Yom Tov.
+const PESACH = { seder: '2027-04-01', label: 'First Seder — evening of Thu, Apr 1' };
 // The resort to record: the typed-in value when "Other" is chosen, else the dropdown pick.
 function resortValue(){ return state.resort==='Other' ? (state.resortOther||'Other') : state.resort; }
 
@@ -555,7 +583,8 @@ const blank = ()=>({
   name:'', phone:'', email:'', address:'', notes:'', referral:'', resort:'', resortOther:'',
   refCode:'', refCodeValid:false,   // referral code the friend entered (pending approval)
   lat:null, lng:null,              // captured from address autocomplete
-  _timeMode:'best'                 // 'best' recommended times, or 'all' full grid
+  _timeMode:'best',                // 'best' recommended times, or 'all' full grid
+  _calMonth:null                   // the month the big calendar is showing
 });
 let state = blank();
 // If someone arrives via a referral link (…?ref=CODE), pre-fill the code so it's
@@ -683,9 +712,8 @@ function render(){
   }
 
   else if(s.id==='when'){
-    const today=new Date().toISOString().split('T')[0];
     html = head('Which day works for you?','Pick the day you’d like us to come. A team member will reach out to confirm the exact time once we’ve lined up a worker for you.')
-      + `<div class="field"><label for="d">Preferred day</label><input type="date" id="d" min="${today}" value="${state.date}"></div>`;
+      + calendarHTML();
   }
 
   else if(s.id==='flex'){
@@ -827,6 +855,50 @@ function render(){
 }
 
 function head(t,s){return `<p class="eyebrow">${STEPS[step].label}</p><h1>${t}</h1>${s?`<p class="sub">${s}</p>`:''}`;}
+
+/* ---------------- Big month calendar (Preferred day step) ---------------- */
+function ymd(d){ return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`; }
+function calendarHTML(){
+  const today = new Date(); today.setHours(0,0,0,0);
+  // Which month to show: the picked date's month, else the Pesach-season month, else this month.
+  if(!state._calMonth){
+    const base = state.date ? new Date(state.date+'T00:00') : today;
+    state._calMonth = new Date(base.getFullYear(), base.getMonth(), 1);
+  }
+  const m = state._calMonth;
+  const monthStart = new Date(m.getFullYear(), m.getMonth(), 1);
+  const monthName = monthStart.toLocaleDateString(undefined,{month:'long',year:'numeric'});
+  const firstDow = monthStart.getDay();                 // 0=Sun
+  const daysIn = new Date(m.getFullYear(), m.getMonth()+1, 0).getDate();
+  // can we go back a month? (not before this month)
+  const prevDisabled = (m.getFullYear()<today.getFullYear()) || (m.getFullYear()===today.getFullYear() && m.getMonth()<=today.getMonth());
+  const dow = ['Su','Mo','Tu','We','Th','Fr','Sa'];
+  let cells = '';
+  for(let i=0;i<firstDow;i++) cells += `<div class="cal-cell empty"></div>`;
+  for(let d=1; d<=daysIn; d++){
+    const date = new Date(m.getFullYear(), m.getMonth(), d);
+    const key = ymd(date);
+    const past = date < today;
+    const sel = state.date===key;
+    const isPesachDay = key===PESACH.seder;
+    const cls = ['cal-cell','day', past?'past':'', sel?'sel':'', isPesachDay?'pesach':''].filter(Boolean).join(' ');
+    cells += `<button type="button" class="${cls}" ${past?'disabled':''} data-day="${key}">
+      <span class="dnum">${d}</span>${isPesachDay?`<span class="pdot" title="${PESACH.label}">🕯️</span>`:''}</button>`;
+  }
+  // Pesach note: show it whenever the displayed month touches March/April 2027.
+  const showPesachNote = (m.getFullYear()===2027 && (m.getMonth()===2 || m.getMonth()===3));
+  return `<div class="cal">
+    <div class="cal-head">
+      <button type="button" class="cal-nav" id="calPrev" ${prevDisabled?'disabled':''} aria-label="Previous month">‹</button>
+      <div class="cal-title">${monthName}</div>
+      <button type="button" class="cal-nav" id="calNext" aria-label="Next month">›</button>
+    </div>
+    <div class="cal-grid cal-dow">${dow.map(x=>`<div class="cal-cell dow">${x}</div>`).join('')}</div>
+    <div class="cal-grid cal-days">${cells}</div>
+    ${showPesachNote?`<div class="cal-pnote">🕯️ <span><b>Pesach 2027:</b> ${PESACH.label.replace('First Seder — ','first Seder ')}. Kashering is done in the weeks before.</span></div>`:''}
+    ${state.date?`<div class="cal-picked">✓ <span>You picked <b>${fmtDate(state.date)}</b>.</span></div>`:''}
+  </div>`;
+}
 
 /* ---------------- "Why choose us" trust content ----------------
    Real selling points from pristinekosher.com — reassurance that also
@@ -1269,15 +1341,19 @@ function bindStep(){
     }
   });
 
-  const d=$('#d'); if(d) d.addEventListener('change',e=>{
-    const wasPesach=isPesach();
-    state.date=e.target.value; state.time=null; state._timeMode='best';
-    // Season may have flipped, which changes the step list and pricing. In
-    // off-season we always treat it as the full kitchen (base='counters') and
-    // clear the per-item extras so a stale add-on can't ride along on the record.
-    if(isFlat()){ state.base='counters'; state.sinkCount=null; state.island=null; state.islandCount=0; state.addons=[]; }
-    // If the mode changed, re-render so the step list rebuilds; else just repaint.
-    if(isPesach()!==wasPesach) render(); else paintNav();
+  // Big calendar: month nav + day select
+  const calPrev=$('#calPrev'), calNext=$('#calNext');
+  if(calPrev) calPrev.addEventListener('click',()=>{ const m=state._calMonth; state._calMonth=new Date(m.getFullYear(),m.getMonth()-1,1); render(); });
+  if(calNext) calNext.addEventListener('click',()=>{ const m=state._calMonth; state._calMonth=new Date(m.getFullYear(),m.getMonth()+1,1); render(); });
+  slot.querySelectorAll('.cal-cell.day[data-day]').forEach(btn=>{
+    btn.addEventListener('click',()=>{
+      const wasPesach=isPesach();
+      state.date=btn.dataset.day; state.time=null; state._timeMode='best';
+      // Off-season: force full kitchen + clear per-item extras so none ride along.
+      if(isFlat()){ state.base='counters'; state.sinkCount=null; state.island=null; state.islandCount=0; state.addons=[]; }
+      // Always re-render (the picked-day highlight + note update); step list rebuilds if the season flipped.
+      render();
+    });
   });
   bindField('#n','name'); bindField('#p','phone'); bindField('#e','email'); bindField('#a','address'); bindField('#nt','notes');
   const refSel=slot.querySelector('#ref'); if(refSel) refSel.addEventListener('change',e=>{ state.referral=e.target.value; });
