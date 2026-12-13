@@ -570,7 +570,7 @@ let STEPS = buildSteps();
 // address automatically. We only ask about the two places with their own price list.
 // value, label, icon
 const MARKETS = [
-  { v:'None of these', label:'None of these', icon:'🏠' },
+  { v:'None of these', label:'Everywhere else', icon:'🏠' },   // value kept as 'None of these' (stored/compared in code + existing bookings); only the label changed
   { v:'Orlando',       label:'Orlando (vacation villa)', icon:'🌴' },
   { v:'Israel',        label:'Israel', icon:'✈️' },
 ];
@@ -625,7 +625,7 @@ function render(){
   let html='';
 
   if(s.id==='market'){
-    html = head('Is your kitchen in one of these places?','Most kitchens get our standard pricing — just choose “None of these.” We only ask because Orlando vacation villas and Israel have their own price list.')
+    html = head('Is your kitchen in one of these places?','Most kitchens get our standard pricing — just choose “Everywhere else.” We only ask because Orlando vacation villas and Israel have their own price list.')
       + whyStrip()
       + testimonial()
       + `<div class="opts" style="margin-top:20px">` + MARKETS.map(m=>
