@@ -563,9 +563,9 @@ function isPesachDate(dateStr){
 }
 function isPesach(){ return isPesachDate(state.date); }
 function isFlat(){ return !isPesach(); }   // off-season flat pricing
-// Pesach 2027: first Seder the evening of Thursday, April 1, 2027. Kashering happens
-// in the weeks before. We mark April 1 on the calendar as the start of Yom Tov.
-const PESACH = { seder: '2027-04-01', label: 'First Seder — evening of Thu, Apr 1' };
+// Pesach 2027: first Seder the evening of Wednesday, April 21, 2027. Kashering happens
+// in the weeks before. We mark April 21 on the calendar as erev Pesach / first Seder.
+const PESACH = { seder: '2027-04-21', label: 'First Seder — evening of Wed, Apr 21' };
 // The resort to record: the typed-in value when "Other" is chosen, else the dropdown pick.
 function resortValue(){ return state.resort==='Other' ? (state.resortOther||'Other') : state.resort; }
 
