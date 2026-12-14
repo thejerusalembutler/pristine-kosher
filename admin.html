@@ -754,12 +754,20 @@ function pbSearchCustomers(){
     const rows=await r.json().catch(()=>[]);
     pbResults={}; rows.forEach(c=>pbResults[c.id]=c); // cache for click lookup
     box.innerHTML=rows.length?rows.map(c=>`<button type="button" class="pbpickbtn" data-pbpick="${esc(c.id)}" style="display:block;width:100%;text-align:left;margin-top:6px;padding:9px 12px;border:1.5px solid var(--line);border-radius:9px;background:var(--card);cursor:pointer;font-family:inherit;font-size:14px">${esc(c.full_name||'—')} <span class="muted">· ${esc(c.phone||'')} ${esc(c.email||'')}</span></button>`).join(''):`<div class="muted" style="margin-top:6px;font-size:13px">No match. Use "+ New customer" to add them.</div>`;
-    // Attach the pick handler DIRECTLY (don't rely on #view delegation).
-    box.querySelectorAll('.pbpickbtn').forEach(b=>b.addEventListener('click',()=>{
-      const c=pbResults[b.dataset.pbpick]; if(!c) return;
-      pb.customer_id=c.id; pb.customer_name=c.full_name||''; pb.phone=c.phone||''; pb.email=c.email||''; pb.address=c.address||'';
-      pbPrefillLastOrder(c.id);
-    }));
+    // Attach the pick handler DIRECTLY. Use pointerdown (fires before blur/scroll
+    // steals the tap on mobile) and guard each step so an error can't hide it.
+    box.querySelectorAll('.pbpickbtn').forEach(b=>{
+      const pick=(ev)=>{
+        if(ev){ ev.preventDefault(); ev.stopPropagation(); }
+        const c=pbResults[b.dataset.pbpick];
+        if(!c){ alert('PICK: no cache for '+b.dataset.pbpick); return; }
+        pb.customer_id=c.id; pb.customer_name=c.full_name||''; pb.phone=c.phone||''; pb.email=c.email||''; pb.address=c.address||'';
+        try{ renderPhoneBooking(); }catch(err){ alert('PICK errored on render: '+err.message); return; }
+        pbPrefillLastOrder(c.id); // fetch last order, then re-render (best-effort)
+      };
+      b.addEventListener('pointerdown', pick);
+      b.addEventListener('click', pick);
+    });
   },250);
 }
 let pbResults={};
