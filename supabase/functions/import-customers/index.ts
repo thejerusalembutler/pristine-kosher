@@ -52,6 +52,7 @@ export function retryAfter(headers: Headers | Record<string, string>, body: any)
 }
 
 const sleep = (s: number) => new Promise((r) => setTimeout(r, s * 1000));
+let lastUpsertError: string | null = null; // surfaced in the response for debugging
 
 // One Workiz GET with 429 backoff (up to a few retries). Returns parsed body.
 async function wget(path: string): Promise<any> {
@@ -110,6 +111,7 @@ async function importClients(startPage = 1): Promise<{ imported: number; pages: 
       }));
       const { error } = await sb.from("customers").upsert(recs, { onConflict: "workiz_client_id" });
       if (!error) imported += recs.length;
+      else lastUpsertError = error.message || String(error);
     }
     if (!resp?.hasMore) return { imported, pages, done: true, nextPage: page };
   }
@@ -223,6 +225,7 @@ Deno.serve(async (req) => {
       return json({
         ok: true, scope: "clients", imported: c.imported,
         done: false, next_phase: next.phase, next_page: next.start_page,
+        upsert_error: lastUpsertError, // null if writes succeeded
         note: c.done ? "Customers done — fetching orders…" : "More customers…",
       });
     }
