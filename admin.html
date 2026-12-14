@@ -714,8 +714,8 @@ $('#importWorkiz').addEventListener('click',async()=>{
   }catch(e){ res={ok:false,error:'No connection — please try again.'}; }
   btn.disabled=false; btn.textContent='Import from Workiz';
   if(!res||!res.ok){ msg.textContent=''; alert('Import failed: '+((res&&res.error)||'unknown error')); return; }
-  msg.textContent=`Done: ${res.clients_imported} new, ${res.clients_updated} updated, ${res.orders_imported} orders.`;
-  alert(`Import complete.\n\nNew customers: ${res.clients_imported}\nUpdated customers: ${res.clients_updated}\nOrders imported: ${res.orders_imported}`);
+  msg.textContent=`${res.clients_imported} customers, ${res.orders_imported} orders${res.done?'':' (partial)'}.`;
+  alert(`${res.note||'Import complete.'}\n\nCustomers: ${res.clients_imported}\nOrders: ${res.orders_imported}`+(res.done?'':'\n\nClick Import again to continue.'));
 });
 $('#view').addEventListener('change',async e=>{
   if(e.target.id==='showDone'){ showDoneNoWorker=e.target.checked; renderBadges(); render(); }

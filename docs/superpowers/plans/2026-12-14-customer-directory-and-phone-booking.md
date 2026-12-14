@@ -129,52 +129,77 @@ git commit -m "feat: import-customers edge function (Workiz clients + last-year 
 
 ---
 
-### Task 3: `email_invoice` action on `stripe-pay`
+### Task 3: `deposit_link` action — Stripe Checkout that charges the deposit AND saves the card
+
+**Revised (2026-12-14):** Noam wants the emailed link to behave like a self-booking:
+charge the **$100 deposit** AND **save the card on file** (so the balance can be
+charged later with the existing `charge_balance` action), and the link is both
+emailed to the customer AND shown to staff to send by text/WhatsApp. A plain
+invoice can't save a card, so this uses **Stripe Checkout in `mode:"payment"`
+with `payment_intent_data[setup_future_usage]="off_session"`** (charges now,
+saves the card for later off-session charges) — a hosted page, shareable URL.
+
+Because the customer pays later on Stripe's page, the deposit + saved-card
+details come back via a **Stripe webhook**, not the booking form. So this task
+has two parts: (3a) create the Checkout link; (3b) a webhook that writes the
+deposit + card onto the booking exactly as the website flow does.
 
 **Files:**
-- Modify: `supabase/functions/stripe-pay/index.ts` (add a new `if (b.action === "email_invoice")` block; do not touch `setup` / `charge_balance`)
+- Modify: `supabase/functions/stripe-pay/index.ts` (add `if (b.action === "deposit_link")`; do NOT touch `setup`/`charge_balance`)
+- Create: `supabase/functions/stripe-webhook/index.ts` (new, PUBLIC — Stripe calls it; verify signature)
+- Modify: `supabase/migrations/20261214000000_customer_directory.sql` already adds no checkout column — add `bookings.checkout_url text` + `bookings.checkout_session_id text` here in a NEW migration `20261214010000_checkout_fields.sql`.
 
 **Interfaces:**
-- Consumes: existing `stripe()` helper, `sb`, booking row (`email`, `customer_name`, `estimate`, line items via `itemsForBooking`).
-- Produces: action `email_invoice` with body `{ booking_id }` → `{ ok, invoice_id, hosted_invoice_url, error }`.
+- Consumes: existing `stripe()` helper, `sb`, booking row (`email`, `customer_name`, `estimate`, `adjustment`, `id`).
+- Produces: action `deposit_link` body `{ booking_id }` → `{ ok, checkout_url, error }`; and the webhook that, on `checkout.session.completed`, sets `stripe_customer_id`, `stripe_payment_method`, `card_last4`, `deposit_paid`, `deposit_status:'paid'` on the booking (same columns the website sets, so `charge_balance` works unchanged).
 
-- [ ] **Step 1: Write the failing parity assertion (pure)**
+- [ ] **Step 1: Migration for checkout fields**
 
-The invoice total must equal the booking's charged amount = `estimate + adjustment` (same as website). Add a tiny pure helper `invoiceCents(booking)` and test it:
+`20261214010000_checkout_fields.sql`: `alter table bookings add column if not exists checkout_url text; alter table bookings add column if not exists checkout_session_id text;`
+Run: `supabase db push --linked`. Expected: applies clean.
+
+- [ ] **Step 2: Write the failing parity assertion (pure)**
+
+The deposit is always $100 (matches website `DEPOSIT_CENTS`), independent of total. Add `depositCents()` returning `10000` and assert; and `jobTotalCents(booking)` = `Math.round((estimate+adjustment)*100)` for display on the Checkout line item.
 ```
-invoiceCents({estimate:300, adjustment:0}) -> 30000
-invoiceCents({estimate:275, adjustment:25}) -> 30000
-invoiceCents({estimate:300}) -> 30000
+depositCents() -> 10000
+jobTotalCents({estimate:300}) -> 30000 ; jobTotalCents({estimate:275,adjustment:25}) -> 30000
 ```
 
-- [ ] **Step 2: Run, verify it fails**
+- [ ] **Step 3: Run, verify it fails** (Python mirror). Expected: FAIL.
 
-Run: `deno test supabase/functions/stripe-pay/` (or Python mirror)
-Expected: FAIL.
+- [ ] **Step 4: Implement `deposit_link`**
 
-- [ ] **Step 3: Implement `email_invoice`**
+- Load booking; require `email` (else `{ok:false,error:"Add an email to this customer first — the deposit link is emailed to them."}`).
+- Ensure a Stripe customer (reuse `stripe_customer_id` if set, else create with name/email; store it).
+- Create a Checkout Session (form-encoded via the existing `stripe()` helper):
+  `mode=payment`, `customer=<id>`, `success_url`/`cancel_url` back to a simple thank-you page on pristinekosher.com,
+  `line_items[0][price_data][currency]=usd`, `line_items[0][price_data][product_data][name]=Pristine Kosher — deposit`,
+  `line_items[0][price_data][unit_amount]=10000`, `line_items[0][quantity]=1`,
+  `payment_intent_data[setup_future_usage]=off_session` (THIS saves the card),
+  `metadata[booking_id]=<id>`.
+- Store `checkout_url` (session.url) + `checkout_session_id` on the booking. Return `{ok, checkout_url}`.
+- Email the link via `send-email` (new `deposit_link` email action, or reuse `send()` directly) — branded "Pay your deposit" button. Best-effort; the URL is also returned so staff can copy it.
 
-- Load booking; require `email` (else `{ok:false,error:"This customer has no email on file — add one to send an invoice."}`).
-- Ensure a Stripe customer exists (reuse `stripe_customer_id` if present, else create one with name/email).
-- Create an invoice: `stripe("invoiceitems", {customer, amount:String(invoiceCents(bk)), currency:"usd", description:"Pristine Kosher — kashering"})` then `stripe("invoices", {customer, collection_method:"send_invoice", days_until_due:"7", auto_advance:"true"})`, then finalize `stripe("invoices/<id>/finalize", {})` and send `stripe("invoices/<id>/send", {})` (Stripe emails the hosted invoice).
-- Store `stripe_invoice_id` + `hosted_invoice_url` on the booking (columns added in Task 1's migration). Return `{ok,invoice_id,hosted_invoice_url}`.
+- [ ] **Step 5: Run parity test, verify pass** (Python mirror). Expected: PASS.
 
-- [ ] **Step 4: Run parity test, verify pass**
+- [ ] **Step 6: Implement `stripe-webhook`**
 
-Run: `deno test supabase/functions/stripe-pay/` (or Python mirror)
-Expected: PASS.
+- PUBLIC function (no staff auth — Stripe calls it). Verify the Stripe signature using `STRIPE_WEBHOOK_SECRET` (set as a secret). Reject if invalid.
+- On `checkout.session.completed`: read `metadata.booking_id`, the `customer`, and the `payment_intent`. Fetch the PaymentIntent to get the `payment_method`; fetch the PaymentMethod for `card.last4`. Update the booking: `stripe_customer_id`, `stripe_payment_method`, `card_last4`, `deposit_paid: 100, deposit_status:'paid'`. (Mirror the website's `setup` writes.)
+- Fire the existing confirmation/receipt email best-effort.
 
-- [ ] **Step 5: Deploy + live test on a scratch booking (Stripe test is live-key here, so use a tiny amount or the office email)**
+- [ ] **Step 7: Deploy both + set webhook**
 
-Run: `supabase functions deploy stripe-pay --project-ref qkgdobpazyoxesyiznus`
-Send `email_invoice` for a throwaway booking addressed to the office email; confirm an invoice email arrives and `hosted_invoice_url` opens.
-Expected: `{ok:true, hosted_invoice_url:"https://..."}`.
+Run: `supabase functions deploy stripe-pay stripe-webhook --project-ref qkgdobpazyoxesyiznus`.
+Set `STRIPE_WEBHOOK_SECRET` secret (from the Stripe dashboard webhook config — Noam adds the endpoint `.../functions/v1/stripe-webhook` in Stripe, or I provide the URL and he pastes the signing secret).
+Live test: `deposit_link` on a scratch booking to the office email; open the link, pay with a real card for $100 (refundable in Stripe) or Stripe test mode if available; confirm the webhook writes the card + deposit onto the booking and `charge_balance` can then see a saved card.
 
-- [ ] **Step 6: Commit**
+- [ ] **Step 8: Commit**
 
 ```bash
-git add supabase/functions/stripe-pay/index.ts
-git commit -m "feat: email_invoice action — Stripe hosted invoice emailed to customer"
+git add supabase/functions/stripe-pay/index.ts supabase/functions/stripe-webhook/ supabase/migrations/20261214010000_checkout_fields.sql
+git commit -m "feat: deposit_link Checkout (charges deposit + saves card) and stripe-webhook"
 ```
 
 ---
