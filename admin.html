@@ -194,6 +194,7 @@
       <button data-tab="pay">Payments to collect <span class="badge collect zero" id="bPay">0</span></button>
       <button data-tab="workers">Workers</button>
       <button data-tab="revs">Revisions to review <span class="badge zero" id="bRevs">0</span></button>
+      <button data-tab="customers">Customers</button>
     </div>
     <div id="view"></div>
   </div>
@@ -650,10 +651,48 @@ async function markReviewed(id){
   renderBadges(); render();
 }
 
+/* ---------- customers ---------- */
+let custCache=null, custQuery='';
+async function renderCustomers(){
+  const v=$('#view');
+  v.innerHTML=`<div class="panel">
+    <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px">
+      <input id="custSearch" placeholder="Search name, phone or email…" value="${esc(custQuery)}" style="flex:1;min-width:220px;padding:9px 12px;border:1.5px solid var(--line);border-radius:9px;font-size:14px;font-family:inherit">
+      <span id="custCount" class="muted"></span>
+    </div>
+    <div id="custList" class="muted">Loading…</div>
+  </div>`;
+  const inp=$('#custSearch');
+  inp.oninput=()=>{ custQuery=inp.value; drawCustList(); };
+  inp.focus(); inp.setSelectionRange(inp.value.length,inp.value.length);
+  if(!custCache){
+    // pull a page of customers (newest first). We fetch up to 1000 for the list.
+    const r=await fetch(`${SUPABASE_URL}/rest/v1/customers?select=id,full_name,phone,email,city,state&order=created_at.desc&limit=1000`,{headers:H({Prefer:'count=exact'})});
+    custCache=await r.json().catch(()=>[]);
+    const cr=r.headers.get('content-range')||''; custTotal=cr.split('/')[1]||custCache.length;
+  }
+  drawCustList();
+}
+let custTotal='';
+function drawCustList(){
+  const list=$('#custList'), cnt=$('#custCount'); if(!list) return;
+  const q=custQuery.trim().toLowerCase();
+  const rows=(custCache||[]).filter(c=>!q||[c.full_name,c.phone,c.email].some(x=>(x||'').toLowerCase().includes(q)));
+  cnt.textContent=`${custTotal||rows.length} total`+(q?` · ${rows.length} match`:'');
+  if(!rows.length){ list.innerHTML=`<div class="muted" style="padding:14px 0">No customers${q?' match that search':' yet'}.</div>`; return; }
+  list.innerHTML=`<div style="display:flex;flex-direction:column">`+rows.slice(0,300).map(c=>`
+    <div class="row" style="display:flex;justify-content:space-between;gap:12px;padding:10px 2px;border-top:1px solid var(--line)">
+      <div><div style="font-weight:600">${esc(c.full_name||'—')}</div>
+        <div class="muted" style="font-size:13px">${esc([c.city,c.state].filter(Boolean).join(', ')||'')}</div></div>
+      <div style="text-align:right;font-size:13px">
+        <div>${esc(c.phone||'')}</div><div class="muted">${esc(c.email||'')}</div></div>
+    </div>`).join('')+`</div>`+(rows.length>300?`<div class="muted" style="margin-top:10px">Showing first 300 — narrow your search to see others.</div>`:'');
+}
+
 /* ---------- shell ---------- */
 function render(){
   document.querySelectorAll('#tabs button').forEach(b=>b.classList.toggle('on',b.dataset.tab===tab));
-  if(tab==='sched') renderSched(); else if(tab==='open') renderOpen(); else if(tab==='pay') renderCollect(); else if(tab==='workers') renderWorkers(); else renderRevs();
+  if(tab==='sched') renderSched(); else if(tab==='open') renderOpen(); else if(tab==='pay') renderCollect(); else if(tab==='workers') renderWorkers(); else if(tab==='customers') renderCustomers(); else renderRevs();
   if(loadFailed) $('#view').insertAdjacentHTML('afterbegin',`<div id="loadWarn" class="panel" style="border-color:var(--red);color:var(--red)"><b>Some information could not be loaded.</b> What you see may be incomplete — please reload the page. If it keeps happening, sign out and back in.${loadDiag.length?`<div style="margin-top:10px;font-family:monospace;font-size:12px;white-space:pre-wrap">DIAG:\n${loadDiag.map(x=>esc(x)).join('\n')}</div>`:''}</div>`);
 }
 $('#tabs').addEventListener('click',async e=>{ const b=e.target.closest('button'); if(!b) return; tab=b.dataset.tab; if(tab==='workers'&&selWorker&&!wData) await loadWorkerData(); render(); });
@@ -699,7 +738,7 @@ $('#workerLens').addEventListener('change',e=>{ wf=e.target.value; asg='all'; re
 $('#probeWorkiz').addEventListener('click',async()=>{
   const btn=$('#probeWorkiz'); btn.disabled=true; btn.textContent='Testing…';
   let res; try{
-    res=await fetch(`${SUPABASE_URL}/functions/v1/import-customers`,{method:'POST',headers:H({'Content-Type':'application/json'}),body:JSON.stringify({what:'probe'})}).then(async r=>({status:r.status, body:await r.text()}));
+    res=await fetch(`${SUPABASE_URL}/functions/v1/import-customers`,{method:'POST',headers:H({'Content-Type':'application/json'}),body:JSON.stringify({what:'probe2'})}).then(async r=>({status:r.status, body:await r.text()}));
   }catch(e){ res={status:'no-connection', body:String(e)}; }
   btn.disabled=false; btn.textContent='Test Workiz';
   alert('HTTP '+res.status+'\n\n'+res.body);
