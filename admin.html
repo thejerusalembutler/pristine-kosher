@@ -72,6 +72,9 @@
   .when small{display:block;font-weight:500;color:var(--muted);font-size:12px}
   .pill{display:inline-block;font-size:11.5px;font-weight:700;padding:2px 9px;border-radius:99px;background:var(--teal-soft);color:var(--teal-dark);white-space:nowrap}
   .pill.warn{background:#FFF1DC;color:#B26200} .pill.bad{background:#FCE4E4;color:var(--red)} .pill.ok{background:#E3F6E8;color:#1F7A38}
+  .delbtn{margin-left:10px;border:1px solid var(--line);background:none;color:var(--red);font-size:12.5px;font-weight:600;padding:3px 10px;border-radius:7px;cursor:pointer;font-family:inherit}
+  .delbtn:hover{border-color:var(--red);background:rgba(214,69,69,.08)}
+  .delbtn:disabled{opacity:.5;cursor:default}
   @media (prefers-color-scheme: dark){ .pill.warn{background:#3a2a10;color:#FFB454} .pill.bad{background:#3b1a1a} .pill.ok{background:#14301b;color:#7CE39A} }
   .muted{color:var(--muted)} .empty{padding:40px 20px;text-align:center;color:var(--muted)}
 
@@ -328,7 +331,8 @@ function renderOpen(){
           <div class="when ${b}">${b==='overdue'?'Overdue':b==='today'?'Today':'Upcoming'}<small>${esc(dlabel(j.service_date))}${j.time_slot?' · '+esc(tlabel(j.time_slot)):''}</small></div>
           <div><b>${j.job_number?`#${esc(j.job_number)} `:''}${esc(j.customer_name)}</b><div class="muted" style="font-size:12.5px">${esc(jobArea(j))}</div></div>
           <div>${esc(svc(j))}<div class="muted" style="font-size:12.5px">${owedOf(j)>0?`${d0(owedOf(j))} still owed · `:''}<span class="pill ${j.status==='done'?'ok':''}">${esc(j.status==='done'?'Done in Workiz':(j.status||''))}</span></div></div>
-          <div><a href="dashboard.html#booking=${encodeURIComponent(j.id)}">Open →</a></div></div>`; }).join('')+`</div>`;
+          <div><a href="dashboard.html#booking=${encodeURIComponent(j.id)}">Open →</a>
+            <button class="delbtn" data-deljob="${esc(j.id)}" title="Delete this job">Delete</button></div></div>`; }).join('')+`</div>`;
     }).join(''):(loadFailed?'':((chip!=='all'||wf||asg!=='all')?`<div class="empty">No open jobs match these filters.</div>`:`<div class="empty">🎉 No open jobs. Everything is filed.</div>`)));
 }
 
@@ -606,6 +610,26 @@ async function clearFix(id,btn){
   renderBadges(); render();
 }
 
+/* ---------- delete a job (DB delete + cancel in Workiz) ---------- */
+async function deleteJob(id, btn){
+  const j=(openJobs||[]).find(x=>x.id===id)||(filedJobs||[]).find(x=>x.id===id)||{};
+  const paid=(+j.deposit_paid||0)+(+j.balance_charged||0)+(+j.offline_paid||0)+(+j.cash_collected||0);
+  const who=j.customer_name||'this job';
+  let msg=`Delete the job for ${who}?\n\nThis removes it from your Operations page and cancels it in Workiz. This cannot be undone.`;
+  if(paid>0) msg+=`\n\n⚠️ ${d0(paid)} was already collected on this job. Deleting does NOT refund it — refund the customer separately in Stripe if needed.`;
+  if(!confirm(msg)) return;
+  if(btn){ btn.disabled=true; btn.textContent='Deleting…'; }
+  let res; try{
+    res=await fetch(`${SUPABASE_URL}/functions/v1/delete-job`,{method:'POST',headers:H({'Content-Type':'application/json'}),body:JSON.stringify({booking_id:id})}).then(r=>r.json());
+  }catch(e){ res={ok:false,error:'No connection — please try again.'}; }
+  if(!res||!res.ok){ if(btn){ btn.disabled=false; btn.textContent='Delete'; } alert('Could not delete the job: '+((res&&res.error)||'unknown error')); return; }
+  // remove locally and redraw
+  openJobs=(openJobs||[]).filter(x=>x.id!==id); filedJobs=(filedJobs||[]).filter(x=>x.id!==id);
+  const note = res.workiz==='canceled' ? ' (also canceled in Workiz)' : res.workiz==='error' ? ' — but Workiz could not be updated; cancel it there manually' : '';
+  renderBadges(); render();
+  alert(`Deleted the job for ${res.customer_name||who}${note}.`);
+}
+
 /* ---------- revisions ---------- */
 function renderRevs(){
   const f={unreviewed:r=>!r.reviewed_at,flagged:r=>r.flagged,all:()=>true}[revFilter];
@@ -645,6 +669,7 @@ $('#view').addEventListener('click',async e=>{
   else if(t.dataset.sstatus){ schedStatus[t.dataset.sstatus]=!schedStatus[t.dataset.sstatus]; t.classList.toggle('on',schedStatus[t.dataset.sstatus]); drawSched(); }
   else if(t.dataset.schedday){ schedCursor=parseYMD(t.dataset.schedday); schedView='day'; drawSched(); }
   else if(t.dataset.openworker){ e.preventDefault(); selWorker=t.dataset.openworker; tab='workers'; await loadWorkerData(); render(); }
+  else if(t.dataset.deljob){ deleteJob(t.dataset.deljob, t); }
   else if(t.id==='saveRates'){
     const k=Number($('#rK').value), d=Number($('#rD').value), msg=$('#rateMsg');
     if(!(k>=0&&k<=500)||!(d>=0&&d<=500)||$('#rK').value===''||$('#rD').value===''){ msg.textContent='Enter rates between 0 and 500.'; msg.style.color='var(--orange)'; return; }

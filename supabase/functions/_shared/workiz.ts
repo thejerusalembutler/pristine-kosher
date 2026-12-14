@@ -44,3 +44,9 @@ export async function removeLineItem(jobId: string, lineItemId: string): Promise
 export async function setLineItemPrice(jobId: string, lineItemId: string, price: number): Promise<boolean> {
   return (await call("PUT", `/jobs/${jobId}/items/${lineItemId}`, { price })).ok;
 }
+
+// Workiz has no hard-delete for jobs; cancelling (status "Canceled", one L) is the
+// closest and keeps the job in Workiz history. Returns the call result.
+export async function cancelJob(jobId: string): Promise<{ ok: boolean; status: number; data: any }> {
+  return await call("PUT", `/jobs/${jobId}`, { status: "Canceled" });
+}
