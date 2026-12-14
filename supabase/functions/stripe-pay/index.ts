@@ -111,6 +111,56 @@ Deno.serve(async (req) => {
         error: depositOk ? null : (pi.data.error?.message || "deposit charge failed") });
     }
 
+    if (b.action === "deposit_link") {
+      // b: { booking_id }. Create a hosted Stripe Checkout page that charges the
+      // $100 deposit AND saves the card for later (setup_future_usage=off_session),
+      // exactly like a self-booking. The card is attached to the booking by the
+      // stripe-webhook function on checkout.session.completed. Returns the URL so
+      // staff can also text/WhatsApp it; the link is emailed too.
+      const { data: bk } = await sb.from("bookings")
+        .select("id,customer_name,email,stripe_customer_id").eq("id", b.booking_id).maybeSingle();
+      if (!bk) return json({ ok: false, error: "Job not found." }, 404);
+      if (!bk.email) return json({ ok: false, error: "Add an email to this customer first — the deposit link is emailed to them." }, 400);
+
+      // reuse or create the Stripe customer
+      let customerId = bk.stripe_customer_id as string | null;
+      if (!customerId) {
+        const cust = await stripe("customers", { email: bk.email, name: bk.customer_name || "" });
+        if (!cust.ok) return json({ ok: false, error: cust.data.error?.message || "could not create customer" }, 400);
+        customerId = cust.data.id;
+        await sb.from("bookings").update({ stripe_customer_id: customerId }).eq("id", bk.id);
+      }
+
+      const site = Deno.env.get("SITE_URL") || "https://pristinekosher.com";
+      const session = await stripe("checkout/sessions", {
+        mode: "payment",
+        customer: customerId!,
+        success_url: `${site}/thank-you.html?paid=1`,
+        cancel_url: `${site}/thank-you.html?paid=0`,
+        "line_items[0][price_data][currency]": "usd",
+        "line_items[0][price_data][product_data][name]": "Pristine Kosher — booking deposit",
+        "line_items[0][price_data][unit_amount]": "10000",
+        "line_items[0][quantity]": "1",
+        "payment_intent_data[setup_future_usage]": "off_session", // saves the card on file
+        "metadata[booking_id]": bk.id,
+      });
+      if (!session.ok) return json({ ok: false, error: session.data.error?.message || "could not create payment link" }, 400);
+
+      const url = session.data.url;
+      await sb.from("bookings").update({ checkout_url: url, checkout_session_id: session.data.id }).eq("id", bk.id);
+
+      // email the link (best-effort — the URL is returned regardless)
+      try {
+        await fetch(`${Deno.env.get("SUPABASE_URL")}/functions/v1/send-email`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json", Authorization: `Bearer ${Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")}` },
+          body: JSON.stringify({ action: "deposit_link", booking_id: bk.id, checkout_url: url }),
+        });
+      } catch (_) { /* ignore */ }
+
+      return json({ ok: true, checkout_url: url });
+    }
+
     if (b.action === "charge_balance") {
       // b: { booking_id, amount }  (staff-triggered, charges saved card)
       const { data: bk } = await sb.from("bookings")

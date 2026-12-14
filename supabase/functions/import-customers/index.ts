@@ -167,6 +167,33 @@ Deno.serve(async (req) => {
     const body = await req.json().catch(() => ({}));
     const what = body.what || "all"; // "clients" | "orders" | "all" | "probe"
 
+    // Diagnostic 2: how many clients total, how are they reachable?
+    if (what === "probe2") {
+      // (a) no date filter at all — does Workiz return everyone, paged?
+      const noFilter = await wget(`/clients?page=1&pageSize=5`);
+      // (b) walk pages with no filter to count how deep we can go / how many exist
+      let total = 0, lastPageWithData = 0, hitCap = false;
+      for (let page = 1; page <= 120; page++) {
+        if (page * 100 >= 10000) { hitCap = true; break; }
+        const r = await wget(`/clients?page=${page}&pageSize=100`);
+        const n = Array.isArray(r?.data) ? r.data.length : 0;
+        total += n;
+        if (n > 0) lastPageWithData = page;
+        if (!r?.hasMore) break;
+      }
+      return json({
+        ok: true,
+        nofilter_works: Array.isArray(noFilter?.data),
+        nofilter_count: Array.isArray(noFilter?.data) ? noFilter.data.length : "none",
+        nofilter_hasMore: noFilter?.hasMore,
+        counted_without_filter: total,
+        last_page_with_data: lastPageWithData,
+        hit_10k_cap: hitCap,
+        oldest_created_sample: noFilter?.data?.[noFilter.data.length - 1]?.created ?? null,
+        newest_created_sample: noFilter?.data?.[0]?.created ?? null,
+      });
+    }
+
     // Temporary diagnostic: one Workiz call, raw shape back, no DB writes.
     if (what === "probe") {
       // Short, safe window (the most recent monthly chunk) so the probe never trips the 1-year limit.

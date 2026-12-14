@@ -101,6 +101,29 @@ Deno.serve(async (req) => {
       }
     }
 
+    if (b.action === "deposit_link") {
+      // b: { booking_id, checkout_url } — emails the customer a secure link to pay
+      // their $100 deposit (and save their card). Used for phone bookings.
+      let bk: any = null;
+      if (b.booking_id) {
+        const { data } = await sb.from("bookings").select("customer_name,email,service_date").eq("id", b.booking_id).maybeSingle();
+        bk = data;
+      }
+      const to = bk?.email || b.email;
+      const url = b.checkout_url;
+      if (!to || !url) return json({ error: "email and checkout_url required" }, 400);
+      const name = bk?.customer_name ? bk.customer_name.split(" ")[0] : "there";
+      const html = shell("Reserve your kashering", `
+        <p style="font-size:15px;color:#333">Hi ${name},</p>
+        <p style="font-size:15px;color:#333">Thanks for booking with Pristine Kosher! To hold your spot, please pay your <b>$100 deposit</b> using the secure link below. Your card is kept on file for the balance after the job — you're never charged more without us telling you.</p>
+        <p style="text-align:center;margin:26px 0">
+          <a href="${url}" style="background:${BRAND_TEAL};color:#fff;text-decoration:none;font-weight:700;font-size:16px;padding:14px 30px;border-radius:10px;display:inline-block">Pay $100 deposit</a>
+        </p>
+        <p style="font-size:13px;color:#5c6663">Or paste this link into your browser:<br><a href="${url}" style="color:${BRAND_TEAL};word-break:break-all">${url}</a></p>`);
+      const r = await send(to, "Pay your Pristine Kosher deposit", html);
+      return json({ ok: r.ok, error: r.ok ? null : r.data });
+    }
+
     if (b.action === "staff_alert") {
       // b: { booking_id }  OR  { booking: {...fields...} } — emails the office a
       // heads-up that a new booking came in. Looks the row up by id; falls back to
