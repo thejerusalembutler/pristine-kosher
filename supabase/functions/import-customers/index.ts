@@ -85,36 +85,35 @@ let START = Date.now();
 const BUDGET_MS = 40000;
 const outOfTime = () => Date.now() - START > BUDGET_MS;
 
-async function importClients(fromDate: string): Promise<{ imported: number; pages: number; done: boolean }> {
+async function importClients(startPage = 1): Promise<{ imported: number; pages: number; done: boolean; nextPage: number }> {
   let imported = 0, pages = 0;
-  const windows = monthWindows(fromDate, todayISO());
-  for (const [from, to] of windows) {
-    for (let page = 1; page <= 200; page++) {
-      if (outOfTime()) return { imported, pages, done: false };
-      const resp = await wget(`/clients?dateProperty=created&dateOperator=between&date=${from}_${to}&page=${page}&pageSize=100`);
-      const rows: any[] = resp?.data || [];
-      pages++;
-      if (rows.length) {
-        // One bulk upsert for the whole page (100 rows -> 1 DB call).
-        const recs = rows.map((c) => ({
-          workiz_client_id: c.id,
-          first_name: c.firstName ?? null,
-          last_name: c.lastName ?? null,
-          full_name: c.fullName ?? [c.firstName, c.lastName].filter(Boolean).join(" ") ?? null,
-          phone: c.primaryPhone ?? null,
-          email: c.email ?? null,
-          address: c.address ?? c.fullAddress ?? null,
-          city: c.city ?? null,
-          state: c.state ?? null,
-          source: "workiz_import",
-        }));
-        const { error } = await sb.from("customers").upsert(recs, { onConflict: "workiz_client_id" });
-        if (!error) imported += recs.length;
-      }
-      if (!resp?.hasMore) break;
+  // No date filter — Workiz lists ALL clients newest-first, paged. (A created-date
+  // filter missed thousands of clients that were bulk-loaded on recent dates.)
+  // page*pageSize must stay under 10000, so pageSize=100 allows pages 1..99 (~9,900).
+  for (let page = startPage; page <= 99; page++) {
+    if (outOfTime()) return { imported, pages, done: false, nextPage: page };
+    const resp = await wget(`/clients?page=${page}&pageSize=100`);
+    const rows: any[] = resp?.data || [];
+    pages++;
+    if (rows.length) {
+      const recs = rows.map((c) => ({
+        workiz_client_id: c.id,
+        first_name: c.firstName ?? null,
+        last_name: c.lastName ?? null,
+        full_name: c.fullName ?? [c.firstName, c.lastName].filter(Boolean).join(" ") ?? null,
+        phone: c.primaryPhone ?? null,
+        email: c.email ?? null,
+        address: c.address ?? c.fullAddress ?? null,
+        city: c.city ?? null,
+        state: c.state ?? null,
+        source: "workiz_import",
+      }));
+      const { error } = await sb.from("customers").upsert(recs, { onConflict: "workiz_client_id" });
+      if (!error) imported += recs.length;
     }
+    if (!resp?.hasMore) return { imported, pages, done: true, nextPage: page };
   }
-  return { imported, pages, done: true };
+  return { imported, pages, done: true, nextPage: 99 };
 }
 
 async function importOrders(): Promise<{ imported: number; pages: number; done: boolean }> {
@@ -213,14 +212,14 @@ Deno.serve(async (req) => {
       });
     }
 
-    // Client walk starts here (business has no customers before this); narrow to
-    // keep empty windows down. Override with body.clients_from if ever needed.
-    const clientsFrom = body.clients_from || "2022-01-01";
+    // Resume support: if a prior run stopped partway through the client pages,
+    // the browser sends back start_page to continue where it left off.
+    const startPage = Number(body.start_page) || 1;
 
-    let clients = { imported: 0, pages: 0, done: true };
+    let clients = { imported: 0, pages: 0, done: true, nextPage: 99 };
     let orders = { imported: 0, pages: 0, done: true };
-    if (what === "all" || what === "clients") clients = await importClients(clientsFrom);
-    // Only run orders if clients finished AND there's time left; else leave for a re-run.
+    if (what === "all" || what === "clients") clients = await importClients(startPage);
+    // Run orders only once clients are fully in AND there's time left; else leave for a re-run.
     if ((what === "all" && clients.done && !outOfTime()) || what === "orders") orders = await importOrders();
 
     const done = clients.done && orders.done;
@@ -230,7 +229,8 @@ Deno.serve(async (req) => {
       orders_imported: orders.imported,
       pages: clients.pages + orders.pages,
       done,
-      note: done ? "Import complete." : "Partial — ran out of time. Click Import again to continue (safe, no duplicates).",
+      next_page: clients.done ? null : clients.nextPage, // feed back to continue clients
+      note: done ? "Import complete." : "Partial — more to go. Click Import again to continue (safe, no duplicates).",
     });
   } catch (e) {
     return json({ ok: false, error: String(e) }, 500);
