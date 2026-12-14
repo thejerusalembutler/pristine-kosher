@@ -184,6 +184,8 @@
       <label for="workerLens">Worker</label>
       <select id="workerLens" aria-label="Filter the whole console by worker"><option value="">All workers</option></select>
       <span class="lenshint muted" id="lensHint"></span>
+      <button id="importWorkiz" class="chip" style="margin-left:auto" title="Pull all customers and last year's orders from Workiz into this app">Import from Workiz</button>
+      <span id="importMsg" class="muted" style="margin-left:8px"></span>
     </div>
     <div class="tabs" id="tabs">
       <button data-tab="sched">Schedule <span class="badge zero" id="bSched">0</span></button>
@@ -692,6 +694,19 @@ $('#view').addEventListener('input',e=>{
 });
 // Top-bar worker lens: filters every tab at once.
 $('#workerLens').addEventListener('change',e=>{ wf=e.target.value; asg='all'; renderBadges(); render(); });
+// Import from Workiz: pull all customers + last-year orders into the app.
+$('#importWorkiz').addEventListener('click',async()=>{
+  const btn=$('#importWorkiz'), msg=$('#importMsg');
+  if(!confirm('Import all customers and last year’s orders from Workiz?\n\nThis can take a minute or two. It is safe to run again later — it updates existing customers and never makes duplicates.')) return;
+  btn.disabled=true; btn.textContent='Importing…'; msg.textContent='Working — this can take a minute…';
+  let res; try{
+    res=await fetch(`${SUPABASE_URL}/functions/v1/import-customers`,{method:'POST',headers:H({'Content-Type':'application/json'}),body:JSON.stringify({what:'all'})}).then(r=>r.json());
+  }catch(e){ res={ok:false,error:'No connection — please try again.'}; }
+  btn.disabled=false; btn.textContent='Import from Workiz';
+  if(!res||!res.ok){ msg.textContent=''; alert('Import failed: '+((res&&res.error)||'unknown error')); return; }
+  msg.textContent=`Done: ${res.clients_imported} new, ${res.clients_updated} updated, ${res.orders_imported} orders.`;
+  alert(`Import complete.\n\nNew customers: ${res.clients_imported}\nUpdated customers: ${res.clients_updated}\nOrders imported: ${res.orders_imported}`);
+});
 $('#view').addEventListener('change',async e=>{
   if(e.target.id==='showDone'){ showDoneNoWorker=e.target.checked; renderBadges(); render(); }
   else if(e.target.id==='schedMarket'){ schedMarket=e.target.value; drawSched(); }
