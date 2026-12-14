@@ -748,19 +748,21 @@ $('#importWorkiz').addEventListener('click',async()=>{
   const btn=$('#importWorkiz'), msg=$('#importMsg');
   if(!confirm('Import all customers and last year’s orders from Workiz?\n\nThis can take a minute or two. It is safe to run again later — it updates existing customers and never makes duplicates.')) return;
   btn.disabled=true; btn.textContent='Importing…'; msg.textContent='Working — this can take a minute…';
-  // The server time-boxes each call. Keep calling (continuing from next_page) until done.
-  let totalCust=0, totalOrders=0, startPage=1, done=false, guard=0, res;
+  // The server time-boxes each call and runs in two phases (customers, then orders).
+  // Keep calling, following next_phase/next_page it returns, until done.
+  let totalCust=0, totalOrders=0, phase='clients', startPage=1, done=false, guard=0, res;
   try{
-    while(!done && guard++<40){
-      res=await fetch(`${SUPABASE_URL}/functions/v1/import-customers`,{method:'POST',headers:H({'Content-Type':'application/json'}),body:JSON.stringify({what:'all',start_page:startPage})}).then(r=>r.json());
+    while(!done && guard++<200){
+      res=await fetch(`${SUPABASE_URL}/functions/v1/import-customers`,{method:'POST',headers:H({'Content-Type':'application/json'}),body:JSON.stringify({what:'all',phase:phase,start_page:startPage})}).then(r=>r.json());
       if(!res||!res.ok) break;
-      totalCust+=res.clients_imported||0; totalOrders+=res.orders_imported||0;
-      done=res.done; startPage=res.next_page||startPage;
-      msg.textContent=`Imported ${totalCust} customers so far…`;
+      if(res.scope==='clients') totalCust+=res.imported||0; else totalOrders+=res.imported||0;
+      done=res.done; phase=res.next_phase||phase; startPage=res.next_page||1;
+      msg.textContent=res.scope==='clients'?`Imported ${totalCust} customers…`:`Customers done. Orders: ${totalOrders}…`;
     }
   }catch(e){ res={ok:false,error:'Connection dropped — click Import again to continue.'}; }
   btn.disabled=false; btn.textContent='Import from Workiz';
-  if(!res||!res.ok){ msg.textContent=''; alert('Import stopped: '+((res&&res.error)||'unknown error')+'\n\nSo far: '+totalCust+' customers. Click Import again to continue.'); return; }
+  if(!res||!res.ok){ msg.textContent=''; alert('Import stopped: '+((res&&res.error)||'unknown error')+`\n\nSo far: ${totalCust} customers, ${totalOrders} orders. Click Import again to continue.`); return; }
+  custCache=null; // force the Customers tab to reload the fresh list
   msg.textContent=`${totalCust} customers, ${totalOrders} orders.`;
   alert(`Import complete.\n\nCustomers: ${totalCust}\nOrders: ${totalOrders}`);
 });
