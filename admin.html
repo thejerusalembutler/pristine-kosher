@@ -655,12 +655,174 @@ async function markReviewed(id){
 
 /* ---------- customers ---------- */
 let custCache=null, custQuery='';
+/* ---------- phone booking ---------- */
+// Pricing mirrors the website (index-onepage.html). Keep in sync with catalog.ts.
+const PB_PRICE={counters:{small:230,medium:265,large:300},sinks:{1:100,2:155,3:185},island:{small:30,large:50},addon:{stovetop:50,warming:40,microwave:25,oven:10,lomi:65}};
+const PB_FLAT={small:275,medium:300,large:350};
+const PB_ADDONS=[['stovetop','Stovetop'],['warming','Warming drawer'],['microwave','Microwave'],['oven','Oven'],['lomi','Lomi cooktop mat']];
+function pbIsPesach(d){ if(!d) return false; const mo=Number(d.slice(5,7)); return mo===3||mo===4; }
+function pbAddonPrice(a,n){ if(n<=0) return 0; if(a==='stovetop') return 50+25*(n-1); return (PB_PRICE.addon[a]||0)*n; }
+function pbPrice(b,d){
+  if(!pbIsPesach(d)){ return b.size?(PB_FLAT[b.size]||0):0; }
+  let t=0;
+  if(b.base==='counters'&&b.size) t+=PB_PRICE.counters[b.size]||0;
+  if(b.base==='sinks'&&b.sink_count) t+=PB_PRICE.sinks[b.sink_count]||0;
+  if(b.island){ const q=b.island_count||1; t+=q*(PB_PRICE.island[b.island]||0); }
+  const counts={}; (b.addons||[]).forEach(a=>counts[a]=(counts[a]||0)+1);
+  Object.keys(counts).forEach(a=>t+=pbAddonPrice(a,counts[a]));
+  return t;
+}
+let pb=null;
+function pbBlank(){ return {customer_id:null,customer_name:'',phone:'',email:'',address:'',base:'counters',size:'medium',sink_count:1,island:'',island_count:1,addons:[],date:'',notes:''}; }
+function renderPhoneBooking(){
+  const v=$('#view');
+  const pes=pbIsPesach(pb.date);
+  const est=pbPrice(pb,pb.date);
+  const addonChip=(k,l)=>{ const n=pb.addons.filter(x=>x===k).length;
+    return `<div style="display:flex;align-items:center;justify-content:space-between;padding:7px 2px;border-bottom:1px solid var(--line)">
+      <span>${l}${k==='stovetop'?' <span class="muted" style="font-size:12px">(1st $50, extra $25)</span>':''}</span>
+      <select data-pbaddon="${k}" style="padding:5px 8px;border:1.5px solid var(--line);border-radius:7px;font-family:inherit">
+        ${[0,1,2,3].map(i=>`<option value="${i}" ${n===i?'selected':''}>${i}</option>`).join('')}</select></div>`; };
+  v.innerHTML=`<div class="panel" style="max-width:640px">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px">
+      <h2 style="margin:0;font-size:19px">New phone booking</h2>
+      <button class="chip" data-pbclose>← Back to customers</button>
+    </div>
+    <div id="pbPickWrap" style="margin-bottom:14px">
+      <label class="muted" style="font-size:13px">Customer</label>
+      ${pb.customer_id||pb.customer_name?`
+        <div style="display:flex;justify-content:space-between;align-items:center;padding:10px;border:1.5px solid var(--line);border-radius:9px">
+          <div><b>${esc(pb.customer_name||'New customer')}</b><div class="muted" style="font-size:13px">${esc(pb.phone||'')} ${esc(pb.email||'')}</div></div>
+          <button class="chip" data-pbclear>Change</button></div>`:`
+        <input id="pbCustSearch" placeholder="Search a customer, or type a new name…" autocomplete="off" style="width:100%;padding:9px 12px;border:1.5px solid var(--line);border-radius:9px;font-size:14px;font-family:inherit">
+        <div id="pbCustResults"></div>
+        <button class="chip" data-pbnew style="margin-top:8px">+ New customer (not in list)</button>`}
+    </div>
+    ${(pb.customer_id||pb.customer_name)?`
+      <div id="pbNewFields" style="${pb.customer_id?'display:none':''}margin-bottom:14px;display:grid;gap:8px">
+        <input data-pbf="customer_name" value="${esc(pb.customer_name)}" placeholder="Name" style="padding:9px 12px;border:1.5px solid var(--line);border-radius:9px;font-family:inherit">
+        <input data-pbf="phone" value="${esc(pb.phone)}" placeholder="Phone" style="padding:9px 12px;border:1.5px solid var(--line);border-radius:9px;font-family:inherit">
+        <input data-pbf="email" value="${esc(pb.email)}" placeholder="Email (needed to send the deposit link)" style="padding:9px 12px;border:1.5px solid var(--line);border-radius:9px;font-family:inherit">
+        <input data-pbf="address" value="${esc(pb.address)}" placeholder="Address" style="padding:9px 12px;border:1.5px solid var(--line);border-radius:9px;font-family:inherit">
+      </div>
+      <label class="muted" style="font-size:13px">Kashering date</label>
+      <input type="date" data-pbf="date" value="${esc(pb.date)}" style="width:100%;padding:9px 12px;border:1.5px solid var(--line);border-radius:9px;font-family:inherit;margin-bottom:6px">
+      <div class="muted" style="font-size:12.5px;margin-bottom:14px">${pb.date?(pes?'📅 Pesach season — per-item pricing':'📅 Off-season — flat price by size'):'Pick a date to set pricing'}</div>
+
+      <label class="muted" style="font-size:13px">Kitchen</label>
+      <div style="display:flex;gap:8px;margin:6px 0 12px">
+        <button class="chip ${pb.base==='counters'?'on':''}" data-pbbase="counters">Counters + sinks</button>
+        <button class="chip ${pb.base==='sinks'?'on':''}" data-pbbase="sinks">Sinks only</button>
+      </div>
+      ${pb.base==='counters'?`
+        <label class="muted" style="font-size:13px">Size</label>
+        <div style="display:flex;gap:8px;margin:6px 0 12px">
+          ${['small','medium','large'].map(s=>`<button class="chip ${pb.size===s?'on':''}" data-pbsize="${s}">${s==='medium'?'Standard':cap(s)}</button>`).join('')}
+        </div>`:`
+        <label class="muted" style="font-size:13px">How many sinks</label>
+        <div style="display:flex;gap:8px;margin:6px 0 12px">
+          ${[1,2,3].map(n=>`<button class="chip ${pb.sink_count===n?'on':''}" data-pbsink="${n}">${n}</button>`).join('')}
+        </div>`}
+      ${(pb.base==='counters'&&pes)?`
+        <label class="muted" style="font-size:13px">Island (optional)</label>
+        <div style="display:flex;gap:8px;align-items:center;margin:6px 0 12px;flex-wrap:wrap">
+          <button class="chip ${!pb.island?'on':''}" data-pbisland="">None</button>
+          <button class="chip ${pb.island==='small'?'on':''}" data-pbisland="small">Small</button>
+          <button class="chip ${pb.island==='large'?'on':''}" data-pbisland="large">Large</button>
+          ${pb.island?`<select data-pbislandqty style="padding:7px 10px;border:1.5px solid var(--line);border-radius:7px;font-family:inherit">${[1,2,3].map(i=>`<option value="${i}" ${pb.island_count===i?'selected':''}>×${i}</option>`).join('')}</select>`:''}
+        </div>`:''}
+      ${pes?`<label class="muted" style="font-size:13px">Add-ons</label><div style="margin:6px 0 12px">${PB_ADDONS.map(([k,l])=>addonChip(k,l)).join('')}</div>`:`<div class="muted" style="font-size:12.5px;margin-bottom:12px">Off-season is a flat price — no add-ons.</div>`}
+
+      <textarea data-pbf="notes" placeholder="Notes (optional)" style="width:100%;min-height:52px;padding:9px 12px;border:1.5px solid var(--line);border-radius:9px;font-family:inherit;margin-bottom:12px">${esc(pb.notes)}</textarea>
+
+      <div style="display:flex;justify-content:space-between;align-items:center;padding:14px;background:var(--teal-soft);border-radius:10px;margin-bottom:14px">
+        <span style="font-weight:600">Estimated total</span><span style="font-size:22px;font-weight:800">$${est}</span>
+      </div>
+      <button id="pbSubmit" class="chip" style="width:100%;background:var(--teal);color:#fff;border-color:var(--teal);font-size:16px;padding:12px">Create booking & send deposit link</button>
+      <div id="pbMsg" class="muted" style="margin-top:10px;text-align:center"></div>
+    `:''}
+  </div>`;
+  const cs=$('#pbCustSearch'); if(cs){ cs.oninput=pbSearchCustomers; cs.focus(); }
+}
+let pbSearchTimer=null;
+function pbSearchCustomers(){
+  const q=$('#pbCustSearch').value.trim(); const box=$('#pbCustResults'); if(!box) return;
+  clearTimeout(pbSearchTimer);
+  if(q.length<2){ box.innerHTML=''; return; }
+  pbSearchTimer=setTimeout(async()=>{
+    const r=await fetch(`${SUPABASE_URL}/rest/v1/customers?select=id,full_name,phone,email,address&or=(full_name.ilike.*${encodeURIComponent(q)}*,phone.ilike.*${encodeURIComponent(q)}*,email.ilike.*${encodeURIComponent(q)}*)&limit=8`,{headers:H()});
+    const rows=await r.json().catch(()=>[]);
+    box.innerHTML=rows.length?rows.map(c=>`<button class="chip" data-pbpick='${esc(JSON.stringify({id:c.id,full_name:c.full_name,phone:c.phone,email:c.email,address:c.address}))}' style="display:block;width:100%;text-align:left;margin-top:6px">${esc(c.full_name||'—')} <span class="muted">· ${esc(c.phone||'')} ${esc(c.email||'')}</span></button>`).join(''):`<div class="muted" style="margin-top:6px;font-size:13px">No match. Use "+ New customer" to add them.</div>`;
+  },250);
+}
+async function pbSubmit(){
+  const msg=$('#pbMsg'), btn=$('#pbSubmit');
+  if(!pb.customer_name){ msg.textContent='Add a customer name first.'; return; }
+  if(!pb.email){ msg.textContent='Add an email — the deposit link is emailed to the customer.'; return; }
+  if(!pb.date){ msg.textContent='Pick a kashering date.'; return; }
+  btn.disabled=true; btn.textContent='Creating…'; msg.textContent='';
+  const est=pbPrice(pb,pb.date);
+  const rec={
+    customer_name:pb.customer_name, phone:pb.phone||'', email:pb.email, address:pb.address||'',
+    base:pb.base, size:pb.base==='counters'?pb.size:null, sink_count:pb.base==='sinks'?pb.sink_count:null,
+    island:(pb.base==='counters'&&pbIsPesach(pb.date))?pb.island||null:null,
+    island_count:pb.island?pb.island_count:null,
+    addons:pbIsPesach(pb.date)?pb.addons:[], service_date:pb.date, estimate:est, notes:pb.notes||'',
+    status:'new', source:'phone'
+  };
+  // 1) create the booking
+  let ins; try{
+    ins=await fetch(`${SUPABASE_URL}/rest/v1/bookings`,{method:'POST',headers:H({'Content-Type':'application/json',Prefer:'return=representation'}),body:JSON.stringify(rec)}).then(r=>r.json());
+  }catch(e){ ins=null; }
+  const booking=Array.isArray(ins)?ins[0]:ins;
+  if(!booking||!booking.id){ btn.disabled=false; btn.textContent='Create booking & send deposit link'; msg.textContent='Could not save the booking. '+((ins&&ins.message)||''); return; }
+  // 2) push to Workiz
+  try{ await fetch(`${SUPABASE_URL}/functions/v1/workiz-push-job`,{method:'POST',headers:H({'Content-Type':'application/json'}),body:JSON.stringify({booking_id:booking.id})}); }catch(_){}
+  // 3) create + email the deposit link
+  let link; try{
+    link=await fetch(`${SUPABASE_URL}/functions/v1/stripe-pay`,{method:'POST',headers:H({'Content-Type':'application/json'}),body:JSON.stringify({action:'deposit_link',booking_id:booking.id})}).then(r=>r.json());
+  }catch(e){ link=null; }
+  btn.disabled=false; btn.textContent='Create booking & send deposit link';
+  if(link&&link.ok&&link.checkout_url){
+    msg.innerHTML=`✓ Booked & deposit link emailed to ${esc(pb.email)}.<br><a href="${esc(link.checkout_url)}" target="_blank" style="color:var(--teal)">Copy/send the pay link yourself</a>`;
+  }else{
+    msg.textContent='Booking saved and sent to Workiz, but the deposit link failed: '+((link&&link.error)||'unknown')+'. You can resend from the booking.';
+  }
+}
+
+async function pbPrefillLastOrder(customerId){
+  // Pull the most recent order and pre-fill items (editable). Best-effort.
+  try{
+    const r=await fetch(`${SUPABASE_URL}/rest/v1/customer_orders?customer_id=eq.${customerId}&select=line_items&order=scheduled.desc&limit=1`,{headers:H()});
+    const o=(await r.json())[0];
+    const items=o&&Array.isArray(o.line_items)?o.line_items:[];
+    if(items.length){
+      // map Workiz item names back onto our pickers (best-effort by keyword)
+      const addons=[];
+      items.forEach(li=>{
+        const nm=(li.name||'').toLowerCase(), q=Number(li.quantity)||1;
+        if(nm.includes('stovetop')) for(let i=0;i<q;i++) addons.push('stovetop');
+        else if(nm.includes('warming')) for(let i=0;i<q;i++) addons.push('warming');
+        else if(nm.includes('microwave')) for(let i=0;i<q;i++) addons.push('microwave');
+        else if(nm.includes('oven')) for(let i=0;i<q;i++) addons.push('oven');
+        else if(nm.includes('lomi')) for(let i=0;i<q;i++) addons.push('lomi');
+        else if(nm.includes('island')){ pb.island=nm.includes('large')?'large':'small'; pb.island_count=q; }
+        else if(nm.includes('sink')&&!nm.includes('counter')){ pb.base='sinks'; pb.sink_count=Math.min(3,q)||1; }
+        else if(nm.includes('counter')){ pb.base='counters'; pb.size=nm.includes('large')?'large':nm.includes('studio')||nm.includes('small')?'small':'medium'; }
+      });
+      pb.addons=addons;
+    }
+  }catch(_){}
+  renderPhoneBooking();
+}
+
 async function renderCustomers(){
   const v=$('#view');
   v.innerHTML=`<div class="panel">
     <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px">
       <input id="custSearch" placeholder="Search name, phone or email…" value="${esc(custQuery)}" style="flex:1;min-width:220px;padding:9px 12px;border:1.5px solid var(--line);border-radius:9px;font-size:14px;font-family:inherit">
       <span id="custCount" class="muted"></span>
+      <button id="newPhoneBooking" class="chip" style="background:var(--teal);color:#fff;border-color:var(--teal)">+ New phone booking</button>
     </div>
     <div id="custList" class="muted">Loading…</div>
   </div>`;
@@ -737,6 +899,16 @@ $('#view').addEventListener('click',async e=>{
   else if(t.dataset.openworker){ e.preventDefault(); selWorker=t.dataset.openworker; tab='workers'; await loadWorkerData(); render(); }
   else if(t.dataset.deljob){ deleteJob(t.dataset.deljob, t); }
   else if(t.dataset.custid){ toggleCustomerOrders(t.dataset.custid); }
+  else if(t.id==='newPhoneBooking'){ pb=pbBlank(); renderPhoneBooking(); }
+  else if(t.dataset.pbclose!==undefined){ pb=null; render(); }
+  else if(t.dataset.pbclear!==undefined){ pb.customer_id=null; pb.customer_name=''; pb.phone=''; pb.email=''; pb.address=''; renderPhoneBooking(); }
+  else if(t.dataset.pbnew!==undefined){ pb.customer_name=' '; renderPhoneBooking(); setTimeout(()=>{const f=document.querySelector('[data-pbf="customer_name"]'); if(f){f.value='';f.focus();}},0); }
+  else if(t.dataset.pbpick!==undefined){ const c=JSON.parse(t.dataset.pbpick); pb.customer_id=c.id; pb.customer_name=c.full_name||''; pb.phone=c.phone||''; pb.email=c.email||''; pb.address=c.address||''; pbPrefillLastOrder(c.id); }
+  else if(t.dataset.pbbase){ pb.base=t.dataset.pbbase; renderPhoneBooking(); }
+  else if(t.dataset.pbsize){ pb.size=t.dataset.pbsize; renderPhoneBooking(); }
+  else if(t.dataset.pbsink){ pb.sink_count=Number(t.dataset.pbsink); renderPhoneBooking(); }
+  else if(t.dataset.pbisland!==undefined){ pb.island=t.dataset.pbisland; if(pb.island&&!pb.island_count)pb.island_count=1; renderPhoneBooking(); }
+  else if(t.id==='pbSubmit'){ pbSubmit(); }
   else if(t.id==='saveRates'){
     const k=Number($('#rK').value), d=Number($('#rD').value), msg=$('#rateMsg');
     if(!(k>=0&&k<=500)||!(d>=0&&d<=500)||$('#rK').value===''||$('#rD').value===''){ msg.textContent='Enter rates between 0 and 500.'; msg.style.color='var(--orange)'; return; }
@@ -755,6 +927,10 @@ $('#view').addEventListener('input',e=>{
   else if(e.target.id==='filedSearch'){
     filedQuery=e.target.value; const pos=e.target.selectionStart; render();
     const box=$('#filedSearch'); if(box){ box.focus(); try{ box.setSelectionRange(pos,pos); }catch(_){}}
+  }
+  else if(e.target.dataset&&e.target.dataset.pbf){
+    // phone-booking text fields: update state without re-render (keep focus)
+    pb[e.target.dataset.pbf]=e.target.value;
   }
 });
 // Top-bar worker lens: filters every tab at once.
@@ -787,6 +963,9 @@ $('#view').addEventListener('change',async e=>{
   else if(e.target.id==='schedMarket'){ schedMarket=e.target.value; drawSched(); }
   else if(e.target.id==='wSel'){ selWorker=e.target.value; wData=null; await loadWorkerData(); render(); }
   else if(e.target.id==='wDate'){ wDate=e.target.value||todayStr(); await loadWorkerData(); render(); }
+  else if(e.target.dataset.pbf==='date'){ pb.date=e.target.value; renderPhoneBooking(); }
+  else if(e.target.dataset.pbaddon){ const k=e.target.dataset.pbaddon, n=Number(e.target.value); pb.addons=pb.addons.filter(x=>x!==k); for(let i=0;i<n;i++) pb.addons.push(k); renderPhoneBooking(); }
+  else if(e.target.dataset.pbislandqty!==undefined){ pb.island_count=Number(e.target.value); renderPhoneBooking(); }
 });
 $('#signout').addEventListener('click',e=>{ e.preventDefault(); PKAuth.logout(); });
 
