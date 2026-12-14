@@ -116,44 +116,42 @@ async function importClients(startPage = 1): Promise<{ imported: number; pages: 
   return { imported, pages, done: true, nextPage: 99 };
 }
 
-async function importOrders(): Promise<{ imported: number; pages: number; done: boolean }> {
+async function importOrders(startPage = 1): Promise<{ imported: number; pages: number; done: boolean; nextPage: number }> {
   let imported = 0, pages = 0;
-  const windows = monthWindows(twelveMonthsAgoISO(), todayISO());
-  for (const [from, to] of windows) {
-    for (let page = 1; page <= 200; page++) {
-      if (outOfTime()) return { imported, pages, done: false };
-      const resp = await wget(`/jobs?dateProperty=created&dateOperator=between&date=${from}_${to}&page=${page}&pageSize=100`);
-      const rows: any[] = resp?.data || [];
-      pages++;
-      if (rows.length) {
-        // Resolve customer ids in bulk: one query by the Workiz client ids on this page.
-        const clientIds = [...new Set(rows.map((j) => j.clientInfo?.clientId).filter(Boolean))];
-        const idMap = new Map<string, string>();
-        if (clientIds.length) {
-          const { data } = await sb.from("customers").select("id,workiz_client_id").in("workiz_client_id", clientIds);
-          for (const r of data || []) idMap.set(r.workiz_client_id, r.id);
-        }
-        const recs = rows.map((jb) => {
-          const ci = jb.clientInfo || {};
-          const lineItems = Array.isArray(jb.lineItems)
-            ? jb.lineItems.map((li: any) => ({ name: li.name, quantity: li.quantity, price: li.price }))
-            : [];
-          return {
-            workiz_job_id: jb.id,
-            customer_id: ci.clientId ? (idMap.get(ci.clientId) ?? null) : null,
-            scheduled: jb.date ?? null,
-            total: jb.totalPrice ?? null,
-            line_items: lineItems,
-            season: String((jb.date || "").slice(0, 4) || ""),
-          };
-        });
-        const { error } = await sb.from("customer_orders").upsert(recs, { onConflict: "workiz_job_id" });
-        if (!error) imported += recs.length;
+  // No date filter — page all jobs newest-first (same reasoning as clients).
+  for (let page = startPage; page <= 99; page++) {
+    if (outOfTime()) return { imported, pages, done: false, nextPage: page };
+    const resp = await wget(`/jobs?page=${page}&pageSize=100`);
+    const rows: any[] = resp?.data || [];
+    pages++;
+    if (rows.length) {
+      // Resolve customer ids in bulk: one query by the Workiz client ids on this page.
+      const clientIds = [...new Set(rows.map((j) => j.clientInfo?.clientId).filter(Boolean))];
+      const idMap = new Map<string, string>();
+      if (clientIds.length) {
+        const { data } = await sb.from("customers").select("id,workiz_client_id").in("workiz_client_id", clientIds);
+        for (const r of data || []) idMap.set(r.workiz_client_id, r.id);
       }
-      if (!resp?.hasMore) break;
+      const recs = rows.map((jb) => {
+        const ci = jb.clientInfo || {};
+        const lineItems = Array.isArray(jb.lineItems)
+          ? jb.lineItems.map((li: any) => ({ name: li.name, quantity: li.quantity, price: li.price }))
+          : [];
+        return {
+          workiz_job_id: jb.id,
+          customer_id: ci.clientId ? (idMap.get(ci.clientId) ?? null) : null,
+          scheduled: jb.date ?? null,
+          total: jb.totalPrice ?? null,
+          line_items: lineItems,
+          season: String((jb.date || "").slice(0, 4) || ""),
+        };
+      });
+      const { error } = await sb.from("customer_orders").upsert(recs, { onConflict: "workiz_job_id" });
+      if (!error) imported += recs.length;
     }
+    if (!resp?.hasMore) return { imported, pages, done: true, nextPage: page };
   }
-  return { imported, pages, done: true };
+  return { imported, pages, done: true, nextPage: 99 };
 }
 
 Deno.serve(async (req) => {
@@ -212,25 +210,32 @@ Deno.serve(async (req) => {
       });
     }
 
-    // Resume support: if a prior run stopped partway through the client pages,
-    // the browser sends back start_page to continue where it left off.
+    // Two phases, each resumable by page. The browser drives: it keeps calling,
+    // passing back the phase + start_page we return, until phase === "done".
+    // phase: "clients" -> "orders" -> "done".
+    const phase = body.phase || "clients";
     const startPage = Number(body.start_page) || 1;
 
-    let clients = { imported: 0, pages: 0, done: true, nextPage: 99 };
-    let orders = { imported: 0, pages: 0, done: true };
-    if (what === "all" || what === "clients") clients = await importClients(startPage);
-    // Run orders only once clients are fully in AND there's time left; else leave for a re-run.
-    if ((what === "all" && clients.done && !outOfTime()) || what === "orders") orders = await importOrders();
+    if (phase === "clients" && what !== "orders") {
+      const c = await importClients(startPage);
+      // When clients finish, hand off to the orders phase (page 1); else resume clients.
+      const next = c.done ? { phase: "orders", start_page: 1 } : { phase: "clients", start_page: c.nextPage };
+      return json({
+        ok: true, scope: "clients", imported: c.imported,
+        done: false, next_phase: next.phase, next_page: next.start_page,
+        note: c.done ? "Customers done — fetching orders…" : "More customers…",
+      });
+    }
 
-    const done = clients.done && orders.done;
+    // orders phase (or an explicit what:"orders")
+    const o = await importOrders(startPage);
+    const finished = o.done;
     return json({
-      ok: true,
-      clients_imported: clients.imported,
-      orders_imported: orders.imported,
-      pages: clients.pages + orders.pages,
-      done,
-      next_page: clients.done ? null : clients.nextPage, // feed back to continue clients
-      note: done ? "Import complete." : "Partial — more to go. Click Import again to continue (safe, no duplicates).",
+      ok: true, scope: "orders", imported: o.imported,
+      done: finished,
+      next_phase: finished ? "done" : "orders",
+      next_page: finished ? null : o.nextPage,
+      note: finished ? "Import complete." : "More orders…",
     });
   } catch (e) {
     return json({ ok: false, error: String(e) }, 500);
