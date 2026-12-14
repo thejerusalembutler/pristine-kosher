@@ -187,8 +187,7 @@
       <label for="workerLens">Worker</label>
       <select id="workerLens" aria-label="Filter the whole console by worker"><option value="">All workers</option></select>
       <span class="lenshint muted" id="lensHint"></span>
-      <button id="importWorkiz" class="chip" style="margin-left:auto" title="Pull all customers and last year's orders from Workiz into this app">Import from Workiz</button>
-      <button id="probeWorkiz" class="chip" style="margin-left:8px" title="Temporary diagnostic">Test Workiz</button>
+      <button id="importWorkiz" class="chip" style="margin-left:auto" title="Pull all customers and their order history from Workiz into this app">Import from Workiz</button>
       <span id="importMsg" class="muted" style="margin-left:8px"></span>
     </div>
     <div class="tabs" id="tabs">
@@ -684,12 +683,34 @@ function drawCustList(){
   cnt.textContent=`${custTotal||rows.length} total`+(q?` · ${rows.length} match`:'');
   if(!rows.length){ list.innerHTML=`<div class="muted" style="padding:14px 0">No customers${q?' match that search':' yet'}.</div>`; return; }
   list.innerHTML=`<div style="display:flex;flex-direction:column">`+rows.slice(0,300).map(c=>`
-    <div class="row" style="display:flex;justify-content:space-between;gap:12px;padding:10px 2px;border-top:1px solid var(--line)">
-      <div><div style="font-weight:600">${esc(c.full_name||'—')}</div>
+    <button class="custrow" data-custid="${esc(c.id)}" style="all:unset;cursor:pointer;display:flex;justify-content:space-between;gap:12px;padding:10px 4px;border-top:1px solid var(--line)">
+      <div><div style="font-weight:600">${esc(c.full_name||'—')} <span class="muted" style="font-weight:400;font-size:12px">— tap for orders</span></div>
         <div class="muted" style="font-size:13px">${esc([c.city,c.state].filter(Boolean).join(', ')||'')}</div></div>
       <div style="text-align:right;font-size:13px">
         <div>${esc(c.phone||'')}</div><div class="muted">${esc(c.email||'')}</div></div>
-    </div>`).join('')+`</div>`+(rows.length>300?`<div class="muted" style="margin-top:10px">Showing first 300 — narrow your search to see others.</div>`:'');
+    </button>
+    <div id="orders-${esc(c.id)}" class="custorders" style="display:none;padding:4px 10px 12px;background:#fafbfb;border-top:1px dashed var(--line)"></div>`).join('')+`</div>`+(rows.length>300?`<div class="muted" style="margin-top:10px">Showing first 300 — narrow your search to see others.</div>`:'');
+}
+
+async function toggleCustomerOrders(id){
+  const box=document.getElementById('orders-'+id); if(!box) return;
+  if(box.style.display!=='none'){ box.style.display='none'; return; }
+  box.style.display='block';
+  if(box.dataset.loaded){ return; }
+  box.innerHTML=`<span class="muted">Loading orders…</span>`;
+  const r=await fetch(`${SUPABASE_URL}/rest/v1/customer_orders?customer_id=eq.${id}&select=scheduled,total,line_items&order=scheduled.desc`,{headers:H()});
+  const orders=await r.json().catch(()=>[]);
+  box.dataset.loaded='1';
+  if(!orders.length){ box.innerHTML=`<span class="muted">No past orders on file.</span>`; return; }
+  box.innerHTML=orders.map(o=>{
+    const items=Array.isArray(o.line_items)&&o.line_items.length
+      ? o.line_items.map(li=>`${esc(li.name||'item')}${li.quantity>1?' ×'+li.quantity:''}`).join(', ')
+      : '—';
+    const dt=o.scheduled?new Date(o.scheduled).toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'}):'—';
+    return `<div style="padding:6px 0;border-bottom:1px solid var(--line)">
+      <div style="font-size:13px"><b>${dt}</b>${o.total?` · $${Math.round(o.total)}`:''}</div>
+      <div class="muted" style="font-size:12.5px">${items}</div></div>`;
+  }).join('');
 }
 
 /* ---------- shell ---------- */
@@ -715,6 +736,7 @@ $('#view').addEventListener('click',async e=>{
   else if(t.dataset.schedday){ schedCursor=parseYMD(t.dataset.schedday); schedView='day'; drawSched(); }
   else if(t.dataset.openworker){ e.preventDefault(); selWorker=t.dataset.openworker; tab='workers'; await loadWorkerData(); render(); }
   else if(t.dataset.deljob){ deleteJob(t.dataset.deljob, t); }
+  else if(t.dataset.custid){ toggleCustomerOrders(t.dataset.custid); }
   else if(t.id==='saveRates'){
     const k=Number($('#rK').value), d=Number($('#rD').value), msg=$('#rateMsg');
     if(!(k>=0&&k<=500)||!(d>=0&&d<=500)||$('#rK').value===''||$('#rD').value===''){ msg.textContent='Enter rates between 0 and 500.'; msg.style.color='var(--orange)'; return; }
@@ -737,16 +759,7 @@ $('#view').addEventListener('input',e=>{
 });
 // Top-bar worker lens: filters every tab at once.
 $('#workerLens').addEventListener('change',e=>{ wf=e.target.value; asg='all'; renderBadges(); render(); });
-// TEMP diagnostic: one Workiz call, raw shape back.
-$('#probeWorkiz').addEventListener('click',async()=>{
-  const btn=$('#probeWorkiz'); btn.disabled=true; btn.textContent='Testing…';
-  let res; try{
-    res=await fetch(`${SUPABASE_URL}/functions/v1/import-customers`,{method:'POST',headers:H({'Content-Type':'application/json'}),body:JSON.stringify({what:'probe2'})}).then(async r=>({status:r.status, body:await r.text()}));
-  }catch(e){ res={status:'no-connection', body:String(e)}; }
-  btn.disabled=false; btn.textContent='Test Workiz';
-  alert('HTTP '+res.status+'\n\n'+res.body);
-});
-// Import from Workiz: pull all customers + last-year orders into the app.
+// Import from Workiz: pull all customers + their order history into the app.
 $('#importWorkiz').addEventListener('click',async()=>{
   const btn=$('#importWorkiz'), msg=$('#importMsg');
   if(!confirm('Import all customers and last year’s orders from Workiz?\n\nThis can take a minute or two. It is safe to run again later — it updates existing customers and never makes duplicates.')) return;
