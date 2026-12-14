@@ -207,6 +207,7 @@ const SUPABASE_URL='https://qkgdobpazyoxesyiznus.supabase.co';
 const SUPABASE_KEY='sb_publishable_cjaMPpEPhe-HxUd616SSRg_ShraAso2';
 const $=s=>document.querySelector(s);
 const esc=x=>String(x??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+const cap=x=>x?x.charAt(0).toUpperCase()+x.slice(1):'';
 const H=(extra)=>Object.assign({apikey:SUPABASE_KEY,Authorization:`Bearer ${localStorage.getItem('pk_staff_token')||SUPABASE_KEY}`},extra||{});
 const usd=n=>'$'+(Math.round((+n||0)*100)/100).toFixed(2);
 const d0=n=>'$'+Math.round(+n||0);
@@ -759,10 +760,9 @@ function pbSearchCustomers(){
     box.querySelectorAll('.pbpickbtn').forEach(b=>{
       const pick=(ev)=>{
         if(ev){ ev.preventDefault(); ev.stopPropagation(); }
-        const c=pbResults[b.dataset.pbpick];
-        if(!c){ alert('PICK: no cache for '+b.dataset.pbpick); return; }
+        const c=pbResults[b.dataset.pbpick]; if(!c) return;
         pb.customer_id=c.id; pb.customer_name=c.full_name||''; pb.phone=c.phone||''; pb.email=c.email||''; pb.address=c.address||'';
-        try{ renderPhoneBooking(); }catch(err){ alert('PICK errored on render: '+err.message); return; }
+        renderPhoneBooking();
         pbPrefillLastOrder(c.id); // fetch last order, then re-render (best-effort)
       };
       b.addEventListener('pointerdown', pick);
