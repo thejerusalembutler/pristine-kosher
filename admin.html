@@ -905,7 +905,7 @@ $('#view').addEventListener('click',async e=>{
   else if(t.dataset.pbclose!==undefined){ pb=null; render(); }
   else if(t.dataset.pbclear!==undefined){ pb.customer_id=null; pb.customer_name=''; pb.phone=''; pb.email=''; pb.address=''; renderPhoneBooking(); }
   else if(t.dataset.pbnew!==undefined){ pb.customer_name=' '; renderPhoneBooking(); setTimeout(()=>{const f=document.querySelector('[data-pbf="customer_name"]'); if(f){f.value='';f.focus();}},0); }
-  else if(t.dataset.pbpick!==undefined){ const c=pbResults[t.dataset.pbpick]; if(c){ pb.customer_id=c.id; pb.customer_name=c.full_name||''; pb.phone=c.phone||''; pb.email=c.email||''; pb.address=c.address||''; pbPrefillLastOrder(c.id); } }
+  else if(t.dataset.pbpick!==undefined){ const c=pbResults[t.dataset.pbpick]; if(c){ pb.customer_id=c.id; pb.customer_name=c.full_name||''; pb.phone=c.phone||''; pb.email=c.email||''; pb.address=c.address||''; pbPrefillLastOrder(c.id); } else { alert('PICK DEBUG: id='+t.dataset.pbpick+' | cache has '+Object.keys(pbResults).length+' entries'); } }
   else if(t.dataset.pbbase){ pb.base=t.dataset.pbbase; renderPhoneBooking(); }
   else if(t.dataset.pbsize){ pb.size=t.dataset.pbsize; renderPhoneBooking(); }
   else if(t.dataset.pbsink){ pb.sink_count=Number(t.dataset.pbsink); renderPhoneBooking(); }
