@@ -118,42 +118,53 @@ async function importClients(startPage = 1): Promise<{ imported: number; pages: 
   return { imported, pages, done: true, nextPage: 99 };
 }
 
-async function importOrders(startPage = 1): Promise<{ imported: number; pages: number; done: boolean; nextPage: number }> {
-  let imported = 0, pages = 0;
-  // No date filter — page all jobs newest-first (same reasoning as clients).
-  for (let page = startPage; page <= 99; page++) {
-    if (outOfTime()) return { imported, pages, done: false, nextPage: page };
-    const resp = await wget(`/jobs?page=${page}&pageSize=100`);
-    const rows: any[] = resp?.data || [];
-    pages++;
-    if (rows.length) {
-      // Resolve customer ids in bulk: one query by the Workiz client ids on this page.
-      const clientIds = [...new Set(rows.map((j) => j.clientInfo?.clientId).filter(Boolean))];
-      const idMap = new Map<string, string>();
-      if (clientIds.length) {
-        const { data } = await sb.from("customers").select("id,workiz_client_id").in("workiz_client_id", clientIds);
-        for (const r of data || []) idMap.set(r.workiz_client_id, r.id);
+// Workiz's /jobs list (unlike /clients) returns only a small recent default set
+// unless a date filter is given. So we walk date windows (monthly) to reach all
+// history. The resume cursor is a flat WINDOW INDEX into this window list.
+function orderWindows(): [string, string][] {
+  // Walk ~3 years back to today, monthly (each window well under the 1-year cap).
+  const d = new Date(); d.setFullYear(d.getFullYear() - 3);
+  return monthWindows(d.toISOString().slice(0, 10), todayISO());
+}
+
+async function importOrders(startWindow = 0): Promise<{ imported: number; windows: number; done: boolean; nextWindow: number }> {
+  let imported = 0, windows = 0;
+  const wins = orderWindows();
+  for (let wi = startWindow; wi < wins.length; wi++) {
+    const [from, to] = wins[wi];
+    for (let page = 1; page <= 99; page++) {
+      if (outOfTime()) return { imported, windows, done: false, nextWindow: wi };
+      const resp = await wget(`/jobs?dateProperty=date&dateOperator=between&date=${from}_${to}&page=${page}&pageSize=100`);
+      const rows: any[] = resp?.data || [];
+      if (rows.length) {
+        const clientIds = [...new Set(rows.map((j) => j.clientInfo?.clientId).filter(Boolean))];
+        const idMap = new Map<string, string>();
+        if (clientIds.length) {
+          const { data } = await sb.from("customers").select("id,workiz_client_id").in("workiz_client_id", clientIds);
+          for (const r of data || []) idMap.set(r.workiz_client_id, r.id);
+        }
+        const recs = rows.map((jb) => {
+          const ci = jb.clientInfo || {};
+          const lineItems = Array.isArray(jb.lineItems)
+            ? jb.lineItems.map((li: any) => ({ name: li.name, quantity: li.quantity, price: li.price }))
+            : [];
+          return {
+            workiz_job_id: jb.id,
+            customer_id: ci.clientId ? (idMap.get(ci.clientId) ?? null) : null,
+            scheduled: jb.date ?? null,
+            total: jb.totalPrice ?? null,
+            line_items: lineItems,
+            season: String((jb.date || "").slice(0, 4) || ""),
+          };
+        });
+        const { error } = await sb.from("customer_orders").upsert(recs, { onConflict: "workiz_job_id" });
+        if (!error) imported += recs.length;
       }
-      const recs = rows.map((jb) => {
-        const ci = jb.clientInfo || {};
-        const lineItems = Array.isArray(jb.lineItems)
-          ? jb.lineItems.map((li: any) => ({ name: li.name, quantity: li.quantity, price: li.price }))
-          : [];
-        return {
-          workiz_job_id: jb.id,
-          customer_id: ci.clientId ? (idMap.get(ci.clientId) ?? null) : null,
-          scheduled: jb.date ?? null,
-          total: jb.totalPrice ?? null,
-          line_items: lineItems,
-          season: String((jb.date || "").slice(0, 4) || ""),
-        };
-      });
-      const { error } = await sb.from("customer_orders").upsert(recs, { onConflict: "workiz_job_id" });
-      if (!error) imported += recs.length;
+      if (!resp?.hasMore) break;
     }
-    if (!resp?.hasMore) return { imported, pages, done: true, nextPage: page };
+    windows++;
   }
-  return { imported, pages, done: true, nextPage: 99 };
+  return { imported, windows, done: true, nextWindow: wins.length };
 }
 
 Deno.serve(async (req) => {
@@ -180,16 +191,22 @@ Deno.serve(async (req) => {
         if (n > 0) lastPageWithData = page;
         if (!r?.hasMore) break;
       }
+      // Also test JOBS no-filter paging: does /jobs page like /clients, or cap at a default?
+      const jobsP1 = await wget(`/jobs?page=1&pageSize=100`);
+      const jobsP2 = await wget(`/jobs?page=2&pageSize=100`);
+      const jobsP5 = await wget(`/jobs?page=5&pageSize=100`);
       return json({
         ok: true,
         nofilter_works: Array.isArray(noFilter?.data),
-        nofilter_count: Array.isArray(noFilter?.data) ? noFilter.data.length : "none",
-        nofilter_hasMore: noFilter?.hasMore,
-        counted_without_filter: total,
-        last_page_with_data: lastPageWithData,
+        counted_clients_without_filter: total,
         hit_10k_cap: hitCap,
         oldest_created_sample: noFilter?.data?.[noFilter.data.length - 1]?.created ?? null,
         newest_created_sample: noFilter?.data?.[0]?.created ?? null,
+        jobs_p1_count: Array.isArray(jobsP1?.data) ? jobsP1.data.length : "none",
+        jobs_p1_hasMore: jobsP1?.hasMore,
+        jobs_p2_count: Array.isArray(jobsP2?.data) ? jobsP2.data.length : "none",
+        jobs_p5_count: Array.isArray(jobsP5?.data) ? jobsP5.data.length : "none",
+        jobs_p1_has_lineItems: Array.isArray(jobsP1?.data?.[0]?.lineItems),
       });
     }
 
@@ -221,7 +238,7 @@ Deno.serve(async (req) => {
     if (phase === "clients" && what !== "orders") {
       const c = await importClients(startPage);
       // When clients finish, hand off to the orders phase (page 1); else resume clients.
-      const next = c.done ? { phase: "orders", start_page: 1 } : { phase: "clients", start_page: c.nextPage };
+      const next = c.done ? { phase: "orders", start_page: 0 } : { phase: "clients", start_page: c.nextPage };
       return json({
         ok: true, scope: "clients", imported: c.imported,
         done: false, next_phase: next.phase, next_page: next.start_page,
@@ -230,14 +247,15 @@ Deno.serve(async (req) => {
       });
     }
 
-    // orders phase (or an explicit what:"orders")
-    const o = await importOrders(startPage);
+    // orders phase (or an explicit what:"orders"). Cursor here is a WINDOW index (0-based).
+    const startWindow = Number(body.start_page) || 0;
+    const o = await importOrders(startWindow);
     const finished = o.done;
     return json({
       ok: true, scope: "orders", imported: o.imported,
       done: finished,
       next_phase: finished ? "done" : "orders",
-      next_page: finished ? null : o.nextPage,
+      next_page: finished ? null : o.nextWindow,
       note: finished ? "Import complete." : "More orders…",
     });
   } catch (e) {
