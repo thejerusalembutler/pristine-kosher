@@ -155,7 +155,24 @@ Deno.serve(async (req) => {
     if (!auth.ok) return json({ ok: false, error: auth.error }, auth.status);
 
     const body = await req.json().catch(() => ({}));
-    const what = body.what || "all"; // "clients" | "orders" | "all"
+    const what = body.what || "all"; // "clients" | "orders" | "all" | "probe"
+
+    // Temporary diagnostic: one Workiz call, raw shape back, no DB writes.
+    if (what === "probe") {
+      const to = todayISO(), from = yearAgoISO();
+      const clients = await wget(`/clients?dateProperty=created&dateOperator=between&date=${from}_${to}&page=1&pageSize=3`);
+      const jobs = await wget(`/jobs?dateProperty=created&dateOperator=between&date=${from}_${to}&page=1&pageSize=1`);
+      return json({
+        ok: true,
+        clients_count: Array.isArray(clients?.data) ? clients.data.length : "no-data-array",
+        clients_hasMore: clients?.hasMore,
+        clients_sample_keys: clients?.data?.[0] ? Object.keys(clients.data[0]) : [],
+        clients_sample: clients?.data?.[0] ?? null,
+        jobs_count: Array.isArray(jobs?.data) ? jobs.data.length : "no-data-array",
+        jobs_sample_keys: jobs?.data?.[0] ? Object.keys(jobs.data[0]) : [],
+        jobs_has_lineItems: Array.isArray(jobs?.data?.[0]?.lineItems),
+      });
+    }
 
     let clients = { imported: 0, updated: 0, pages: 0 };
     let orders = { imported: 0, pages: 0 };
