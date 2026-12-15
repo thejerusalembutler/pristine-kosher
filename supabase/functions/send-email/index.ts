@@ -165,25 +165,21 @@ Deno.serve(async (req) => {
       for (const a of (Array.isArray(bk.addons) ? bk.addons : [])) items.push(String(a));
       const itemRows = items.map((it) => row(it, "")).join("");
 
-      // get a fresh pay link from the existing stripe-pay deposit_link flow
-      let payUrl = bk.checkout_url || "";
-      try {
-        const pr = await fetch(`${Deno.env.get("SUPABASE_URL")}/functions/v1/stripe-pay`, {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            Authorization: `Bearer ${Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")}`,
-          },
-          body: JSON.stringify({ action: "deposit_link", booking_id: bk.id }),
-        }).then((x) => x.json());
-        if (pr?.checkout_url) payUrl = pr.checkout_url;
-      } catch (_) { /* fall back to any stored checkout_url */ }
-
-      const payBtn = payUrl
+      // Pay link: reuse the booking's EXISTING deposit checkout_url — do NOT call
+      // deposit_link here, because that action sends its own "$100 deposit" email
+      // (a confusing duplicate) and only ever collects $100. The online button is
+      // the $100 deposit, shown ONLY before a deposit is paid; once the deposit is
+      // in, we don't show a button that would mis-charge an arbitrary balance —
+      // the balance is settled with staff (card on file / Zelle).
+      const payUrl = bk.checkout_url || "";
+      const depositStage = (+bk.deposit_paid || 0) <= 0 && !!payUrl;
+      const payBtn = depositStage
         ? `<p style="text-align:center;margin:26px 0">
-             <a href="${payUrl}" style="background:${BRAND_TEAL};color:#fff;text-decoration:none;font-weight:700;font-size:16px;padding:14px 30px;border-radius:10px;display:inline-block">Pay online</a></p>
+             <a href="${payUrl}" style="background:${BRAND_TEAL};color:#fff;text-decoration:none;font-weight:700;font-size:16px;padding:14px 30px;border-radius:10px;display:inline-block">Pay $100 deposit</a></p>
            <p style="font-size:13px;color:#5c6663">Or paste this link:<br><a href="${payUrl}" style="color:${BRAND_TEAL};word-break:break-all">${payUrl}</a></p>`
-        : "";
+        : (balance > 0
+            ? `<p style="font-size:13px;color:#5c6663;text-align:center;margin:22px 0">Balance of $${balance} — we'll arrange payment with you (card on file or Zelle). Reply to this email with any questions.</p>`
+            : "");
       const html = shell("Your invoice", `
         <p style="font-size:15px;color:#333">Hi ${first}, here is your invoice from Pristine Kosher.</p>
         <table style="width:100%;border-collapse:collapse;margin:16px 0;border-top:1px solid #eee">
