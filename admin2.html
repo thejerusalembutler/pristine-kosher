@@ -185,6 +185,28 @@
   .a2tag{display:inline-block;font-size:11px;font-weight:800;padding:2px 9px;border-radius:99px;white-space:nowrap}
   .a2tag.pay{background:#E7F0FF;color:#2563EB} .a2tag.rev{background:#FFF1E0;color:#B5650A}
   @media(prefers-color-scheme:dark){ .a2tag.pay{background:#16233f;color:#7aa6f5} .a2tag.rev{background:#3a2a12;color:#f0b366} }
+  /* --- drawer (job/worker editor) --- */
+  .ravatar{width:38px;height:38px;border-radius:10px;background:var(--teal-soft);color:var(--teal-dark);display:grid;place-items:center;font-weight:800;font-size:13px;flex:none}
+  .scrim{position:fixed;inset:0;background:rgba(10,10,10,.5);display:none;z-index:50}
+  .scrim.open{display:block}
+  .drawer{position:fixed;top:0;right:0;bottom:0;width:min(480px,100%);background:var(--paper);box-shadow:-10px 0 40px rgba(0,0,0,.2);transform:translateX(100%);transition:transform .3s cubic-bezier(.16,1,.3,1);z-index:51;display:flex;flex-direction:column}
+  .drawer.open{transform:none}
+  @media(prefers-reduced-motion:reduce){.drawer{transition:none}}
+  .dhead{display:flex;align-items:flex-start;gap:12px;padding:18px 20px;border-bottom:1px solid var(--line)}
+  .dhead .ravatar{width:44px;height:44px;font-size:15px}
+  .dhead h2{font-size:17px;font-weight:800;margin:0}
+  .dhead .sub{font-size:13px;color:var(--muted);margin-top:2px}
+  .dhead .x{margin-left:auto;background:none;border:none;font-size:22px;color:var(--muted);cursor:pointer;line-height:1}
+  .dbody{padding:16px 20px;overflow-y:auto;flex:1}
+  .dsec{font-size:11px;font-weight:800;letter-spacing:.1em;text-transform:uppercase;color:var(--teal);margin:18px 0 8px}
+  .dsec:first-child{margin-top:0}
+  .dfield{margin-bottom:10px} .dfield label{display:block;font-size:12.5px;color:var(--muted);margin-bottom:4px;font-weight:600}
+  .dfield input,.dfield select,.dfield textarea{width:100%;padding:9px 11px;border:1.5px solid var(--line);border-radius:9px;font-family:inherit;font-size:14px;background:var(--card);color:inherit}
+  .drow2{display:flex;gap:10px} .drow2>*{flex:1}
+  .dmsg{font-size:12.5px;margin-top:8px;min-height:16px}
+  .dbtn{width:100%;font-family:inherit;font-weight:800;font-size:14px;padding:11px;border:none;border-radius:9px;background:var(--teal);color:#fff;cursor:pointer;margin-top:4px}
+  .dbtn.ghost{background:var(--card);color:var(--ink);border:1.5px solid var(--line)}
+  .dbtn.danger{background:var(--card);color:var(--red);border:1.5px solid var(--red)}
 </style>
 </head>
 <body>
@@ -221,6 +243,8 @@
     <div id="view"></div>
   </div>
 </div>
+<div class="scrim" id="scrim"></div>
+<div class="drawer" id="drawer"></div>
 
 <script>
 const SUPABASE_URL='https://qkgdobpazyoxesyiznus.supabase.co';
@@ -1007,9 +1031,12 @@ function renderToday(){
 }
 // Clickable rows (divs, not buttons) → open the right drawer. Job + worker drawers
 // arrive in Tasks 4–5; these are safe stubs until then.
-function openJob(id){ if(typeof openJobDrawer==='function') return openJobDrawer(id); alert('Open job '+id+' — editor arrives in Task 4'); }
+function openJob(id){ openJobDrawer(id); }
 function openApp(id){ if(typeof openAppDrawer==='function') return openAppDrawer(id); alert('Open application '+id+' — arrives in Task 5'); }
 function openWorker(id){ if(typeof openWorkerDrawer==='function') return openWorkerDrawer(id); alert('Open worker '+id+' — editor arrives in Task 5'); }
+function openDrawer(){ $('#scrim').classList.add('open'); $('#drawer').classList.add('open'); }
+function closeDrawer(){ $('#scrim').classList.remove('open'); $('#drawer').classList.remove('open'); }
+window.closeDrawer=closeDrawer;
 $('#view').addEventListener('click',e=>{
   const row=e.target.closest('.a2row'); if(!row) return;
   if(row.dataset.job) openJob(row.dataset.job);
@@ -1059,6 +1086,121 @@ function renderReview(){
     ${count? payHtml+revHtml : (loadFailed?'':'<div class="empty">✓ Nothing to review. All caught up.</div>')}
   </div>`;
 }
+
+/* ---------------- Job editor drawer (edit in place) ---------------- */
+let je=null;  // the job being edited: a working copy of the booking row
+function jeFindJob(id){ return (openJobs||[]).find(j=>j.id===id) || (filedJobs||[]).find(j=>j.id===id) || (collectJobs||[]).find(j=>j.id===id); }
+function jeTotal(){ if(!je) return 0; const base=pbPrice(je, je.service_date); return Math.max(0, base - (Number(je.discount_value)||0)); }
+function openJobDrawer(id){
+  const src=jeFindJob(id);
+  if(!src){ alert('Could not find that job. Try reloading.'); return; }
+  // working copy so edits are cancellable until saved
+  je=JSON.parse(JSON.stringify(src));
+  je.discount_value = je.discount_type==='amount' ? (je.discount_value||0) : 0;  // v1 supports $ off
+  je.addons = Array.isArray(je.addons)?je.addons : [];
+  renderJobDrawer();
+  openDrawer();
+}
+function jeAddonChip(k,l){ const n=je.addons.filter(x=>x===k).length;
+  return `<div style="display:flex;align-items:center;justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--line)">
+    <span style="font-size:13px">${l}${k==='stovetop'?' <span class="muted" style="font-size:11px">(1st $50, extra $25)</span>':''}</span>
+    <select data-jeaddon="${k}" style="padding:5px 8px;border:1.5px solid var(--line);border-radius:7px;font-family:inherit">
+      ${[0,1,2,3].map(i=>`<option value="${i}" ${n===i?'selected':''}>${i}</option>`).join('')}</select></div>`; }
+function renderJobDrawer(){
+  if(!je) return;
+  const pes=pbIsPesach(je.service_date);
+  const total=jeTotal();
+  const workerOpts=`<option value="">— Unassigned —</option>`+ (workers||[]).map(w=>`<option value="${esc(w.id)}" ${je.assigned_worker_id===w.id?'selected':''}>${esc(w.name)}</option>`).join('');
+  $('#drawer').innerHTML=`
+    <div class="dhead">
+      <div class="ravatar">${esc((cap((je.customer_name||'?').trim()[0]||'?')))}</div>
+      <div><h2>${je.job_number?`#${esc(je.job_number)} `:''}${esc(je.customer_name||'Job')}</h2>
+        <div class="sub">${esc(jobArea(je))} · ${esc(dlabel(je.service_date))}</div></div>
+      <button class="x" onclick="closeDrawer()" aria-label="Close">✕</button>
+    </div>
+    <div class="dbody">
+      <div class="dsec">Assigned worker</div>
+      <div class="dfield"><select data-jef="assigned_worker_id">${workerOpts}</select></div>
+
+      <div class="dsec">Date & time</div>
+      <div class="drow2">
+        <div class="dfield"><label>Date</label><input type="date" data-jef="service_date" value="${esc(je.service_date||'')}"></div>
+        <div class="dfield"><label>Time</label><input type="time" data-jef="time_slot" value="${esc((je.time_slot||'').slice(0,5))}"></div>
+      </div>
+      <div class="muted" style="font-size:12px;margin:-2px 0 6px">${pes?'📅 Pesach season — per-item pricing':'📅 Off-season — flat price by size'}</div>
+
+      <div class="dsec">Items</div>
+      <div class="dfield"><label>Kitchen</label>
+        <select data-jef="base"><option value="counters" ${je.base==='counters'?'selected':''}>Counters + sinks</option><option value="sinks" ${je.base==='sinks'?'selected':''}>Sinks only</option></select></div>
+      ${je.base==='counters'?`
+        <div class="dfield"><label>Size</label>
+          <select data-jef="size">${['small','medium','large'].map(s=>`<option value="${s}" ${je.size===s?'selected':''}>${s==='medium'?'Standard':cap(s)}</option>`).join('')}</select></div>`:`
+        <div class="dfield"><label>How many sinks</label>
+          <select data-jef="sink_count">${[1,2,3].map(n=>`<option value="${n}" ${Number(je.sink_count)===n?'selected':''}>${n}</option>`).join('')}</select></div>`}
+      ${(je.base==='counters'&&pes)?`
+        <div class="dfield"><label>Island</label>
+          <select data-jef="island"><option value="" ${!je.island?'selected':''}>None</option><option value="small" ${je.island==='small'?'selected':''}>Small</option><option value="large" ${je.island==='large'?'selected':''}>Large</option></select></div>`:''}
+      ${pes?`<div class="dfield"><label>Add-ons</label>${PB_ADDONS.map(([k,l])=>jeAddonChip(k,l)).join('')}</div>`:'<div class="muted" style="font-size:12px;margin-bottom:8px">Off-season is a flat price — no add-ons.</div>'}
+
+      <div class="dsec">Price</div>
+      <div style="padding:12px;background:var(--teal-soft);border-radius:10px;margin-bottom:6px">
+        <div style="display:flex;justify-content:space-between;margin-bottom:6px"><span>Price</span><span style="font-weight:600">$${pbPrice(je,je.service_date)}</span></div>
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px"><span>Discount ($ off)</span><span>$<input type="number" min="0" step="1" data-jef="discount_value" value="${je.discount_value?je.discount_value:''}" placeholder="0" style="width:70px;padding:5px 8px;border:1.5px solid var(--line);border-radius:7px;font-family:inherit;text-align:right"></span></div>
+        <div style="display:flex;justify-content:space-between;border-top:1px solid var(--line);padding-top:6px"><span style="font-weight:700">Final total</span><span id="jeFinal" style="font-size:20px;font-weight:800">$${total}</span></div>
+      </div>
+      <button class="dbtn" id="jeSaveItems">Save items & price</button>
+      <div class="dmsg muted" id="jeItemsMsg"></div>
+
+      <div class="dsec">Customer & address</div>
+      <div class="dfield"><label>Name</label><input data-jef="customer_name" value="${esc(je.customer_name||'')}"></div>
+      <div class="drow2">
+        <div class="dfield"><label>Phone</label><input data-jef="phone" value="${esc(je.phone||'')}"></div>
+        <div class="dfield"><label>Email</label><input data-jef="email" value="${esc(je.email||'')}"></div>
+      </div>
+      <div class="dfield"><label>Address</label><input data-jef="address" value="${esc(je.address||'')}"></div>
+      <button class="dbtn ghost" id="jeSaveBasics">Save date/time & customer</button>
+      <div class="dmsg muted" id="jeBasicsMsg"></div>
+
+      <div class="dsec">Danger zone</div>
+      <button class="dbtn danger" id="jeDelete">Delete this job</button>
+      <div class="dmsg muted" id="jeDelMsg"></div>
+    </div>`;
+}
+// Build the exact bookings columns to PATCH for date/time + customer, dropping undefined.
+function jobBasicsPayload(j){
+  const out={};
+  ['service_date','time_slot','customer_name','phone','email','address'].forEach(k=>{
+    let v=j[k]; if(v===''||v==null) v=null;
+    if(k==='time_slot'&&v) v=(''+v).length===5?v+':00':v;  // HH:MM -> HH:MM:SS
+    out[k]=v;
+  });
+  return out;
+}
+function jobItemsPayload(j){
+  return {
+    base:j.base,
+    size:j.base==='counters'?j.size:null,
+    sink_count:j.base==='sinks'?Number(j.sink_count)||1:null,
+    island:(j.base==='counters'&&pbIsPesach(j.service_date))?(j.island||null):null,
+    island_count:j.island?(Number(j.island_count)||1):null,
+    addons:pbIsPesach(j.service_date)?(j.addons||[]):[],
+    estimate:pbPrice(j,j.service_date),
+    discount_type:(Number(j.discount_value)>0)?'amount':null,
+    discount_value:(Number(j.discount_value)>0)?Number(j.discount_value):null
+  };
+}
+async function jePatch(payload, msgEl){
+  if(msgEl){ msgEl.textContent='Saving…'; msgEl.style.color='var(--muted)'; }
+  try{
+    const r=await fetch(`${SUPABASE_URL}/rest/v1/bookings?id=eq.${je.id}`,{method:'PATCH',headers:H({'Content-Type':'application/json',Prefer:'return=minimal'}),body:JSON.stringify(payload)});
+    if(!r.ok){ const t=await r.text(); if(msgEl){ msgEl.textContent='Could not save — '+(r.status===401?'please sign out and back in.':('error '+r.status)); msgEl.style.color='var(--red)'; } return false; }
+    if(msgEl){ msgEl.textContent='✓ Saved'; msgEl.style.color='var(--green)'; }
+    // reflect into the live arrays so lists update without a full reload
+    const live=jeFindJob(je.id); if(live) Object.assign(live, payload);
+    return true;
+  }catch(e){ if(msgEl){ msgEl.textContent='Could not reach the server. Check your connection.'; msgEl.style.color='var(--red)'; } return false; }
+}
+
 function render(){
   document.querySelectorAll('#tabs .tabbtn').forEach(b=>b.classList.toggle('on',b.dataset.tab===tab));
   if(tab==='today') renderToday(); else if(tab==='open') renderOpen(); else if(tab==='review') renderReview(); else if(tab==='workers') renderWorkers(); else if(tab==='customers') renderCustomers(); else renderToday();
@@ -1160,6 +1302,50 @@ $('#view').addEventListener('change',async e=>{
   else if(e.target.dataset.pbaddon){ const k=e.target.dataset.pbaddon, n=Number(e.target.value); pb.addons=pb.addons.filter(x=>x!==k); for(let i=0;i<n;i++) pb.addons.push(k); renderPhoneBooking(); }
   else if(e.target.dataset.pbislandqty!==undefined){ pb.island_count=Number(e.target.value); renderPhoneBooking(); }
 });
+
+/* ---- Job drawer events ---- */
+$('#drawer').addEventListener('input',e=>{
+  if(!je) return; const k=e.target.dataset.jef; if(!k) return;
+  if(k==='discount_value'){ je.discount_value=Math.max(0,Number(e.target.value)||0); const f=$('#jeFinal'); if(f) f.textContent='$'+jeTotal(); }
+  else { je[k]=e.target.value; }   // text fields update state without re-render (keep focus)
+});
+$('#drawer').addEventListener('change',e=>{
+  if(!je) return; const t=e.target;
+  if(t.dataset.jeaddon){ const kk=t.dataset.jeaddon, n=Number(t.value); je.addons=je.addons.filter(x=>x!==kk); for(let i=0;i<n;i++) je.addons.push(kk); renderJobDrawer(); return; }
+  const k=t.dataset.jef; if(!k) return;
+  if(k==='assigned_worker_id'){ je.assigned_worker_id=t.value||null; jeSaveWorker(); return; }
+  je[k]=t.value;
+  // fields that change pricing or which inputs show → re-render the drawer
+  if(['base','size','sink_count','island','service_date'].includes(k)) renderJobDrawer();
+});
+$('#drawer').addEventListener('click',async e=>{
+  const t=e.target.closest('button'); if(!t||!je) return;
+  if(t.id==='jeSaveItems'){ t.disabled=true; await jePatch(jobItemsPayload(je), $('#jeItemsMsg')); t.disabled=false; refreshListsSilently(); }
+  else if(t.id==='jeSaveBasics'){ t.disabled=true; await jePatch(jobBasicsPayload(je), $('#jeBasicsMsg')); t.disabled=false; refreshListsSilently(); }
+  else if(t.id==='jeDelete'){ jeDelete(); }
+});
+async function jeSaveWorker(){
+  const live=jeFindJob(je.id);
+  const r=await fetch(`${SUPABASE_URL}/rest/v1/bookings?id=eq.${je.id}`,{method:'PATCH',headers:H({'Content-Type':'application/json',Prefer:'return=minimal'}),body:JSON.stringify({assigned_worker_id:je.assigned_worker_id})});
+  if(!r.ok){ alert('Could not change the worker'+(r.status===401?' — sign out and back in.':'.')); return; }
+  if(live) live.assigned_worker_id=je.assigned_worker_id; refreshListsSilently();
+}
+async function jeDelete(){
+  if(!confirm('Delete this job? This cancels it in Workiz and removes the booking. This cannot be undone.')) return;
+  const msg=$('#jeDelMsg'); if(msg){ msg.textContent='Deleting…'; msg.style.color='var(--muted)'; }
+  try{
+    const r=await fetch(`${SUPABASE_URL}/functions/v1/delete-job`,{method:'POST',headers:H({'Content-Type':'application/json'}),body:JSON.stringify({booking_id:je.id})}).then(x=>x.json());
+    if(!r||r.ok===false){ if(msg){ msg.textContent='Could not delete: '+((r&&r.error)||'unknown'); msg.style.color='var(--red)'; } return; }
+    openJobs=(openJobs||[]).filter(x=>x.id!==je.id); filedJobs=(filedJobs||[]).filter(x=>x.id!==je.id); collectJobs=(collectJobs||[]).filter(x=>x.id!==je.id);
+    closeDrawer(); renderBadges(); render();
+  }catch(_){ if(msg){ msg.textContent='Could not reach the server.'; msg.style.color='var(--red)'; } }
+}
+// update the behind-the-scenes lists + badges so the open section reflects edits when the drawer closes
+function refreshListsSilently(){ try{ collectJobs=(filedJobs||[]).filter(j=>j.paid_in_full!==true && owedOf(j)>0); renderBadges(); }catch(_){} }
+
+$('#scrim').addEventListener('click',()=>{ closeDrawer(); render(); });
+document.addEventListener('keydown',e=>{ if(e.key==='Escape'&&$('#drawer').classList.contains('open')){ closeDrawer(); render(); } });
+
 $('#signout').addEventListener('click',e=>{ e.preventDefault(); PKAuth.logout(); });
 
 async function start(){
