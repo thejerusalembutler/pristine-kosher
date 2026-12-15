@@ -168,6 +168,20 @@
   .a2tabs .a2create{flex:none;margin-left:auto;font-family:inherit;font-size:14px;font-weight:800;padding:11px 18px;border:none;border-radius:9px;background:var(--ink);color:var(--paper);cursor:pointer;white-space:nowrap}
   .a2tabs .a2create:hover{background:var(--teal-dark);color:#fff}
   @media(max-width:640px){ .a2tabs .a2create{width:100%;margin-left:0;order:-1} }
+  .a2grid{display:grid;grid-template-columns:1.4fr 1fr;gap:14px;align-items:start}
+  @media(max-width:880px){ .a2grid{grid-template-columns:1fr} }
+  .a2sec h3{margin:0 0 2px;font-size:16px}
+  .a2sec .sub{font-size:12.5px;color:var(--muted);margin-bottom:10px}
+  .a2row{display:flex;align-items:center;gap:10px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;margin-bottom:8px;cursor:pointer;background:var(--card)}
+  .a2row:hover{border-color:var(--teal)}
+  .a2row .main{flex:1;min-width:0}
+  .a2row .t{font-weight:700;font-size:14px}
+  .a2row .s{font-size:12.5px;color:var(--muted)}
+  .a2row .r{font-size:12.5px;font-weight:700;white-space:nowrap}
+  .a2attn h4{margin:14px 0 6px;font-size:13px;letter-spacing:.03em;text-transform:uppercase;color:var(--muted)}
+  .a2attn h4:first-child{margin-top:0}
+  .a2cnt{display:inline-block;min-width:18px;text-align:center;padding:0 6px;border-radius:99px;background:var(--orange);color:#fff;font-size:11px;font-weight:800;margin-left:6px}
+  .a2cnt.zero{background:var(--line);color:var(--muted)}
 </style>
 </head>
 <body>
@@ -219,7 +233,7 @@ const dlabel=d=>d?new Date(d+'T00:00:00').toLocaleDateString(undefined,{weekday:
 const tlabel=t=>{ if(!t||!/^\d/.test(t)) return t||''; let [h,m]=t.split(':').map(Number); return `${h%12||12}:${String(m).padStart(2,'0')} ${h>=12?'PM':'AM'}`; };
 const PAYN={zelle:'Zelle',cash:'Cash',check:'Check',unpaid:'Didn’t pay yet'};
 
-let workers=[], openJobs=[], revisions=[], revBooking={};   // revBooking: booking_id -> {customer_name, job_number, service_date}
+let workers=[], openJobs=[], revisions=[], revBooking={}, applications=[];   // revBooking: booking_id -> {customer_name, job_number, service_date}
 let tab='today', chip='all', asg='all', wf='', showDoneNoWorker=false, revFilter='unreviewed';   // asg: all|assigned|unassigned; wf: the top-bar worker lens — a worker id, or '' for all workers; applies to every tab
 let locQuery='';          // location search text (open jobs)
 let collectJobs=[];       // filed jobs that still owe the office money
@@ -247,15 +261,17 @@ async function get(path){
 async function loadAll(){
   loadFailed=false;
   const cols='id,job_number,customer_name,phone,address,market,service_area,base,size,sink_count,island,island_count,addons,service_date,time_slot,status,assigned_worker_id,estimate,adjustment,discount_type,discount_value,deposit_paid,balance_charged,cash_collected,offline_paid,workiz_job_id';
-  const [w,o,r,f]=await Promise.all([
+  const [w,o,r,f,ap]=await Promise.all([
     get('workers?select=id,name,phone,hourly_rate,drive_rate,status&order=name.asc'),
     get(`bookings?select=${cols}&filed_at=is.null&status=neq.declined&order=service_date.asc`),
     get('job_revisions?select=*&order=created_at.desc&limit=500'),
     // ALL filed jobs, newest first — used by the Filed/Schedule views AND to derive
     // the "payments to collect" list below (so we don't fetch filed jobs twice).
-    get(`bookings?select=${cols},filed_at,payment_method,paid_in_full,pay_total,fix_request,fix_requested_at&filed_at=not.is.null&order=filed_at.desc&limit=500`)
+    get(`bookings?select=${cols},filed_at,payment_method,paid_in_full,pay_total,fix_request,fix_requested_at&filed_at=not.is.null&order=filed_at.desc&limit=500`),
+    // worker applications (for the Today "needs attention" panel + Workers section)
+    get('applications?select=*&order=created_at.desc')
   ]);
-  workers=w; openJobs=o; revisions=r; filedJobs=f||[];
+  workers=w; openJobs=o; revisions=r; filedJobs=f||[]; applications=ap||[];
   // Payments to collect = filed jobs not fully paid that still owe money.
   collectJobs=(filedJobs||[]).filter(j=>j.paid_in_full!==true && owedOf(j)>0);
   const ids=[...new Set(r.map(x=>x.booking_id))];
@@ -921,7 +937,68 @@ async function toggleCustomerOrders(id){
 }
 
 /* ---------- shell ---------- */
-function renderToday(){ $('#view').innerHTML='<div class="panel">Today (schedule + needs attention) — coming in Task 2</div>'; }
+function renderToday(){
+  const t=todayStr();
+  // (a) today's schedule
+  const today=(openJobs||[]).filter(j=>j.service_date===t)
+    .sort((a,b)=>(a.time_slot||'').localeCompare(b.time_slot||''));
+  const schedRows = today.length ? today.map(j=>{
+    const w=j.assigned_worker_id?esc(workerName(j.assigned_worker_id)):'<span style="color:var(--orange)">Unassigned</span>';
+    return `<div class="a2row" data-job="${esc(j.id)}">
+      <div class="when" style="width:62px">${j.time_slot?esc(tlabel(j.time_slot)):'—'}</div>
+      <div class="main"><div class="t">${j.job_number?`#${esc(j.job_number)} `:''}${esc(j.customer_name||'')}</div>
+        <div class="s">${esc(svc(j))} · ${w}</div></div>
+      <div class="r">$${jobTotal(j)}</div></div>`;
+  }).join('') : '<div class="empty">No jobs scheduled for today. 🎉</div>';
+
+  // (b) needs your attention
+  const newBookings=(openJobs||[]).filter(j=>!j.assigned_worker_id && (j.status==='new'||!j.status));
+  const pendingApps=(applications||[]).filter(a=>(a.status||'pending')==='pending');
+  const openRevs=(revisions||[]).filter(r=>!r.reviewed_at);
+
+  const attnList=(items, empty, rowFn)=> items.length ? items.map(rowFn).join('') : `<div class="s" style="padding:6px 2px">${empty}</div>`;
+  const cnt=n=>`<span class="a2cnt ${n===0?'zero':''}">${n}</span>`;
+
+  const nbRows=attnList(newBookings,'None waiting.',j=>`<div class="a2row" data-job="${esc(j.id)}">
+    <div class="main"><div class="t">${esc(j.customer_name||'New booking')}</div>
+      <div class="s">${esc(dlabel(j.service_date))} · ${esc(svc(j))}</div></div>
+    <div class="r">$${jobTotal(j)}</div></div>`);
+  const apRows=attnList(pendingApps,'None waiting.',a=>`<div class="a2row" data-app="${esc(a.id)}">
+    <div class="main"><div class="t">${esc(a.full_name||'Applicant')}</div>
+      <div class="s">${esc(a.phone||'')} ${esc(a.email||'')}</div></div>
+    <div class="r">Review →</div></div>`);
+  const rvRows=attnList(openRevs,'Nothing to review.',r=>{ const b=revBooking[r.booking_id]||{};
+    return `<div class="a2row" data-job="${esc(r.booking_id)}">
+      <div class="main"><div class="t">${esc(b.customer_name||'Job')} ${b.job_number?`#${esc(b.job_number)}`:''}</div>
+        <div class="s">${esc(r.kind||'change')}: ${esc(r.item_label||r.item_key||'')}</div></div>
+      <div class="r">Review →</div></div>`; });
+
+  $('#view').innerHTML=`<div class="a2grid">
+    <div class="a2sec panel">
+      <h3>Today — ${esc(dlabel(t))}</h3>
+      <div class="sub">${today.length} job${today.length===1?'':'s'} scheduled</div>
+      ${schedRows}
+    </div>
+    <div class="a2sec panel a2attn">
+      <h3>Needs your attention</h3>
+      <div class="sub">Tap any item to open it</div>
+      <h4>New bookings ${cnt(newBookings.length)}</h4>${nbRows}
+      <h4>Worker applications ${cnt(pendingApps.length)}</h4>${apRows}
+      <h4>Revisions to review ${cnt(openRevs.length)}</h4>${rvRows}
+    </div>
+  </div>`;
+}
+// Clickable rows (divs, not buttons) → open the right drawer. Job + worker drawers
+// arrive in Tasks 4–5; these are safe stubs until then.
+function openJob(id){ if(typeof openJobDrawer==='function') return openJobDrawer(id); alert('Open job '+id+' — editor arrives in Task 4'); }
+function openApp(id){ if(typeof openAppDrawer==='function') return openAppDrawer(id); alert('Open application '+id+' — arrives in Task 5'); }
+function openWorker(id){ if(typeof openWorkerDrawer==='function') return openWorkerDrawer(id); alert('Open worker '+id+' — editor arrives in Task 5'); }
+$('#view').addEventListener('click',e=>{
+  const row=e.target.closest('.a2row'); if(!row) return;
+  if(row.dataset.job) openJob(row.dataset.job);
+  else if(row.dataset.app) openApp(row.dataset.app);
+  else if(row.dataset.worker) openWorker(row.dataset.worker);
+});
 function render(){
   document.querySelectorAll('#tabs .tabbtn').forEach(b=>b.classList.toggle('on',b.dataset.tab===tab));
   if(tab==='today') renderToday(); else if(tab==='open') renderOpen(); else if(tab==='pay') renderCollect(); else if(tab==='workers') renderWorkers(); else if(tab==='customers') renderCustomers(); else renderToday();
