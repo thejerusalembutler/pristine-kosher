@@ -261,6 +261,7 @@ const tlabel=t=>{ if(!t||!/^\d/.test(t)) return t||''; let [h,m]=t.split(':').ma
 const PAYN={zelle:'Zelle',cash:'Cash',check:'Check',unpaid:'Didn’t pay yet'};
 
 let workers=[], openJobs=[], revisions=[], revBooking={}, applications=[];   // revBooking: booking_id -> {customer_name, job_number, service_date}
+let markets=[], marketsById={}, workerMarkets={}, loginStatuses={};   // markets + which markets each worker serves + login status per worker
 let tab='today', chip='all', asg='all', wf='', showDoneNoWorker=false, revFilter='unreviewed';   // asg: all|assigned|unassigned; wf: the top-bar worker lens — a worker id, or '' for all workers; applies to every tab
 let locQuery='';          // location search text (open jobs)
 let collectJobs=[];       // filed jobs that still owe the office money
@@ -288,17 +289,21 @@ async function get(path){
 async function loadAll(){
   loadFailed=false;
   const cols='id,job_number,customer_name,phone,address,market,service_area,base,size,sink_count,island,island_count,addons,service_date,time_slot,status,assigned_worker_id,estimate,adjustment,discount_type,discount_value,deposit_paid,balance_charged,cash_collected,offline_paid,workiz_job_id';
-  const [w,o,r,f,ap]=await Promise.all([
-    get('workers?select=id,name,phone,hourly_rate,drive_rate,status&order=name.asc'),
+  const [w,o,r,f,ap,mk,wm]=await Promise.all([
+    get('workers?select=id,name,phone,email,user_id,home_base,hourly_rate,drive_rate,status&order=name.asc'),
     get(`bookings?select=${cols}&filed_at=is.null&status=neq.declined&order=service_date.asc`),
     get('job_revisions?select=*&order=created_at.desc&limit=500'),
     // ALL filed jobs, newest first — used by the Filed/Schedule views AND to derive
     // the "payments to collect" list below (so we don't fetch filed jobs twice).
     get(`bookings?select=${cols},filed_at,payment_method,paid_in_full,pay_total,fix_request,fix_requested_at&filed_at=not.is.null&order=filed_at.desc&limit=500`),
     // worker applications (for the Today "needs attention" panel + Workers section)
-    get('applications?select=*&order=created_at.desc')
+    get('applications?select=*&order=created_at.desc'),
+    get('markets?select=id,name&order=name.asc'),
+    get('worker_markets?select=worker_id,market_id')
   ]);
   workers=w; openJobs=o; revisions=r; filedJobs=f||[]; applications=ap||[];
+  markets=mk||[]; marketsById=Object.fromEntries((mk||[]).map(m=>[m.id,m.name]));
+  workerMarkets={}; (wm||[]).forEach(l=>{ (workerMarkets[l.worker_id]=workerMarkets[l.worker_id]||[]).push(l.market_id); });
   // Payments to collect = filed jobs not fully paid that still owe money.
   collectJobs=(filedJobs||[]).filter(j=>j.paid_in_full!==true && owedOf(j)>0);
   const ids=[...new Set(r.map(x=>x.booking_id))];
@@ -420,9 +425,10 @@ function payDetail(j){
   if(+j.gas) bits.push(`gas ${usd(j.gas)}`); if(+j.tolls) bits.push(`tolls ${usd(j.tolls)}`);
   return bits.join(' · ');
 }
-function renderWorkers(){
+function renderWorkerDetail(){
   const w=workers.find(x=>x.id===selWorker);
-  let html=`<div class="toolbar"><select id="wSel"><option value="">Choose a worker…</option>${workers.map(x=>`<option value="${esc(x.id)}" ${x.id===selWorker?'selected':''}>${esc(x.name)}</option>`).join('')}</select>
+  let html=`<div style="margin-bottom:10px"><button class="chip" id="wBackRoster">← All workers</button></div>`
+    +`<div class="toolbar"><select id="wSel"><option value="">Choose a worker…</option>${workers.map(x=>`<option value="${esc(x.id)}" ${x.id===selWorker?'selected':''}>${esc(x.name)}</option>`).join('')}</select>
     <input type="date" id="wDate" value="${esc(wDate)}"></div>`;
   if(!w||!wData){ $('#view').innerHTML=html+`<div class="empty">Pick a worker to see their jobs, earnings, rates and changes.</div>`; return; }
   const open=openJobs.filter(j=>j.assigned_worker_id===w.id), od=open.filter(j=>bucket(j)==='overdue').length;
@@ -436,6 +442,25 @@ function renderWorkers(){
       <label>Driving rate ($/hour)<input type="number" id="rD" min="0" max="500" step="0.5" value="${esc(w.drive_rate??25)}"></label>
       <button class="btn" id="saveRates">Save rates</button><span id="rateMsg" class="muted"></span></div>
       <div class="muted" style="font-size:12.5px;margin-top:8px">New rates apply to jobs filed from now on. Jobs already filed keep the pay that was locked in.</div></div>
+
+    <div class="panel"><div class="h2" style="margin-top:0">Markets / areas served</div>
+      <div style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:10px">
+        ${(markets||[]).map(m=>{ const on=(workerMarkets[w.id]||[]).includes(m.id);
+          return `<button class="chip ${on?'on':''}" data-wmkt="${esc(m.id)}">${on?'✓ ':''}${esc(m.name)}</button>`; }).join('')||'<span class="muted">No markets defined.</span>'}
+      </div>
+      <div class="muted" style="font-size:12.5px">Tap an area to add or remove it. Changes save right away.</div>
+      <span id="wmktMsg" class="muted" style="font-size:12.5px"></span></div>
+
+    <div class="panel"><div class="h2" style="margin-top:0">Login & contact</div>
+      <div class="rates">
+        <label>Email (for login + job alerts)<input type="email" id="wEmail" value="${esc(w.email||'')}" placeholder="worker@email.com"></label>
+        <button class="btn" id="saveWEmail">Save email</button><span id="wEmailMsg" class="muted"></span>
+      </div>
+      <div style="margin-top:10px;font-size:13px">Login: ${loginBadge(w)}</div>
+      <button class="btn secondary" id="resendInvite" style="margin-top:8px">${w.user_id?'Resend login invite':'Create login + send invite'}</button>
+      <span id="inviteMsg" class="muted" style="margin-left:8px;font-size:12.5px"></span>
+      <div class="muted" style="font-size:12px;margin-top:6px">An email on file is required to send a login invite and job alerts.</div></div>
+
     <div class="h2">${esc(w.name)}’s jobs on ${esc(dlabel(wDate))}</div><div class="group" id="wDay">`
     +(wData.day.length?wData.day.map(j=>{ const rv=revisions.filter(r=>r.booking_id===j.id);
       return `<div class="jline" data-wjob="${esc(j.id)}"><div class="t"><b>${j.job_number?`#${esc(j.job_number)} `:''}${esc(j.customer_name)}</b><span class="muted">${esc(tlabel(j.time_slot))}</span>
@@ -448,6 +473,70 @@ function renderWorkers(){
     <div class="h2">Everything ${esc(w.name)} changed on site</div><div class="group" id="wRevs">`
     +(mine.length?mine.map(r=>revRowHtml(r,false)).join(''):`<div class="empty">No changes.</div>`)+`</div>`;
   $('#view').innerHTML=html;
+}
+
+/* ---------- Workers roster (login status + markets + applications) ---------- */
+async function loadLoginStatuses(){
+  try{
+    const res=await fetch(`${SUPABASE_URL}/functions/v1/worker-login-status`,{method:'POST',headers:H({'Content-Type':'application/json'}),body:'{}'});
+    if(!res.ok) return; const d=await res.json(); loginStatuses=d.statuses||{};
+  }catch(_){}
+}
+function loginBadge(w){
+  const st=loginStatuses[w.id];
+  if(!w.user_id) return `<span class="a2tag rev">No login yet</span>`;
+  if(st&&st.state==='active'){ const d=st.last_sign_in?new Date(st.last_sign_in).toLocaleDateString('en-US',{month:'short',day:'numeric'}):''; return `<span class="a2tag pay" style="background:#E3F4F2;color:var(--teal-dark)">✓ Login active${d?` · ${d}`:''}</span>`; }
+  return `<span class="a2tag rev">⏳ Invited — not signed in</span>`;
+}
+function renderWorkers(){
+  if(selWorker){ renderWorkerDetail(); return; }
+  const pendingApps=(applications||[]).filter(a=>(a.status||'pending')==='pending');
+  const appHtml=pendingApps.length?`<div class="panel"><h3 style="margin:0 0 8px;font-size:16px">New applications ${`<span class="a2cnt">${pendingApps.length}</span>`}</h3>`
+    +pendingApps.map(a=>`<div class="a2row" data-app="${esc(a.id)}"><div class="main"><div class="t">${esc(a.full_name||'Applicant')}</div><div class="s">${esc(a.phone||'')} ${esc(a.email||'')}</div></div><div class="r">Review →</div></div>`).join('')+`</div>`:'';
+  const rosterHtml=`<div class="panel"><h3 style="margin:0 0 4px;font-size:16px">Workers</h3>
+    <div class="sub" style="font-size:12.5px;color:var(--muted);margin-bottom:10px">Tap a worker to edit markets, login, email, or see their jobs</div>`
+    +((workers||[]).length?workers.map(w=>{
+      const mkts=(workerMarkets[w.id]||[]).map(id=>marketsById[id]).filter(Boolean).join(', ');
+      return `<div class="a2row" data-worker="${esc(w.id)}">
+        <div class="ravatar">${esc(cap((w.name||'?').trim()[0]||'?'))}</div>
+        <div class="main"><div class="t">${esc(w.name||'Unnamed')}</div>
+          <div class="s">${esc(w.phone||'no phone')}${mkts?` · ${esc(mkts)}`:''}</div></div>
+        <div class="r">${loginBadge(w)}</div></div>`;
+    }).join(''):`<div class="empty">No workers yet.</div>`)+`</div>`;
+  $('#view').innerHTML=appHtml+rosterHtml;
+}
+
+async function toggleWorkerMarket(workerId, marketId){
+  const msg=$('#wmktMsg'); const cur=workerMarkets[workerId]||[]; const on=cur.includes(marketId);
+  if(msg){ msg.textContent='Saving…'; msg.style.color='var(--muted)'; }
+  try{
+    let r;
+    if(on){ r=await fetch(`${SUPABASE_URL}/rest/v1/worker_markets?worker_id=eq.${workerId}&market_id=eq.${marketId}`,{method:'DELETE',headers:H({Prefer:'return=minimal'})}); }
+    else { r=await fetch(`${SUPABASE_URL}/rest/v1/worker_markets`,{method:'POST',headers:H({'Content-Type':'application/json',Prefer:'return=minimal'}),body:JSON.stringify({worker_id:workerId,market_id:marketId})}); }
+    if(!r.ok){ if(msg){ msg.textContent='Could not save'+(r.status===401?' — sign out and back in.':'.'); msg.style.color='var(--red)'; } return; }
+    workerMarkets[workerId] = on ? cur.filter(x=>x!==marketId) : [...cur, marketId];
+    renderWorkerDetail();
+  }catch(_){ if(msg){ msg.textContent='Could not reach the server.'; msg.style.color='var(--red)'; } }
+}
+async function saveWorkerEmail(workerId){
+  const val=($('#wEmail').value||'').trim(); const msg=$('#wEmailMsg');
+  if(val && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(val)){ msg.textContent='Enter a valid email.'; msg.style.color='var(--orange)'; return; }
+  if(msg){ msg.textContent='Saving…'; msg.style.color='var(--muted)'; }
+  const r=await fetch(`${SUPABASE_URL}/rest/v1/workers?id=eq.${workerId}`,{method:'PATCH',headers:H({'Content-Type':'application/json',Prefer:'return=minimal'}),body:JSON.stringify({email:val||null})});
+  if(!r.ok){ if(msg){ msg.textContent='Could not save'+(r.status===401?' — sign out and back in.':'.'); msg.style.color='var(--red)'; } return; }
+  const w=workers.find(x=>x.id===workerId); if(w) w.email=val||null;
+  if(msg){ msg.textContent='✓ Saved'; msg.style.color='var(--green)'; }
+}
+async function resendWorkerInvite(workerId, btn){
+  const w=workers.find(x=>x.id===workerId), msg=$('#inviteMsg');
+  if(!w||!(w.email||'').trim()){ if(msg){ msg.textContent='Add an email first.'; msg.style.color='var(--orange)'; } return; }
+  if(btn) btn.disabled=true; if(msg){ msg.textContent='Sending invite…'; msg.style.color='var(--muted)'; }
+  try{
+    const r=await fetch(`${SUPABASE_URL}/functions/v1/create-worker-login`,{method:'POST',headers:H({'Content-Type':'application/json'}),body:JSON.stringify({worker_id:workerId,email:w.email})}).then(x=>x.json());
+    if(btn) btn.disabled=false;
+    if(r&&r.ok){ if(msg){ msg.textContent='✓ Invite sent to '+w.email; msg.style.color='var(--green)'; } }
+    else { if(msg){ msg.textContent='Could not send: '+((r&&r.error)||'unknown'); msg.style.color='var(--red)'; } }
+  }catch(_){ if(btn) btn.disabled=false; if(msg){ msg.textContent='Could not reach the server.'; msg.style.color='var(--red)'; } }
 }
 
 /* ---------- payments to collect ---------- */
@@ -1032,8 +1121,49 @@ function renderToday(){
 // Clickable rows (divs, not buttons) → open the right drawer. Job + worker drawers
 // arrive in Tasks 4–5; these are safe stubs until then.
 function openJob(id){ openJobDrawer(id); }
-function openApp(id){ if(typeof openAppDrawer==='function') return openAppDrawer(id); alert('Open application '+id+' — arrives in Task 5'); }
-function openWorker(id){ if(typeof openWorkerDrawer==='function') return openWorkerDrawer(id); alert('Open worker '+id+' — editor arrives in Task 5'); }
+let curAppId=null;
+function openApp(id){
+  const a=(applications||[]).find(x=>x.id===id); if(!a){ alert('Application not found.'); return; }
+  curAppId=id;
+  const avail=[a.full_days?`${a.full_days} full days`:'',a.part_days?`${a.part_days} part days`:'',a.est_hours?`~${a.est_hours} hrs`:''].filter(Boolean).join(' · ')||'—';
+  const resolved=(a.status||'pending')!=='pending';
+  const rowk=(k,v)=>`<div class="drow" style="display:flex;justify-content:space-between;padding:9px 0;border-bottom:1px solid var(--line);font-size:14px"><span class="muted">${k}</span><span style="font-weight:600;text-align:right">${esc(v)}</span></div>`;
+  $('#drawer').innerHTML=`
+    <div class="dhead"><div class="ravatar">${esc(cap((a.full_name||'?').trim()[0]||'?'))}</div>
+      <div><h2>${esc(a.full_name||'Applicant')}</h2><div class="sub">Applying${a.market?' · '+esc(a.market):''}</div></div>
+      <button class="x" onclick="closeDrawer()">✕</button></div>
+    <div class="dbody">
+      <div class="dsec">Availability</div>
+      ${rowk('When', avail)}
+      <div class="dsec">Details</div>
+      ${rowk('Phone', a.phone||'—')}${rowk('Email', a.email||'—')}${rowk('Address', a.address||'—')}
+      ${rowk('Has car', a.has_car?'Yes':'No')}${a.is_returning?rowk('Returning', 'Yes'+(a.prior_years?` (${a.prior_years})`:'')):''}${a.yeshiva?rowk('Yeshiva', a.yeshiva):''}
+      <div class="dmsg" id="appMsg" style="margin-top:12px"></div>
+      ${resolved?`<div style="margin-top:12px;font-weight:700;color:${a.status==='approved'?'var(--green)':'var(--red)'}">${a.status==='approved'?'✓ Approved — added as a worker':'Declined'}</div>`
+        :`<div style="display:flex;gap:10px;margin-top:14px"><button class="dbtn danger" id="appDecline">Decline</button><button class="dbtn" id="appApprove">Approve worker</button></div>`}
+    </div>`;
+  openDrawer();
+}
+async function setApp(id, status){
+  const a=(applications||[]).find(x=>x.id===id); if(!a) return;
+  const msg=$('#appMsg'); if(msg){ msg.textContent=status==='approved'?'Approving…':'Declining…'; msg.style.color='var(--muted)'; }
+  try{
+    const up=await fetch(`${SUPABASE_URL}/rest/v1/applications?id=eq.${id}`,{method:'PATCH',headers:H({'Content-Type':'application/json',Prefer:'return=minimal'}),body:JSON.stringify({status})});
+    if(!up.ok) throw new Error('status '+up.status);
+    a.status=status;
+    if(status==='approved'){
+      const worker={name:a.full_name,phone:a.phone,email:a.email,home_base:a.address||a.market,hourly_rate:30,has_car:a.has_car,status:'active',application_id:a.id};
+      const res=await fetch(`${SUPABASE_URL}/rest/v1/workers`,{method:'POST',headers:H({'Content-Type':'application/json',Prefer:'return=representation'}),body:JSON.stringify(worker)});
+      if(res.ok){ const [created]=await res.json();
+        if(created&&a.market){ const m=(markets||[]).find(x=>x.name===a.market); if(m){ await fetch(`${SUPABASE_URL}/rest/v1/worker_markets`,{method:'POST',headers:H({'Content-Type':'application/json',Prefer:'return=minimal'}),body:JSON.stringify({worker_id:created.id,market_id:m.id})}); } }
+        if(created&&a.email){ await fetch(`${SUPABASE_URL}/functions/v1/create-worker-login`,{method:'POST',headers:H({'Content-Type':'application/json'}),body:JSON.stringify({worker_id:created.id,email:a.email})}).catch(()=>{}); }
+      }
+      await loadAll(); loadLoginStatuses();
+    }
+    closeDrawer(); render();
+  }catch(e){ if(msg){ msg.textContent='Could not save — '+e.message; msg.style.color='var(--red)'; } }
+}
+async function openWorker(id){ selWorker=id; wData=null; tab='workers'; render(); await loadWorkerData(); render(); }
 function openDrawer(){ $('#scrim').classList.add('open'); $('#drawer').classList.add('open'); }
 function closeDrawer(){ $('#scrim').classList.remove('open'); $('#drawer').classList.remove('open'); }
 window.closeDrawer=closeDrawer;
@@ -1239,6 +1369,10 @@ $('#view').addEventListener('click',async e=>{
   else if(t.dataset.pbsize){ pb.size=t.dataset.pbsize; renderPhoneBooking(); }
   else if(t.dataset.pbsink){ pb.sink_count=Number(t.dataset.pbsink); renderPhoneBooking(); }
   else if(t.dataset.pbisland!==undefined){ pb.island=t.dataset.pbisland; if(pb.island&&!pb.island_count)pb.island_count=1; renderPhoneBooking(); }
+  else if(t.id==='wBackRoster'){ selWorker=''; wData=null; render(); }
+  else if(t.dataset.wmkt){ toggleWorkerMarket(selWorker, t.dataset.wmkt); }
+  else if(t.id==='saveWEmail'){ saveWorkerEmail(selWorker); }
+  else if(t.id==='resendInvite'){ resendWorkerInvite(selWorker, t); }
   else if(t.id==='pbSubmit'){ pbSubmit(); }
   else if(t.id==='pbCopyLink'){ const f=$('#pbPayLink'); if(f){ f.select(); try{ navigator.clipboard.writeText(f.value); }catch(_){ document.execCommand('copy'); } t.textContent='Copied!'; setTimeout(()=>{t.textContent='Copy';},1500); } }
   else if(t.id==='saveRates'){
@@ -1325,6 +1459,8 @@ $('#drawer').addEventListener('click',async e=>{
   if(t.id==='jeSaveItems'){ t.disabled=true; await jePatch(jobItemsPayload(je), $('#jeItemsMsg')); t.disabled=false; refreshListsSilently(); }
   else if(t.id==='jeSaveBasics'){ t.disabled=true; await jePatch(jobBasicsPayload(je), $('#jeBasicsMsg')); t.disabled=false; refreshListsSilently(); }
   else if(t.id==='jeDelete'){ jeDelete(); }
+  else if(t.id==='appApprove'){ if(curAppId) setApp(curAppId,'approved'); }
+  else if(t.id==='appDecline'){ if(curAppId) setApp(curAppId,'declined'); }
 });
 async function jeSaveWorker(){
   const live=jeFindJob(je.id);
@@ -1375,6 +1511,7 @@ async function start(){
   try{ const u=await (await fetch(`${SUPABASE_URL}/auth/v1/user`,{headers:H()})).json(); staffEmail=u.email||''; }catch(e){}
   $('#app').style.display='block';
   await loadAll(); render();
+  loadLoginStatuses().then(()=>{ if(tab==='workers'&&!selWorker) render(); });  // badges fill in after
 }
 PKAuth.protect(start);
 </script>
