@@ -29,7 +29,8 @@ function shell(title: string, body: string, footerNote = "") {
       <div style="text-align:center;color:#5c6663;font-size:12px;padding:18px 10px">
         ${footerNote}
         Pristine Kosher · Expanding Kosher Convenience<br>
-        <a href="tel:8457567437" style="color:#5c6663">845·756·7437</a> · <a href="mailto:info@pristinekosher.com" style="color:#5c6663">info@pristinekosher.com</a>
+        <a href="tel:8457567437" style="color:#5c6663">845·756·7437</a> · <a href="mailto:info@pristinekosher.com" style="color:#5c6663">info@pristinekosher.com</a><br>
+        907 Plainview Ave, Far Rockaway, NY 11691
       </div>
     </div></body></html>`;
 }
@@ -99,6 +100,48 @@ Deno.serve(async (req) => {
         const r = await send(bk.email, "Your Pristine Kosher receipt", html);
         return json({ ok: r.ok, error: r.ok ? null : r.data });
       }
+    }
+
+    // payment_recorded — the ONE receipt sender, called from every write path
+    // (Stripe setup, webhook, in-app balance charge, manual record, refund).
+    // b: { booking_id, amount, method, kind: "payment" | "refund" }
+    if (b.action === "payment_recorded") {
+      const { data: bk } = await sb.from("bookings").select("*").eq("id", b.booking_id).single();
+      if (!bk?.email) return json({ error: "no email on booking" }, 400);
+      const total = discounted(bk);
+      const first = (bk.customer_name || "there").split(" ")[0];
+      const amount = Math.abs(Number(b.amount) || 0);
+      const method = String(b.method || "");
+      const kind = b.kind === "refund" ? "refund" : "payment";
+      // Balance computed server-side from the booking's own totals — never trusted
+      // from the caller. (The write path has already updated these columns.)
+      const paidAfter = (+bk.deposit_paid || 0) + (+bk.balance_charged || 0) +
+        (+bk.offline_paid || 0) + (+bk.cash_collected || 0);
+      const balance = Math.max(0, total - paidAfter);
+      const methodLabel: Record<string, string> = {
+        deposit: "card (deposit)", card: "card", card_elsewhere: "card",
+        zelle: "Zelle", cash: "cash", check: "check",
+      };
+      const ml = methodLabel[method] || method || "card";
+      const heading = kind === "refund" ? "Refund issued" : "Payment received";
+      const lineLabel = kind === "refund" ? "Refunded" : "Received";
+      const subject = kind === "refund"
+        ? "Your Pristine Kosher refund receipt"
+        : "Your Pristine Kosher receipt";
+      const html = shell(heading, `
+        <p style="font-size:15px;color:#333">Hi ${first}, ${kind === "refund"
+          ? `we've issued a refund of <b>$${amount}</b> by ${ml}.`
+          : `thank you — we received your payment of <b>$${amount}</b> by ${ml}.`}</p>
+        <table style="width:100%;border-collapse:collapse;margin:16px 0;border-top:1px solid #eee;border-bottom:1px solid #eee">
+          ${row("Service", "Kitchen kashering")}
+          ${row(lineLabel + " now", "$" + amount + " (" + ml + ")")}
+          ${row("Service total", "$" + total)}
+          ${row("Balance", "$" + balance)}
+        </table>
+        <p style="font-size:13px;color:#5c6663">Questions? Reply to this email or call us.</p>`);
+      const to = bk.secondary_email ? [bk.email, bk.secondary_email] : bk.email;
+      const r = await send(to as any, subject, html);
+      return json({ ok: r.ok, error: r.ok ? null : r.data });
     }
 
     if (b.action === "deposit_link") {
