@@ -361,7 +361,7 @@ function renderOpen(){
           <div class="when ${b}">${b==='overdue'?'Overdue':b==='today'?'Today':'Upcoming'}<small>${esc(dlabel(j.service_date))}${j.time_slot?' · '+esc(tlabel(j.time_slot)):''}</small></div>
           <div><b>${j.job_number?`#${esc(j.job_number)} `:''}${esc(j.customer_name)}</b><div class="muted" style="font-size:12.5px">${esc(jobArea(j))}</div></div>
           <div>${esc(svc(j))}<div class="muted" style="font-size:12.5px">${owedOf(j)>0?`${d0(owedOf(j))} still owed · `:''}<span class="pill ${j.status==='done'?'ok':''}">${esc(j.status==='done'?'Done in Workiz':(j.status||''))}</span></div></div>
-          <div><a href="dashboard.html#booking=${encodeURIComponent(j.id)}">Open →</a>
+          <div><a href="#" data-job-open="${esc(j.id)}">Open →</a>
             <button class="delbtn" data-deljob="${esc(j.id)}" title="Delete this job">Delete</button></div></div>`; }).join('')+`</div>`;
     }).join(''):(loadFailed?'':((chip!=='all'||wf||asg!=='all')?`<div class="empty">No open jobs match these filters.</div>`:`<div class="empty">🎉 No open jobs. Everything is filed.</div>`)));
 }
@@ -380,7 +380,7 @@ function revRowHtml(r,showWorker){
       <div class="meta">${showWorker?esc(workerName(r.worker_id))+' · ':''}${b.job_number?`#${esc(b.job_number)} `:''}${esc(b.customer_name||'')}${b.service_date?' · job on '+esc(dlabel(b.service_date)):''} · changed ${esc(new Date(r.created_at).toLocaleString())}
         ${r.reviewed_at?` · <b>Reviewed${r.reviewed_by?' by '+esc(r.reviewed_by):''} ${esc(new Date(r.reviewed_at).toLocaleDateString())}</b>`:''}</div>
       </div><div>${r.reviewed_at?'':`<button class="btn" data-reviewed="${esc(r.id)}">Reviewed</button>`}
-        ${b&&r.booking_id?`<div style="margin-top:6px"><a href="dashboard.html#booking=${encodeURIComponent(r.booking_id)}">Job →</a></div>`:''}</div></div>`;
+        ${b&&r.booking_id?`<div style="margin-top:6px"><a href="#" data-job-open="${esc(r.booking_id)}">Job →</a></div>`:''}</div></div>`;
 }
 async function loadWorkerData(){
   if(!selWorker){ wData=null; return; }
@@ -416,7 +416,7 @@ function renderWorkers(){
     +(wData.day.length?wData.day.map(j=>{ const rv=revisions.filter(r=>r.booking_id===j.id);
       return `<div class="jline" data-wjob="${esc(j.id)}"><div class="t"><b>${j.job_number?`#${esc(j.job_number)} `:''}${esc(j.customer_name)}</b><span class="muted">${esc(tlabel(j.time_slot))}</span>
         <span class="pill ${j.filed_at?'ok':'warn'}">${j.filed_at?'Filed':'Open'}</span>${j.filed_at?`<b>${usd(j.pay_total)}</b>`:''}
-        ${rv.length?`<span class="pill warn">${rv.length} change${rv.length>1?'s':''}</span>`:''}<a href="dashboard.html#booking=${encodeURIComponent(j.id)}" style="margin-left:auto">Open →</a></div>
+        ${rv.length?`<span class="pill warn">${rv.length} change${rv.length>1?'s':''}</span>`:''}<a href="#" data-job-open="${esc(j.id)}" style="margin-left:auto">Open →</a></div>
         <div class="det">${esc(svc(j))}${j.filed_at?` · paid by: ${esc(PAYN[j.payment_method]||j.payment_method||'—')} · ${esc(payDetail(j))}`:` · ${d0(owedOf(j))} still owed`}</div></div>`; }).join('')
       :`<div class="empty">No jobs assigned on this date.</div>`)+`</div>
     <div class="h2">Recently filed (last 100)</div><div class="group" id="wFiled">`
@@ -451,7 +451,7 @@ function renderCollect(){
             <button class="btn" data-rec-go="${esc(j.id)}">Record payment</button>
             <span class="recmsg muted" style="font-size:12px"></span>
           </div></div>
-        <div><a href="dashboard.html#booking=${encodeURIComponent(j.id)}">Open →</a></div>
+        <div><a href="#" data-job-open="${esc(j.id)}">Open →</a></div>
       </div>`;
     }).join(''):(loadFailed?'':`<div class="empty">✓ Nothing to collect. Every filed job is paid.</div>`))
     +`</div>`;
@@ -541,7 +541,8 @@ function drawSched(){
   $('#schedNote').innerHTML=`Showing <b>${vis.length}</b> job${vis.length===1?'':'s'}${schedMarket?` in ${esc(schedMarket)}`:''}${wf?` for ${esc(workerName(wf))}`:''}`
     +`${un?` · <b style="color:var(--red)">${un} unassigned</b>`:''}${attn?` · <b style="color:var(--orange)">${attn} need attention</b>`:''}.`;
 }
-function jobHref(j){ return `dashboard.html#booking=${encodeURIComponent(j.id)}`; }
+function jobHref(j){ return `#`; }
+function jobOpenAttr(j){ return `href="#" data-job-open="${esc(j.id)}"`; }
 function schedShift(dir){
   if(schedView==='month') schedCursor.setMonth(schedCursor.getMonth()+dir);
   else if(schedView==='week') schedCursor.setDate(schedCursor.getDate()+7*dir);
@@ -560,7 +561,7 @@ function schedMonth(){
     const key=ymd(new Date(y,m,d));
     const jobs=(byDay[key]||[]).sort((a,b)=>(a.time_slot||'').localeCompare(b.time_slot||''));
     html+=`<div class="mcell ${key===todayS?'today':''}"><div class="dn">${d}</div>`;
-    jobs.slice(0,3).forEach(j=>html+=`<a class="mjob ${jobChipClass(j)}" href="${jobHref(j)}">${esc(tlabel(j.time_slot))} ${esc(j.customer_name||'')}</a>`);
+    jobs.slice(0,3).forEach(j=>html+=`<a class="mjob ${jobChipClass(j)}" ${jobOpenAttr(j)}>${esc(tlabel(j.time_slot))} ${esc(j.customer_name||'')}</a>`);
     if(jobs.length>3) html+=`<div class="mmore" data-schedday="${key}">+${jobs.length-3} more</div>`;
     html+='</div>';
   }
@@ -580,7 +581,7 @@ function schedWeek(){
     html+=`<div class="whour">${tlabel(pad2(h)+':00')}</div>`;
     days.forEach(d=>{
       const jobs=(byCell[`${ymd(d)}_${pad2(h)}`]||[]);
-      html+='<div class="wslot">'+jobs.map(j=>`<a class="wjob ${jobChipClass(j)}" href="${jobHref(j)}">${esc(j.customer_name||'')}</a>`).join('')+'</div>';
+      html+='<div class="wslot">'+jobs.map(j=>`<a class="wjob ${jobChipClass(j)}" ${jobOpenAttr(j)}>${esc(j.customer_name||'')}</a>`).join('')+'</div>';
     });
   }
   html+='</div>';
@@ -597,7 +598,7 @@ function schedDay(){
     const list=byHour[pad2(h)]||[]; if(!list.length) continue;
     html+=`<div class="dayrow"><div class="dhour">${tlabel(pad2(h)+':00')}</div><div class="dslot">`;
     list.forEach(j=>{ const st=jobStatus(j);
-      html+=`<a class="djob ${STATUS_CLASS[st]}" href="${jobHref(j)}">
+      html+=`<a class="djob ${STATUS_CLASS[st]}" ${jobOpenAttr(j)}>
         <div><div class="jt">${esc(tlabel(j.time_slot))} · ${j.job_number?`#${esc(j.job_number)} `:''}${esc(j.customer_name||'')}</div>
         <div class="jm">${esc(jobArea(j))} · ${esc(svc(j))}${j.assigned_worker_id?` · ${esc(workerName(j.assigned_worker_id))}`:''}</div></div>
         <div class="jright"><span class="sbadge ${STATUS_CLASS[st]}">${STATUS_LABEL[st]}</span></div></a>`;
@@ -627,7 +628,7 @@ function renderFiled(){
           <div class="muted" style="font-size:12.5px">${esc(jobArea(j))}${w?` · ${esc(w.name)}`:''}</div>
           ${j.fix_request?`<div class="muted" style="font-size:12.5px;color:var(--orange);margin-top:3px">⚑ Fix requested: “${esc(j.fix_request)}”</div>`:''}</div>
         <div>${esc(svc(j))}<div class="muted" style="font-size:12.5px">paid by: ${esc(PAYN[j.payment_method]||j.payment_method||'—')}${j.pay_total!=null?` · pay ${usd(j.pay_total)}`:''}</div></div>
-        <div><a href="dashboard.html#booking=${encodeURIComponent(j.id)}">Open →</a>${j.fix_request?`<div style="margin-top:6px"><button class="btn" data-clearfix="${esc(j.id)}">Mark handled</button></div>`:''}</div>
+        <div><a href="#" data-job-open="${esc(j.id)}">Open →</a>${j.fix_request?`<div style="margin-top:6px"><button class="btn" data-clearfix="${esc(j.id)}">Mark handled</button></div>`:''}</div>
       </div>`;
     }).join(''):(loadFailed?'':`<div class="empty">No filed jobs${q||wf?' match this search.':' yet.'}</div>`))
     +`</div>`;
@@ -1067,10 +1068,11 @@ $('#tabs').addEventListener('click',async e=>{
   const create=e.target.closest('#createBooking'); if(create){ openCreateBooking(); return; }
   const b=e.target.closest('.tabbtn'); if(!b) return; tab=b.dataset.tab; if(tab==='workers'&&selWorker&&!wData) await loadWorkerData(); render();
 });
-function openCreateBooking(){ alert('Create booking — wired to the phone-booking screen in Task 3'); }
+function openCreateBooking(){ pb=pbBlank(); renderPhoneBooking(); }
 $('#view').addEventListener('click',async e=>{
   const t=e.target.closest('button,a'); if(!t) return;
-  if(t.dataset.chip){ chip=t.dataset.chip; render(); }
+  if(t.dataset.jobOpen!==undefined){ e.preventDefault(); openJob(t.dataset.jobOpen); }
+  else if(t.dataset.chip){ chip=t.dataset.chip; render(); }
   else if(t.dataset.asg){ asg=t.dataset.asg; wf=''; render(); }
   else if(t.dataset.rf){ revFilter=t.dataset.rf; render(); }
   else if(t.dataset.reviewed){ markReviewed(t.dataset.reviewed); }
