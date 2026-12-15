@@ -144,6 +144,62 @@ Deno.serve(async (req) => {
       return json({ ok: r.ok, error: r.ok ? null : r.data });
     }
 
+    // invoice — branded, itemized invoice emailed on request, with a pay link
+    // back to the EXISTING deposit/checkout flow (no new Stripe invoice object).
+    // b: { booking_id }
+    if (b.action === "invoice") {
+      const { data: bk } = await sb.from("bookings").select("*").eq("id", b.booking_id).single();
+      if (!bk?.email) return json({ error: "no email on booking" }, 400);
+      const total = discounted(bk);
+      const first = (bk.customer_name || "there").split(" ")[0];
+      const paid = (+bk.deposit_paid || 0) + (+bk.balance_charged || 0) +
+        (+bk.offline_paid || 0) + (+bk.cash_collected || 0);
+      const balance = Math.max(0, total - paid);
+
+      // human-readable line items from the booking's own service fields
+      const items: string[] = [];
+      const base = bk.base === "sinks" ? "Sinks only" : "Counters + sinks";
+      items.push(`${base}${bk.size ? " (" + bk.size + ")" : ""}`);
+      if (bk.sink_count) items.push(`${bk.sink_count} sink${bk.sink_count > 1 ? "s" : ""}`);
+      if (bk.island && bk.island !== "none") items.push(`Island (${bk.island})`);
+      for (const a of (Array.isArray(bk.addons) ? bk.addons : [])) items.push(String(a));
+      const itemRows = items.map((it) => row(it, "")).join("");
+
+      // get a fresh pay link from the existing stripe-pay deposit_link flow
+      let payUrl = bk.checkout_url || "";
+      try {
+        const pr = await fetch(`${Deno.env.get("SUPABASE_URL")}/functions/v1/stripe-pay`, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")}`,
+          },
+          body: JSON.stringify({ action: "deposit_link", booking_id: bk.id }),
+        }).then((x) => x.json());
+        if (pr?.checkout_url) payUrl = pr.checkout_url;
+      } catch (_) { /* fall back to any stored checkout_url */ }
+
+      const payBtn = payUrl
+        ? `<p style="text-align:center;margin:26px 0">
+             <a href="${payUrl}" style="background:${BRAND_TEAL};color:#fff;text-decoration:none;font-weight:700;font-size:16px;padding:14px 30px;border-radius:10px;display:inline-block">Pay online</a></p>
+           <p style="font-size:13px;color:#5c6663">Or paste this link:<br><a href="${payUrl}" style="color:${BRAND_TEAL};word-break:break-all">${payUrl}</a></p>`
+        : "";
+      const html = shell("Your invoice", `
+        <p style="font-size:15px;color:#333">Hi ${first}, here is your invoice from Pristine Kosher.</p>
+        <table style="width:100%;border-collapse:collapse;margin:16px 0;border-top:1px solid #eee">
+          ${itemRows}
+        </table>
+        <table style="width:100%;border-collapse:collapse;margin:0 0 8px;border-top:1px solid #eee;border-bottom:1px solid #eee">
+          ${row("Total", "$" + total)}
+          ${paid ? row("Paid", "$" + paid) : ""}
+          ${row("Balance due", "$" + balance)}
+        </table>
+        ${payBtn}`);
+      const to = bk.secondary_email ? [bk.email, bk.secondary_email] : bk.email;
+      const r = await send(to as any, "Your Pristine Kosher invoice", html);
+      return json({ ok: r.ok, error: r.ok ? null : r.data, pay_url: payUrl });
+    }
+
     if (b.action === "deposit_link") {
       // b: { booking_id, checkout_url } — emails the customer a secure link to pay
       // their $100 deposit (and save their card). Used for phone bookings.
