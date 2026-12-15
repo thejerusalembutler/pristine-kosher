@@ -1120,7 +1120,9 @@ function renderJobDrawer(){
     </div>
     <div class="dbody">
       <div class="dsec">Assigned worker</div>
-      <div class="dfield"><select data-jef="assigned_worker_id">${workerOpts}</select></div>
+      <div class="dfield"><select data-jef="assigned_worker_id">${workerOpts}</select>
+        <div class="muted" style="font-size:11.5px;margin-top:4px">The worker is emailed + texted automatically when assigned.</div>
+        <div class="dmsg muted" id="jeWorkerMsg"></div></div>
 
       <div class="dsec">Date & time</div>
       <div class="drow2">
@@ -1326,9 +1328,24 @@ $('#drawer').addEventListener('click',async e=>{
 });
 async function jeSaveWorker(){
   const live=jeFindJob(je.id);
-  const r=await fetch(`${SUPABASE_URL}/rest/v1/bookings?id=eq.${je.id}`,{method:'PATCH',headers:H({'Content-Type':'application/json',Prefer:'return=minimal'}),body:JSON.stringify({assigned_worker_id:je.assigned_worker_id})});
+  const wid=je.assigned_worker_id;
+  const r=await fetch(`${SUPABASE_URL}/rest/v1/bookings?id=eq.${je.id}`,{method:'PATCH',headers:H({'Content-Type':'application/json',Prefer:'return=minimal'}),body:JSON.stringify({assigned_worker_id:wid})});
   if(!r.ok){ alert('Could not change the worker'+(r.status===401?' — sign out and back in.':'.')); return; }
-  if(live) live.assigned_worker_id=je.assigned_worker_id; refreshListsSilently();
+  if(live) live.assigned_worker_id=wid; refreshListsSilently();
+  // Notify the worker (email + text) when one is actually assigned (not when cleared). Best-effort.
+  if(wid) notifyWorkerAssigned(wid, je.id);
+}
+function notifyWorkerAssigned(workerId, bookingId){
+  const msg=$('#jeWorkerMsg');
+  if(msg){ msg.textContent='Notifying the worker…'; msg.style.color='var(--muted)'; }
+  const call=(fn,action)=>fetch(`${SUPABASE_URL}/functions/v1/${fn}`,{method:'POST',headers:H({'Content-Type':'application/json'}),body:JSON.stringify({action,worker_id:workerId,booking_id:bookingId})}).then(r=>r.json()).catch(()=>({ok:false}));
+  Promise.all([call('send-email','worker_job_assigned'), call('send-sms','assigned')]).then(([em,sm])=>{
+    if(!msg) return;
+    const okE=em&&em.ok, okS=sm&&sm.ok;
+    if(okE&&okS){ msg.textContent='✓ Worker notified by email + text'; msg.style.color='var(--green)'; }
+    else if(okE||okS){ msg.textContent='✓ Worker notified by '+(okE?'email':'text')+' (the other did not send — may be missing their '+(okE?'phone':'email')+')'; msg.style.color='var(--orange)'; }
+    else { msg.textContent='Assigned, but could not notify the worker (check their email/phone).'; msg.style.color='var(--orange)'; }
+  });
 }
 async function jeDelete(){
   if(!confirm('Delete this job? This cancels it in Workiz and removes the booking. This cannot be undone.')) return;
