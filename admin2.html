@@ -442,6 +442,25 @@ function renderWorkerDetail(){
       <label>Driving rate ($/hour)<input type="number" id="rD" min="0" max="500" step="0.5" value="${esc(w.drive_rate??25)}"></label>
       <button class="btn" id="saveRates">Save rates</button><span id="rateMsg" class="muted"></span></div>
       <div class="muted" style="font-size:12.5px;margin-top:8px">New rates apply to jobs filed from now on. Jobs already filed keep the pay that was locked in.</div></div>
+
+    <div class="panel"><div class="h2" style="margin-top:0">Markets / areas served</div>
+      <div style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:10px">
+        ${(markets||[]).map(m=>{ const on=(workerMarkets[w.id]||[]).includes(m.id);
+          return `<button class="chip ${on?'on':''}" data-wmkt="${esc(m.id)}">${on?'✓ ':''}${esc(m.name)}</button>`; }).join('')||'<span class="muted">No markets defined.</span>'}
+      </div>
+      <div class="muted" style="font-size:12.5px">Tap an area to add or remove it. Changes save right away.</div>
+      <span id="wmktMsg" class="muted" style="font-size:12.5px"></span></div>
+
+    <div class="panel"><div class="h2" style="margin-top:0">Login & contact</div>
+      <div class="rates">
+        <label>Email (for login + job alerts)<input type="email" id="wEmail" value="${esc(w.email||'')}" placeholder="worker@email.com"></label>
+        <button class="btn" id="saveWEmail">Save email</button><span id="wEmailMsg" class="muted"></span>
+      </div>
+      <div style="margin-top:10px;font-size:13px">Login: ${loginBadge(w)}</div>
+      <button class="btn secondary" id="resendInvite" style="margin-top:8px">${w.user_id?'Resend login invite':'Create login + send invite'}</button>
+      <span id="inviteMsg" class="muted" style="margin-left:8px;font-size:12.5px"></span>
+      <div class="muted" style="font-size:12px;margin-top:6px">An email on file is required to send a login invite and job alerts.</div></div>
+
     <div class="h2">${esc(w.name)}’s jobs on ${esc(dlabel(wDate))}</div><div class="group" id="wDay">`
     +(wData.day.length?wData.day.map(j=>{ const rv=revisions.filter(r=>r.booking_id===j.id);
       return `<div class="jline" data-wjob="${esc(j.id)}"><div class="t"><b>${j.job_number?`#${esc(j.job_number)} `:''}${esc(j.customer_name)}</b><span class="muted">${esc(tlabel(j.time_slot))}</span>
@@ -485,6 +504,39 @@ function renderWorkers(){
         <div class="r">${loginBadge(w)}</div></div>`;
     }).join(''):`<div class="empty">No workers yet.</div>`)+`</div>`;
   $('#view').innerHTML=appHtml+rosterHtml;
+}
+
+async function toggleWorkerMarket(workerId, marketId){
+  const msg=$('#wmktMsg'); const cur=workerMarkets[workerId]||[]; const on=cur.includes(marketId);
+  if(msg){ msg.textContent='Saving…'; msg.style.color='var(--muted)'; }
+  try{
+    let r;
+    if(on){ r=await fetch(`${SUPABASE_URL}/rest/v1/worker_markets?worker_id=eq.${workerId}&market_id=eq.${marketId}`,{method:'DELETE',headers:H({Prefer:'return=minimal'})}); }
+    else { r=await fetch(`${SUPABASE_URL}/rest/v1/worker_markets`,{method:'POST',headers:H({'Content-Type':'application/json',Prefer:'return=minimal'}),body:JSON.stringify({worker_id:workerId,market_id:marketId})}); }
+    if(!r.ok){ if(msg){ msg.textContent='Could not save'+(r.status===401?' — sign out and back in.':'.'); msg.style.color='var(--red)'; } return; }
+    workerMarkets[workerId] = on ? cur.filter(x=>x!==marketId) : [...cur, marketId];
+    renderWorkerDetail();
+  }catch(_){ if(msg){ msg.textContent='Could not reach the server.'; msg.style.color='var(--red)'; } }
+}
+async function saveWorkerEmail(workerId){
+  const val=($('#wEmail').value||'').trim(); const msg=$('#wEmailMsg');
+  if(val && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(val)){ msg.textContent='Enter a valid email.'; msg.style.color='var(--orange)'; return; }
+  if(msg){ msg.textContent='Saving…'; msg.style.color='var(--muted)'; }
+  const r=await fetch(`${SUPABASE_URL}/rest/v1/workers?id=eq.${workerId}`,{method:'PATCH',headers:H({'Content-Type':'application/json',Prefer:'return=minimal'}),body:JSON.stringify({email:val||null})});
+  if(!r.ok){ if(msg){ msg.textContent='Could not save'+(r.status===401?' — sign out and back in.':'.'); msg.style.color='var(--red)'; } return; }
+  const w=workers.find(x=>x.id===workerId); if(w) w.email=val||null;
+  if(msg){ msg.textContent='✓ Saved'; msg.style.color='var(--green)'; }
+}
+async function resendWorkerInvite(workerId, btn){
+  const w=workers.find(x=>x.id===workerId), msg=$('#inviteMsg');
+  if(!w||!(w.email||'').trim()){ if(msg){ msg.textContent='Add an email first.'; msg.style.color='var(--orange)'; } return; }
+  if(btn) btn.disabled=true; if(msg){ msg.textContent='Sending invite…'; msg.style.color='var(--muted)'; }
+  try{
+    const r=await fetch(`${SUPABASE_URL}/functions/v1/create-worker-login`,{method:'POST',headers:H({'Content-Type':'application/json'}),body:JSON.stringify({worker_id:workerId,email:w.email})}).then(x=>x.json());
+    if(btn) btn.disabled=false;
+    if(r&&r.ok){ if(msg){ msg.textContent='✓ Invite sent to '+w.email; msg.style.color='var(--green)'; } }
+    else { if(msg){ msg.textContent='Could not send: '+((r&&r.error)||'unknown'); msg.style.color='var(--red)'; } }
+  }catch(_){ if(btn) btn.disabled=false; if(msg){ msg.textContent='Could not reach the server.'; msg.style.color='var(--red)'; } }
 }
 
 /* ---------- payments to collect ---------- */
@@ -1277,6 +1329,9 @@ $('#view').addEventListener('click',async e=>{
   else if(t.dataset.pbsink){ pb.sink_count=Number(t.dataset.pbsink); renderPhoneBooking(); }
   else if(t.dataset.pbisland!==undefined){ pb.island=t.dataset.pbisland; if(pb.island&&!pb.island_count)pb.island_count=1; renderPhoneBooking(); }
   else if(t.id==='wBackRoster'){ selWorker=''; wData=null; render(); }
+  else if(t.dataset.wmkt){ toggleWorkerMarket(selWorker, t.dataset.wmkt); }
+  else if(t.id==='saveWEmail'){ saveWorkerEmail(selWorker); }
+  else if(t.id==='resendInvite'){ resendWorkerInvite(selWorker, t); }
   else if(t.id==='pbSubmit'){ pbSubmit(); }
   else if(t.id==='pbCopyLink'){ const f=$('#pbPayLink'); if(f){ f.select(); try{ navigator.clipboard.writeText(f.value); }catch(_){ document.execCommand('copy'); } t.textContent='Copied!'; setTimeout(()=>{t.textContent='Copy';},1500); } }
   else if(t.id==='saveRates'){
