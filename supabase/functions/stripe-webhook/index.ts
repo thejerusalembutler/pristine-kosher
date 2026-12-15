@@ -60,7 +60,33 @@ Deno.serve(async (req) => {
         card_last4: last4,
         deposit_paid: 100,
         deposit_status: "paid",
+        deposit_payment_intent: piId,   // target for a later card refund
       }).eq("id", bookingId);
+
+      // Log the deposit as a payment event and send the receipt — ONCE. The
+      // partial unique index payments_one_deposit(booking_id where method=deposit)
+      // is the backstop against a Stripe retry double-logging / double-receipting:
+      // if the insert hits the unique violation, we skip the receipt.
+      const { error: insErr } = await sb.from("payments").insert({
+        booking_id: bookingId,
+        kind: "payment",
+        amount: 100,
+        method: "deposit",
+        is_stripe: true,
+        stripe_payment_intent: piId,
+      });
+      if (!insErr) {
+        try {
+          await fetch(`${Deno.env.get("SUPABASE_URL")}/functions/v1/send-email`, {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              Authorization: `Bearer ${Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")}`,
+            },
+            body: JSON.stringify({ action: "payment_recorded", booking_id: bookingId, amount: 100, method: "deposit", kind: "payment" }),
+          });
+        } catch (_) { /* receipt is best-effort; the payment is logged */ }
+      }
     }
   }
 

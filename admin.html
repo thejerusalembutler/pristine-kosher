@@ -288,7 +288,7 @@ async function get(path){
 }
 async function loadAll(){
   loadFailed=false;
-  const cols='id,job_number,customer_name,phone,address,market,service_area,base,size,sink_count,island,island_count,addons,service_date,time_slot,status,assigned_worker_id,estimate,adjustment,discount_type,discount_value,deposit_paid,balance_charged,cash_collected,offline_paid,workiz_job_id';
+  const cols='id,job_number,customer_name,phone,email,secondary_email,address,market,service_area,base,size,sink_count,island,island_count,addons,service_date,time_slot,status,assigned_worker_id,estimate,adjustment,discount_type,discount_value,deposit_paid,balance_charged,cash_collected,offline_paid,customer_id,deposit_payment_intent,workiz_job_id';
   const [w,o,r,f,ap,mk,wm]=await Promise.all([
     get('workers?select=id,name,phone,email,user_id,home_base,hourly_rate,drive_rate,status&order=name.asc'),
     get(`bookings?select=${cols}&filed_at=is.null&status=neq.declined&order=service_date.asc`),
@@ -583,8 +583,38 @@ async function recordCollect(id, btn){
   j.offline_paid=newOffline; j.offline_method=method;
   // mirror to Workiz (fire-and-forget); if it now covers the job, finalizeIfPaid there marks it Done
   fetch(`${SUPABASE_URL}/functions/v1/workiz-push-payment`,{method:'POST',headers:H({'Content-Type':'application/json'}),body:JSON.stringify({booking_id:id,event:'offline',amount:amt,method})}).catch(()=>{});
+  // log the payment event + send the receipt (shared with the job editor)
+  await logPaymentAndReceipt({booking:j, amount:amt, method, msgEl:msg});
   if(owedOf(j)<=0) collectJobs=collectJobs.filter(x=>x.id!==id);   // fully collected → leave the list
   renderBadges(); render();
+}
+
+// Insert a payments row (manual methods are never Stripe) and fire the receipt.
+// Used by recordCollect and the job editor. Reports into msgEl if given.
+async function logPaymentAndReceipt({booking, amount, method, kind='payment', msgEl}){
+  try{
+    await fetch(`${SUPABASE_URL}/rest/v1/payments`,{method:'POST',headers:H({'Content-Type':'application/json',Prefer:'return=minimal'}),
+      body:JSON.stringify({booking_id:booking.id, customer_id:booking.customer_id||null, kind,
+        amount: kind==='refund'? -Math.abs(amount) : Math.abs(amount), method, is_stripe:false})});
+  }catch(_){}
+  let ok=false;
+  try{
+    const r=await fetch(`${SUPABASE_URL}/functions/v1/send-email`,{method:'POST',headers:H({'Content-Type':'application/json'}),
+      body:JSON.stringify({action:'payment_recorded', booking_id:booking.id, amount:Math.abs(amount), method, kind})}).then(x=>x.json());
+    ok=!!r.ok;
+  }catch(_){}
+  if(msgEl){ msgEl.textContent= ok?'Receipt sent ✓':'Saved — receipt could not send'; msgEl.style.color= ok?'var(--green)':'var(--orange)'; }
+  return ok;
+}
+
+// Re-send a receipt for an already-logged payment/refund.
+async function resendReceipt(btn){
+  const booking_id=btn.dataset.resendPay, amount=Number(btn.dataset.resendAmt), method=btn.dataset.resendMethod, kind=btn.dataset.resendKind||'payment';
+  btn.disabled=true; btn.textContent='Sending…';
+  let ok=false;
+  try{ const r=await fetch(`${SUPABASE_URL}/functions/v1/send-email`,{method:'POST',headers:H({'Content-Type':'application/json'}),
+    body:JSON.stringify({action:'payment_recorded', booking_id, amount, method, kind})}).then(x=>x.json()); ok=!!r.ok; }catch(_){}
+  btn.disabled=false; btn.textContent= ok?'Sent ✓':'Retry';
 }
 
 /* ---------- schedule (calendar) ---------- */
@@ -1010,7 +1040,7 @@ async function renderCustomers(){
   inp.focus(); inp.setSelectionRange(inp.value.length,inp.value.length);
   if(!custCache){
     // pull a page of customers (newest first). We fetch up to 1000 for the list.
-    const r=await fetch(`${SUPABASE_URL}/rest/v1/customers?select=id,full_name,phone,email,city,state&order=created_at.desc&limit=1000`,{headers:H({Prefer:'count=exact'})});
+    const r=await fetch(`${SUPABASE_URL}/rest/v1/customers?select=id,full_name,phone,email,secondary_email,city,state&order=created_at.desc&limit=1000`,{headers:H({Prefer:'count=exact'})});
     custCache=await r.json().catch(()=>[]);
     const cr=r.headers.get('content-range')||''; custTotal=cr.split('/')[1]||custCache.length;
   }
@@ -1043,7 +1073,7 @@ async function toggleCustomerOrders(id){
   const orders=await r.json().catch(()=>[]);
   box.dataset.loaded='1';
   if(!orders.length){ box.innerHTML=`<span class="muted">No past orders on file.</span>`; return; }
-  box.innerHTML=orders.map(o=>{
+  const ordersHtml=orders.map(o=>{
     const items=Array.isArray(o.line_items)&&o.line_items.length
       ? o.line_items.map(li=>`${esc(li.name||'item')}${li.quantity>1?' ×'+li.quantity:''}`).join(', ')
       : '—';
@@ -1052,6 +1082,66 @@ async function toggleCustomerOrders(id){
       <div style="font-size:13px"><b>${dt}</b>${o.total?` · $${Math.round(o.total)}`:''}</div>
       <div class="muted" style="font-size:12.5px">${items}</div></div>`;
   }).join('');
+  const cust=(custCache||[]).find(c=>c.id===id)||{};
+  const secBox=`<div style="margin-top:10px;display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+    <label style="font-size:12.5px;color:var(--muted)">2nd email (CC on receipts)</label>
+    <input id="sec-${esc(id)}" type="email" value="${esc(cust.secondary_email||'')}" placeholder="optional" style="flex:1;min-width:160px;padding:6px 9px;border:1.5px solid var(--line);border-radius:7px;font-size:13px;font-family:inherit">
+    <button class="chip" data-save-sec="${esc(id)}" style="padding:4px 10px;font-size:12px">Save</button>
+    <span class="secmsg muted" style="font-size:11.5px"></span></div>`;
+  box.innerHTML=ordersHtml+secBox+`<div id="paylog-${esc(id)}" style="margin-top:10px"><span class="muted">Loading payments…</span></div>`;
+  loadCustomerPayments(id);
+}
+
+// Save a customer's secondary email.
+async function saveSecondaryEmail(id){
+  const inp=document.getElementById('sec-'+id); if(!inp) return;
+  const msg=inp.parentElement.querySelector('.secmsg');
+  const r=await fetch(`${SUPABASE_URL}/rest/v1/customers?id=eq.${id}`,{method:'PATCH',headers:H({'Content-Type':'application/json',Prefer:'return=minimal'}),body:JSON.stringify({secondary_email:inp.value.trim()||null})});
+  if(msg){ msg.textContent=r.ok?'Saved ✓':'Could not save'; msg.style.color=r.ok?'var(--green)':'var(--orange)'; }
+  const c=(custCache||[]).find(x=>x.id===id); if(c) c.secondary_email=inp.value.trim()||null;
+}
+
+// Payment history for a customer: real logged payments/refunds (newest first),
+// gathered by this customer's linked bookings + any payment rows tagged to them.
+async function loadCustomerPayments(custId){
+  const box=document.getElementById('paylog-'+custId); if(!box) return;
+  // bookings linked to this customer (across both loaded lists, de-duplicated)
+  const seen={}, bks=[];
+  for(const b of [...(openJobs||[]),...(filedJobs||[])]){
+    if(b.customer_id===custId && !seen[b.id]){ seen[b.id]=1; bks.push(b); }
+  }
+  const ids=bks.map(b=>b.id);
+  let pays=[];
+  if(ids.length){
+    const q=`payments?select=id,booking_id,kind,amount,method,created_at&booking_id=in.(${ids.join(',')})&order=created_at.desc`;
+    pays=await fetch(`${SUPABASE_URL}/rest/v1/${q}`,{headers:H()}).then(r=>r.json()).catch(()=>[]);
+  }
+  const money=n=>`$${Math.abs(Math.round(n))}`;
+  const label={deposit:'Card (deposit)',card:'Card',card_elsewhere:'Card (reader)',zelle:'Zelle',cash:'Cash',check:'Check'};
+  const rows=(Array.isArray(pays)?pays:[]).map(p=>{
+    const dt=new Date(p.created_at).toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'});
+    const neg=Number(p.amount)<0;
+    const bk=bks.find(b=>b.id===p.booking_id)||{};
+    return `<div style="display:flex;justify-content:space-between;gap:10px;padding:6px 0;border-bottom:1px solid var(--line);font-size:13px">
+      <div><b>${dt}</b> · ${esc(label[p.method]||p.method||'')}${bk.job_number?` · #${esc(bk.job_number)}`:''}
+        ${neg?'<span class="pill" style="background:var(--orange);color:#fff;margin-left:6px">refund</span>':''}</div>
+      <div style="text-align:right;white-space:nowrap">
+        <b style="color:${neg?'var(--orange)':'var(--teal)'}">${neg?'−':''}${money(p.amount)}</b>
+        <button class="chip" style="margin-left:8px;padding:2px 8px;font-size:11px" data-resend-pay="${esc(p.booking_id)}" data-resend-amt="${Math.abs(p.amount)}" data-resend-method="${esc(p.method)}" data-resend-kind="${neg?'refund':'payment'}">Resend</button>
+      </div></div>`;
+  }).join('');
+  // bookings with money on the totals but no logged rows → one derived line each
+  const derived=bks.filter(b=>{
+    const paid=(+b.deposit_paid||0)+(+b.balance_charged||0)+(+b.offline_paid||0)+(+b.cash_collected||0);
+    return paid>0 && !pays.some(p=>p.booking_id===b.id);
+  }).map(b=>{
+    const paid=(+b.deposit_paid||0)+(+b.balance_charged||0)+(+b.offline_paid||0)+(+b.cash_collected||0);
+    return `<div style="display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--line);font-size:13px">
+      <div class="muted">${b.job_number?`#${esc(b.job_number)} · `:''}Paid (before logging)</div>
+      <div><b>$${Math.round(paid)}</b></div></div>`;
+  }).join('');
+  box.innerHTML=`<div style="font-weight:700;font-size:12.5px;color:var(--muted);margin:4px 0 2px">PAYMENTS</div>`+
+    ((rows||derived) ? rows+derived : `<div class="muted" style="font-size:12.5px">No payments on file.</div>`);
 }
 
 /* ---------- shell ---------- */
@@ -1287,6 +1377,17 @@ function renderJobDrawer(){
       <button class="dbtn" id="jeSaveItems">Save items & price</button>
       <div class="dmsg muted" id="jeItemsMsg"></div>
 
+      <div class="dsec">Payments & invoice</div>
+      <div class="recbox" style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-bottom:8px">
+        <select id="jeRecMethod" style="padding:6px 8px;border:1.5px solid var(--line);border-radius:7px;font-family:inherit"><option value="zelle">Zelle</option><option value="cash">Cash</option><option value="check">Check</option><option value="card_elsewhere">Card (reader)</option></select>
+        <input id="jeRecAmt" type="number" min="0" step="1" placeholder="Amount" style="width:90px;padding:6px 8px;border:1.5px solid var(--line);border-radius:7px;font-family:inherit">
+        <button class="dbtn ghost" id="jeRecGo" style="width:auto;padding:7px 14px">Record payment</button>
+        <span class="dmsg muted" id="jeRecMsg" style="margin:0"></span>
+      </div>
+      <button class="dbtn ghost" id="jeInvoice">✉️ Email invoice</button>
+      <div class="dmsg muted" id="jeInvoiceMsg"></div>
+      <div id="jePayList" style="margin-top:8px"></div>
+
       <div class="dsec">Customer & address</div>
       <div class="dfield"><label>Name</label><input data-jef="customer_name" value="${esc(je.customer_name||'')}"></div>
       <div class="drow2">
@@ -1301,6 +1402,7 @@ function renderJobDrawer(){
       <button class="dbtn danger" id="jeDelete">Delete this job</button>
       <div class="dmsg muted" id="jeDelMsg"></div>
     </div>`;
+  jeLoadPayments();
 }
 // Build the exact bookings columns to PATCH for date/time + customer, dropping undefined.
 function jobBasicsPayload(j){
@@ -1355,6 +1457,8 @@ $('#view').addEventListener('click',async e=>{
   else if(t.dataset.rf){ revFilter=t.dataset.rf; render(); }
   else if(t.dataset.reviewed){ markReviewed(t.dataset.reviewed); }
   else if(t.dataset.recGo){ recordCollect(t.dataset.recGo, t); }
+  else if(t.dataset.resendPay!==undefined){ resendReceipt(t); }
+  else if(t.dataset.saveSec){ saveSecondaryEmail(t.dataset.saveSec); }
   else if(t.dataset.clearfix){ clearFix(t.dataset.clearfix, t); }
   else if(t.dataset.sv){ schedView=t.dataset.sv; drawSched(); }
   else if(t.id==='schedPrev'){ schedShift(-1); }
@@ -1463,9 +1567,89 @@ $('#drawer').addEventListener('click',async e=>{
   if(t.id==='jeSaveItems'){ t.disabled=true; await jePatch(jobItemsPayload(je), $('#jeItemsMsg')); t.disabled=false; refreshListsSilently(); }
   else if(t.id==='jeSaveBasics'){ t.disabled=true; await jePatch(jobBasicsPayload(je), $('#jeBasicsMsg')); t.disabled=false; refreshListsSilently(); }
   else if(t.id==='jeDelete'){ jeDelete(); }
+  else if(t.id==='jeRecGo'){ jeRecordPayment(t); }
+  else if(t.id==='jeInvoice'){ jeEmailInvoice(t); }
+  else if(t.dataset.jeRefund){ jeRefund(t); }
   else if(t.id==='appApprove'){ if(curAppId) setApp(curAppId,'approved'); }
   else if(t.id==='appDecline'){ if(curAppId) setApp(curAppId,'declined'); }
 });
+
+// Record a manual (non-Stripe) payment from the job editor.
+async function jeRecordPayment(btn){
+  const method=$('#jeRecMethod').value, amt=Number($('#jeRecAmt').value), msg=$('#jeRecMsg');
+  if(!(amt>0)){ if(msg){msg.textContent='Enter an amount.';msg.style.color='var(--orange)';} return; }
+  btn.disabled=true;
+  // update the booking's offline total (same rule as To-Review's recordCollect)
+  const live=jeFindJob(je.id)||je;
+  const newOffline=(+live.offline_paid||0)+amt;
+  const r=await fetch(`${SUPABASE_URL}/rest/v1/bookings?id=eq.${je.id}`,{method:'PATCH',headers:H({'Content-Type':'application/json',Prefer:'return=minimal'}),body:JSON.stringify({offline_paid:newOffline,offline_method:method})});
+  if(!r.ok){ btn.disabled=false; if(msg){msg.textContent='Could not save.';msg.style.color='var(--orange)';} return; }
+  live.offline_paid=newOffline; if(je!==live) je.offline_paid=newOffline;
+  await logPaymentAndReceipt({booking:live, amount:amt, method, msgEl:msg});
+  $('#jeRecAmt').value=''; btn.disabled=false;
+  jeLoadPayments(); refreshListsSilently();
+}
+
+// Email a branded invoice for this job.
+async function jeEmailInvoice(btn){
+  const msg=$('#jeInvoiceMsg'); btn.disabled=true; if(msg){msg.textContent='Sending invoice…';msg.style.color='var(--muted)';}
+  let ok=false;
+  try{ const r=await fetch(`${SUPABASE_URL}/functions/v1/send-email`,{method:'POST',headers:H({'Content-Type':'application/json'}),body:JSON.stringify({action:'invoice', booking_id:je.id})}).then(x=>x.json()); ok=!!r.ok; }catch(_){}
+  btn.disabled=false; if(msg){msg.textContent=ok?'Invoice sent ✓':'Could not send invoice';msg.style.color=ok?'var(--green)':'var(--orange)';}
+}
+
+// Load this job's logged payments + refund controls into the drawer.
+async function jeLoadPayments(){
+  const box=$('#jePayList'); if(!box||!je) return;
+  const pays=await fetch(`${SUPABASE_URL}/rest/v1/payments?booking_id=eq.${je.id}&select=id,kind,amount,method,is_stripe,created_at&order=created_at.desc`,{headers:H()}).then(r=>r.json()).catch(()=>[]);
+  const label={deposit:'Card (deposit)',card:'Card',card_elsewhere:'Card (reader)',zelle:'Zelle',cash:'Cash',check:'Check'};
+  if(!Array.isArray(pays)||!pays.length){ box.innerHTML='<div class="muted" style="font-size:12.5px">No logged payments yet.</div>'; return; }
+  // Remaining refundable: Stripe payments are capped by stripe-refund server-side
+  // (nets prior refunds by PaymentIntent). Manual payments share the offline_paid
+  // pool, so a manual refund is additionally capped at the booking's current
+  // offline_paid (can't give back more than is currently recorded as collected).
+  const live=jeFindJob(je.id)||je;
+  const offlineLeft=(+live.offline_paid||0);
+  box.innerHTML=pays.map(p=>{
+    const neg=Number(p.amount)<0, amt=Math.abs(Number(p.amount));
+    const dt=new Date(p.created_at).toLocaleDateString('en-US',{month:'short',day:'numeric'});
+    // cap shown on the button: Stripe → the payment amount (server nets refunds);
+    // manual → min(payment amount, offline still collected) so you can't over-refund.
+    const cap = p.is_stripe ? amt : Math.min(amt, offlineLeft);
+    const refundBtn = (neg || cap<=0) ? '' :
+      `<button class="chip" style="padding:3px 9px;font-size:11px" data-je-refund="${esc(p.id)}" data-je-refamt="${cap}" data-je-stripe="${p.is_stripe?'1':'0'}" data-je-method="${esc(p.method)}">${p.is_stripe?'Refund to card':'Record refund'}</button>`;
+    return `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:5px 0;border-bottom:1px solid var(--line);font-size:13px">
+      <span>${dt} · ${esc(label[p.method]||p.method)}${neg?' <span class="pill" style="background:var(--orange);color:#fff">refund</span>':''}</span>
+      <span style="white-space:nowrap"><b style="color:${neg?'var(--orange)':'var(--teal)'}">${neg?'−':''}$${Math.round(amt)}</b> ${refundBtn}</span>
+    </div>`;
+  }).join('');
+}
+
+// Refund a logged payment — Stripe reversal if it was a real Stripe charge,
+// else a manually-recorded refund. Confirms first (real money).
+async function jeRefund(btn){
+  const paymentId=btn.dataset.jeRefund, maxAmt=Number(btn.dataset.jeRefamt), isStripe=btn.dataset.jeStripe==='1', method=btn.dataset.jeMethod;
+  const raw=prompt(`Refund how much? (up to $${maxAmt})`, String(maxAmt));
+  if(raw===null) return;
+  const amt=Number(raw);
+  if(!(amt>0)||amt>maxAmt){ alert('Enter an amount between $1 and $'+maxAmt+'.'); return; }
+  if(!confirm(isStripe?`This will refund $${amt} back to the customer's card through Stripe. Continue?`:`Record that you refunded $${amt} to the customer (no card is touched). Continue?`)) return;
+  btn.disabled=true; btn.textContent='Refunding…';
+  let ok=false, err='';
+  if(isStripe){
+    try{ const r=await fetch(`${SUPABASE_URL}/functions/v1/stripe-refund`,{method:'POST',headers:H({'Content-Type':'application/json'}),body:JSON.stringify({payment_id:paymentId, amount:amt})}).then(x=>x.json()); ok=!!r.ok; err=r.error||''; }catch(_){ err='network'; }
+  } else {
+    const live=jeFindJob(je.id)||je;
+    // never refund more than is currently recorded as collected offline
+    if(amt>(+live.offline_paid||0)){ btn.disabled=false; btn.textContent='Record refund'; alert(`Only $${Math.round(+live.offline_paid||0)} of offline payments is left to refund on this job.`); return; }
+    const newOffline=Math.max(0,(+live.offline_paid||0)-amt);
+    const pr=await fetch(`${SUPABASE_URL}/rest/v1/bookings?id=eq.${je.id}`,{method:'PATCH',headers:H({'Content-Type':'application/json',Prefer:'return=minimal'}),body:JSON.stringify({offline_paid:newOffline})});
+    if(pr.ok){ live.offline_paid=newOffline; ok=await logPaymentAndReceipt({booking:live, amount:amt, method, kind:'refund'}); }
+  }
+  btn.disabled=false;
+  if(!ok){ btn.textContent='Retry'; alert('Refund did not complete'+(err?': '+err:'.')); return; }
+  jeLoadPayments(); refreshListsSilently();
+}
 async function jeSaveWorker(){
   const live=jeFindJob(je.id);
   const wid=je.assigned_worker_id;

@@ -76,12 +76,15 @@ Deno.serve(async (req) => {
           status: "new",
           stripe_customer_id: customerId, stripe_payment_method: payment_method,
           deposit_paid: DEPOSIT_CENTS / 100, deposit_status: "paid", card_last4: last4,
+          deposit_payment_intent: pi.data.id,   // target for a later card refund
         });
         const { error: insErr } = await sb.from("bookings").insert(rec);
         if (insErr) {
           await stripe("refunds", { payment_intent: pi.data.id });
           return json({ ok: false, error: "We couldn't save your booking, so your deposit was refunded. Please try again." });
         }
+        // Log the deposit + send the receipt (once; unique index is the backstop).
+        await logDepositAndReceipt(String(rec.id), pi.data.id);
         // Fire a heads-up email to the office. Best-effort: never let a slow or
         // failed alert affect the customer's booking — swallow any error.
         try {
@@ -104,7 +107,9 @@ Deno.serve(async (req) => {
           deposit_paid: depositOk ? DEPOSIT_CENTS / 100 : 0,
           deposit_status: depositOk ? "paid" : "failed",
           card_last4: last4,
+          ...(depositOk ? { deposit_payment_intent: pi.data.id } : {}),
         }).eq("id", booking_id);
+        if (depositOk) await logDepositAndReceipt(booking_id, pi.data.id);
       }
 
       return json({ ok: depositOk, customer: customerId, last4, deposit: DEPOSIT_CENTS/100,
@@ -174,7 +179,15 @@ Deno.serve(async (req) => {
         description: "Pristine Kosher — balance", "receipt_email": bk.email || "",
       });
       const ok = pi.ok && pi.data.status === "succeeded";
-      if (ok) await sb.from("bookings").update({ balance_charged: (bk.balance_charged||0) + cents/100 }).eq("id", b.booking_id);
+      if (ok) {
+        await sb.from("bookings").update({ balance_charged: (bk.balance_charged||0) + cents/100 }).eq("id", b.booking_id);
+        // Log this real Stripe charge as a payment event + send the receipt.
+        await sb.from("payments").insert({
+          booking_id: b.booking_id, kind: "payment", amount: cents / 100,
+          method: "card", is_stripe: true, stripe_payment_intent: pi.data.id,
+        });
+        await sendReceipt(b.booking_id, cents / 100, "card");
+      }
       return json({ ok, amount: cents/100, error: ok ? null : (pi.data.error?.message || "charge failed") });
     }
 
@@ -182,3 +195,27 @@ Deno.serve(async (req) => {
   } catch (e) { return json({ error: String(e) }, 500); }
 });
 function json(x: unknown, s = 200) { return new Response(JSON.stringify(x), { status: s, headers: { ...cors, "Content-Type": "application/json" } }); }
+
+// POST the send-email receipt action (best-effort; the payment is already logged).
+async function sendReceipt(bookingId: string, amount: number, method: string, kind = "payment") {
+  try {
+    await fetch(`${Deno.env.get("SUPABASE_URL")}/functions/v1/send-email`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")}`,
+      },
+      body: JSON.stringify({ action: "payment_recorded", booking_id: bookingId, amount, method, kind }),
+    });
+  } catch (_) { /* receipt best-effort */ }
+}
+
+// Insert the deposit payment row ONCE (unique index is the backstop) and, only
+// when the insert actually happened, send the deposit receipt.
+async function logDepositAndReceipt(bookingId: string, paymentIntent: string) {
+  const { error } = await sb.from("payments").insert({
+    booking_id: bookingId, kind: "payment", amount: DEPOSIT_CENTS / 100,
+    method: "deposit", is_stripe: true, stripe_payment_intent: paymentIntent,
+  });
+  if (!error) await sendReceipt(bookingId, DEPOSIT_CENTS / 100, "deposit");
+}
