@@ -1121,7 +1121,48 @@ function renderToday(){
 // Clickable rows (divs, not buttons) → open the right drawer. Job + worker drawers
 // arrive in Tasks 4–5; these are safe stubs until then.
 function openJob(id){ openJobDrawer(id); }
-function openApp(id){ if(typeof openAppDrawer==='function') return openAppDrawer(id); alert('Open application '+id+' — arrives in Task 5'); }
+let curAppId=null;
+function openApp(id){
+  const a=(applications||[]).find(x=>x.id===id); if(!a){ alert('Application not found.'); return; }
+  curAppId=id;
+  const avail=[a.full_days?`${a.full_days} full days`:'',a.part_days?`${a.part_days} part days`:'',a.est_hours?`~${a.est_hours} hrs`:''].filter(Boolean).join(' · ')||'—';
+  const resolved=(a.status||'pending')!=='pending';
+  const rowk=(k,v)=>`<div class="drow" style="display:flex;justify-content:space-between;padding:9px 0;border-bottom:1px solid var(--line);font-size:14px"><span class="muted">${k}</span><span style="font-weight:600;text-align:right">${esc(v)}</span></div>`;
+  $('#drawer').innerHTML=`
+    <div class="dhead"><div class="ravatar">${esc(cap((a.full_name||'?').trim()[0]||'?'))}</div>
+      <div><h2>${esc(a.full_name||'Applicant')}</h2><div class="sub">Applying${a.market?' · '+esc(a.market):''}</div></div>
+      <button class="x" onclick="closeDrawer()">✕</button></div>
+    <div class="dbody">
+      <div class="dsec">Availability</div>
+      ${rowk('When', avail)}
+      <div class="dsec">Details</div>
+      ${rowk('Phone', a.phone||'—')}${rowk('Email', a.email||'—')}${rowk('Address', a.address||'—')}
+      ${rowk('Has car', a.has_car?'Yes':'No')}${a.is_returning?rowk('Returning', 'Yes'+(a.prior_years?` (${a.prior_years})`:'')):''}${a.yeshiva?rowk('Yeshiva', a.yeshiva):''}
+      <div class="dmsg" id="appMsg" style="margin-top:12px"></div>
+      ${resolved?`<div style="margin-top:12px;font-weight:700;color:${a.status==='approved'?'var(--green)':'var(--red)'}">${a.status==='approved'?'✓ Approved — added as a worker':'Declined'}</div>`
+        :`<div style="display:flex;gap:10px;margin-top:14px"><button class="dbtn danger" id="appDecline">Decline</button><button class="dbtn" id="appApprove">Approve worker</button></div>`}
+    </div>`;
+  openDrawer();
+}
+async function setApp(id, status){
+  const a=(applications||[]).find(x=>x.id===id); if(!a) return;
+  const msg=$('#appMsg'); if(msg){ msg.textContent=status==='approved'?'Approving…':'Declining…'; msg.style.color='var(--muted)'; }
+  try{
+    const up=await fetch(`${SUPABASE_URL}/rest/v1/applications?id=eq.${id}`,{method:'PATCH',headers:H({'Content-Type':'application/json',Prefer:'return=minimal'}),body:JSON.stringify({status})});
+    if(!up.ok) throw new Error('status '+up.status);
+    a.status=status;
+    if(status==='approved'){
+      const worker={name:a.full_name,phone:a.phone,email:a.email,home_base:a.address||a.market,hourly_rate:30,has_car:a.has_car,status:'active',application_id:a.id};
+      const res=await fetch(`${SUPABASE_URL}/rest/v1/workers`,{method:'POST',headers:H({'Content-Type':'application/json',Prefer:'return=representation'}),body:JSON.stringify(worker)});
+      if(res.ok){ const [created]=await res.json();
+        if(created&&a.market){ const m=(markets||[]).find(x=>x.name===a.market); if(m){ await fetch(`${SUPABASE_URL}/rest/v1/worker_markets`,{method:'POST',headers:H({'Content-Type':'application/json',Prefer:'return=minimal'}),body:JSON.stringify({worker_id:created.id,market_id:m.id})}); } }
+        if(created&&a.email){ await fetch(`${SUPABASE_URL}/functions/v1/create-worker-login`,{method:'POST',headers:H({'Content-Type':'application/json'}),body:JSON.stringify({worker_id:created.id,email:a.email})}).catch(()=>{}); }
+      }
+      await loadAll(); loadLoginStatuses();
+    }
+    closeDrawer(); render();
+  }catch(e){ if(msg){ msg.textContent='Could not save — '+e.message; msg.style.color='var(--red)'; } }
+}
 async function openWorker(id){ selWorker=id; wData=null; tab='workers'; render(); await loadWorkerData(); render(); }
 function openDrawer(){ $('#scrim').classList.add('open'); $('#drawer').classList.add('open'); }
 function closeDrawer(){ $('#scrim').classList.remove('open'); $('#drawer').classList.remove('open'); }
@@ -1418,6 +1459,8 @@ $('#drawer').addEventListener('click',async e=>{
   if(t.id==='jeSaveItems'){ t.disabled=true; await jePatch(jobItemsPayload(je), $('#jeItemsMsg')); t.disabled=false; refreshListsSilently(); }
   else if(t.id==='jeSaveBasics'){ t.disabled=true; await jePatch(jobBasicsPayload(je), $('#jeBasicsMsg')); t.disabled=false; refreshListsSilently(); }
   else if(t.id==='jeDelete'){ jeDelete(); }
+  else if(t.id==='appApprove'){ if(curAppId) setApp(curAppId,'approved'); }
+  else if(t.id==='appDecline'){ if(curAppId) setApp(curAppId,'declined'); }
 });
 async function jeSaveWorker(){
   const live=jeFindJob(je.id);
