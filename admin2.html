@@ -1121,7 +1121,7 @@ function renderJobDrawer(){
     <div class="dbody">
       <div class="dsec">Assigned worker</div>
       <div class="dfield"><select data-jef="assigned_worker_id">${workerOpts}</select>
-        <div class="muted" style="font-size:11.5px;margin-top:4px">The worker is emailed + texted automatically when assigned.</div>
+        <div class="muted" style="font-size:11.5px;margin-top:4px">The worker is emailed automatically when assigned.</div>
         <div class="dmsg muted" id="jeWorkerMsg"></div></div>
 
       <div class="dsec">Date & time</div>
@@ -1335,16 +1335,19 @@ async function jeSaveWorker(){
   // Notify the worker (email + text) when one is actually assigned (not when cleared). Best-effort.
   if(wid) notifyWorkerAssigned(wid, je.id);
 }
+// Email-only for now. Text is pre-built (send-sms 'assigned') and can be turned
+// on later by adding Twilio secrets + un-commenting the SMS call below.
+const NOTIFY_WORKER_SMS=false;
 function notifyWorkerAssigned(workerId, bookingId){
   const msg=$('#jeWorkerMsg');
-  if(msg){ msg.textContent='Notifying the worker…'; msg.style.color='var(--muted)'; }
+  if(msg){ msg.textContent='Emailing the worker…'; msg.style.color='var(--muted)'; }
   const call=(fn,action)=>fetch(`${SUPABASE_URL}/functions/v1/${fn}`,{method:'POST',headers:H({'Content-Type':'application/json'}),body:JSON.stringify({action,worker_id:workerId,booking_id:bookingId})}).then(r=>r.json()).catch(()=>({ok:false}));
-  Promise.all([call('send-email','worker_job_assigned'), call('send-sms','assigned')]).then(([em,sm])=>{
+  const jobs=[call('send-email','worker_job_assigned')];
+  if(NOTIFY_WORKER_SMS) jobs.push(call('send-sms','assigned'));
+  Promise.all(jobs).then(([em])=>{
     if(!msg) return;
-    const okE=em&&em.ok, okS=sm&&sm.ok;
-    if(okE&&okS){ msg.textContent='✓ Worker notified by email + text'; msg.style.color='var(--green)'; }
-    else if(okE||okS){ msg.textContent='✓ Worker notified by '+(okE?'email':'text')+' (the other did not send — may be missing their '+(okE?'phone':'email')+')'; msg.style.color='var(--orange)'; }
-    else { msg.textContent='Assigned, but could not notify the worker (check their email/phone).'; msg.style.color='var(--orange)'; }
+    if(em&&em.ok){ msg.textContent='✓ Worker notified by email'; msg.style.color='var(--green)'; }
+    else { msg.textContent='Assigned, but the email did not send'+(em&&em.error?(' ('+(em.error.message||em.error)+')'):' (worker may have no email on file)')+'.'; msg.style.color='var(--orange)'; }
   });
 }
 async function jeDelete(){
