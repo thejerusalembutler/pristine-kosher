@@ -674,11 +674,14 @@ function pbPrice(b,d){
   return t;
 }
 let pb=null;
-function pbBlank(){ return {customer_id:null,customer_name:'',phone:'',email:'',address:'',base:'counters',size:'medium',sink_count:1,island:'',island_count:1,addons:[],date:'',notes:''}; }
+function pbBlank(){ return {customer_id:null,customer_name:'',phone:'',email:'',address:'',base:'counters',size:'medium',sink_count:1,island:'',island_count:1,addons:[],date:'',notes:'',discount:0,last_price:null,last_date:null}; }
+// Final price = calculated price minus the dollar discount, never below 0.
+function pbFinal(b,d){ return Math.max(0, pbPrice(b,d) - (Number(b.discount)||0)); }
 function renderPhoneBooking(){
   const v=$('#view');
   const pes=pbIsPesach(pb.date);
   const est=pbPrice(pb,pb.date);
+  const fin=pbFinal(pb,pb.date);
   const addonChip=(k,l)=>{ const n=pb.addons.filter(x=>x===k).length;
     return `<div style="display:flex;align-items:center;justify-content:space-between;padding:7px 2px;border-bottom:1px solid var(--line)">
       <span>${l}${k==='stovetop'?' <span class="muted" style="font-size:12px">(1st $50, extra $25)</span>':''}</span>
@@ -694,7 +697,8 @@ function renderPhoneBooking(){
       ${pb.customer_id||pb.customer_name?`
         <div style="display:flex;justify-content:space-between;align-items:center;padding:10px;border:1.5px solid var(--line);border-radius:9px">
           <div><b>${esc(pb.customer_name||'New customer')}</b><div class="muted" style="font-size:13px">${esc(pb.phone||'')} ${esc(pb.email||'')}</div></div>
-          <button class="chip" data-pbclear>Change</button></div>`:`
+          <button class="chip" data-pbclear>Change</button></div>
+        ${pb.last_price!=null?`<div class="muted" style="font-size:12.5px;margin-top:6px">📋 Last booking: $${pb.last_price}${pb.last_date?` on ${new Date(pb.last_date+'T00:00').toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'})}`:''}</div>`:''}`:`
         <input id="pbCustSearch" placeholder="Search a customer, or type a new name…" autocomplete="off" style="width:100%;padding:9px 12px;border:1.5px solid var(--line);border-radius:9px;font-size:14px;font-family:inherit">
         <div id="pbCustResults"></div>
         <button class="chip" data-pbnew style="margin-top:8px">+ New customer (not in list)</button>`}
@@ -736,11 +740,21 @@ function renderPhoneBooking(){
 
       <textarea data-pbf="notes" placeholder="Notes (optional)" style="width:100%;min-height:52px;padding:9px 12px;border:1.5px solid var(--line);border-radius:9px;font-family:inherit;margin-bottom:12px">${esc(pb.notes)}</textarea>
 
-      <div style="display:flex;justify-content:space-between;align-items:center;padding:14px;background:var(--teal-soft);border-radius:10px;margin-bottom:14px">
-        <span style="font-weight:600">Estimated total</span><span style="font-size:22px;font-weight:800">$${est}</span>
+      <div style="padding:14px;background:var(--teal-soft);border-radius:10px;margin-bottom:14px">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+          <span>Price</span><span style="font-weight:600">$${est}</span>
+        </div>
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+          <span>Discount ($ off)</span>
+          <span>$<input type="number" min="0" step="1" data-pbf="discount" value="${pb.discount?pb.discount:''}" placeholder="0" style="width:72px;padding:5px 8px;border:1.5px solid var(--line);border-radius:7px;font-family:inherit;text-align:right"></span>
+        </div>
+        <div style="display:flex;justify-content:space-between;align-items:center;border-top:1px solid var(--line);padding-top:8px">
+          <span style="font-weight:700">Final total</span><span id="pbFinalAmt" style="font-size:22px;font-weight:800">$${fin}</span>
+        </div>
       </div>
       <button id="pbSubmit" class="chip" style="width:100%;background:var(--teal);color:#fff;border-color:var(--teal);font-size:16px;padding:12px">Create booking & send deposit link</button>
       <div id="pbMsg" class="muted" style="margin-top:10px;text-align:center"></div>
+      <div id="pbLinkBox" style="margin-top:12px"></div>
     `:''}
   </div>`;
   const cs=$('#pbCustSearch'); if(cs){ cs.oninput=pbSearchCustomers; cs.focus(); }
@@ -784,6 +798,7 @@ async function pbSubmit(){
     island:(pb.base==='counters'&&pbIsPesach(pb.date))?pb.island||null:null,
     island_count:pb.island?pb.island_count:null,
     addons:pbIsPesach(pb.date)?pb.addons:[], service_date:pb.date, estimate:est, notes:pb.notes||'',
+    discount_type:(Number(pb.discount)>0)?'amount':null, discount_value:(Number(pb.discount)>0)?Number(pb.discount):null,
     status:'new', source:'phone'
   };
   // 1) create the booking
@@ -799,18 +814,29 @@ async function pbSubmit(){
     link=await fetch(`${SUPABASE_URL}/functions/v1/stripe-pay`,{method:'POST',headers:H({'Content-Type':'application/json'}),body:JSON.stringify({action:'deposit_link',booking_id:booking.id})}).then(r=>r.json());
   }catch(e){ link=null; }
   btn.disabled=false; btn.textContent='Create booking & send deposit link';
+  const box=$('#pbLinkBox');
   if(link&&link.ok&&link.checkout_url){
-    msg.innerHTML=`✓ Booked & deposit link emailed to ${esc(pb.email)}.<br><a href="${esc(link.checkout_url)}" target="_blank" style="color:var(--teal)">Copy/send the pay link yourself</a>`;
+    msg.innerHTML=`✓ Booked. Deposit link emailed to ${esc(pb.email)}.`;
+    if(box) box.innerHTML=`
+      <div style="padding:12px;border:1.5px solid var(--teal);border-radius:10px;background:#fff">
+        <div class="muted" style="font-size:12.5px;margin-bottom:6px">Pay link ($100 deposit) — copy & text/WhatsApp it:</div>
+        <div style="display:flex;gap:8px;align-items:center">
+          <input id="pbPayLink" readonly value="${esc(link.checkout_url)}" style="flex:1;min-width:0;padding:8px 10px;border:1.5px solid var(--line);border-radius:8px;font-family:inherit;font-size:13px">
+          <button class="chip" id="pbCopyLink" style="white-space:nowrap">Copy</button>
+        </div>
+      </div>`;
   }else{
     msg.textContent='Booking saved and sent to Workiz, but the deposit link failed: '+((link&&link.error)||'unknown')+'. You can resend from the booking.';
+    if(box) box.innerHTML='';
   }
 }
 
 async function pbPrefillLastOrder(customerId){
   // Pull the most recent order and pre-fill items (editable). Best-effort.
   try{
-    const r=await fetch(`${SUPABASE_URL}/rest/v1/customer_orders?customer_id=eq.${customerId}&select=line_items&order=scheduled.desc&limit=1`,{headers:H()});
+    const r=await fetch(`${SUPABASE_URL}/rest/v1/customer_orders?customer_id=eq.${customerId}&select=scheduled,total,line_items&order=scheduled.desc&limit=1`,{headers:H()});
     const o=(await r.json())[0];
+    if(o){ pb.last_price=o.total!=null?Math.round(o.total):null; pb.last_date=o.scheduled?String(o.scheduled).slice(0,10):null; }
     const items=o&&Array.isArray(o.line_items)?o.line_items:[];
     if(items.length){
       // map Workiz item names back onto our pickers (best-effort by keyword)
@@ -924,6 +950,7 @@ $('#view').addEventListener('click',async e=>{
   else if(t.dataset.pbsink){ pb.sink_count=Number(t.dataset.pbsink); renderPhoneBooking(); }
   else if(t.dataset.pbisland!==undefined){ pb.island=t.dataset.pbisland; if(pb.island&&!pb.island_count)pb.island_count=1; renderPhoneBooking(); }
   else if(t.id==='pbSubmit'){ pbSubmit(); }
+  else if(t.id==='pbCopyLink'){ const f=$('#pbPayLink'); if(f){ f.select(); try{ navigator.clipboard.writeText(f.value); }catch(_){ document.execCommand('copy'); } t.textContent='Copied!'; setTimeout(()=>{t.textContent='Copy';},1500); } }
   else if(t.id==='saveRates'){
     const k=Number($('#rK').value), d=Number($('#rD').value), msg=$('#rateMsg');
     if(!(k>=0&&k<=500)||!(d>=0&&d<=500)||$('#rK').value===''||$('#rD').value===''){ msg.textContent='Enter rates between 0 and 500.'; msg.style.color='var(--orange)'; return; }
@@ -942,6 +969,11 @@ $('#view').addEventListener('input',e=>{
   else if(e.target.id==='filedSearch'){
     filedQuery=e.target.value; const pos=e.target.selectionStart; render();
     const box=$('#filedSearch'); if(box){ box.focus(); try{ box.setSelectionRange(pos,pos); }catch(_){}}
+  }
+  else if(e.target.dataset&&e.target.dataset.pbf==='discount'){
+    // discount: update the Final total in place (no re-render, keeps focus in the box)
+    pb.discount=Math.max(0,Number(e.target.value)||0);
+    const ft=$('#pbFinalAmt'); if(ft) ft.textContent='$'+pbFinal(pb,pb.date);
   }
   else if(e.target.dataset&&e.target.dataset.pbf){
     // phone-booking text fields: update state without re-render (keep focus)
