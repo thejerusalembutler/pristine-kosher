@@ -1,0 +1,1030 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Pristine Kosher — Operations Console</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+<meta http-equiv="Pragma" content="no-cache">
+<meta http-equiv="Expires" content="0">
+<script src="auth-gate.js"></script>
+<style>
+  :root{
+    --teal:#20A59F; --teal-dark:#178079; --teal-soft:#E3F4F2;
+    --ink:#0A0A0A; --paper:#FFFFFF; --mist:#F4F6F5;
+    --line:#E4E8E7; --muted:#5C6663; --orange:#F78700; --green:#2FA84F; --red:#D64545; --blue:#2563EB;
+    --card:#FFFFFF; --radius:12px; --shadow:0 1px 2px rgba(10,10,10,.04),0 8px 24px rgba(10,10,10,.06);
+  }
+  @media (prefers-color-scheme: dark){
+    :root{--teal:#2FBDB6;--teal-dark:#20A59F;--teal-soft:#123330;--ink:#F2F5F4;--paper:#0E1413;--mist:#0A0F0E;--line:#243230;--muted:#9AA7A4;--green:#4FC26B;--red:#F26D6D;--blue:#5B8DEF;--card:#141C1A}
+  }
+  *{box-sizing:border-box} html,body{margin:0}
+  body{background:var(--mist);color:var(--ink);font-family:'Poppins',-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;-webkit-font-smoothing:antialiased;line-height:1.5}
+  a{color:var(--teal-dark);font-weight:600;text-decoration:none} a:hover{text-decoration:underline}
+
+  .top{display:flex;align-items:center;gap:12px;padding:14px 22px;background:var(--ink);color:#fff;flex-wrap:wrap}
+  .top .mark{width:38px;height:auto}
+  .top .name{font-weight:800;letter-spacing:.12em;font-size:13px} .top .name span{color:var(--teal)}
+  .top .crumb{font-size:13px;color:#9aa7a4;border-left:1px solid #2a3432;padding-left:12px}
+  .top .navlinks{margin-left:auto;display:flex;gap:16px;flex-wrap:wrap}
+  .top .navlinks a{color:#cfd8d6;font-size:13px;font-weight:600}
+  .top .pageswitch{display:flex;gap:14px;margin-left:16px;padding-left:16px;border-left:1px solid #2a3432}
+  .top .pageswitch a{color:#9aa7a4;text-decoration:none;font-size:13px;font-weight:600}
+  .top .pageswitch a:hover{color:#fff}
+  .top .pageswitch a.here{color:#fff;border-bottom:2px solid var(--teal);padding-bottom:2px}
+
+  .page{max-width:1100px;margin:0 auto;padding:20px 18px 70px}
+  .tabs{display:flex;gap:6px;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:4px;margin-bottom:16px;flex-wrap:wrap}
+  .tabs button{flex:1;min-width:140px;font-family:inherit;font-size:14px;font-weight:700;padding:11px 10px;border:none;border-radius:9px;background:none;color:var(--muted);cursor:pointer}
+  .tabs button.on{background:var(--teal);color:#fff}
+  .badge{display:inline-block;min-width:20px;padding:0 6px;border-radius:99px;background:var(--orange);color:#fff;font-size:12px;font-weight:800;margin-left:6px}
+  .tabs button:not(.on) .badge.zero{display:none}
+  .badge.collect{background:var(--blue)}
+  .collectrow{display:grid;grid-template-columns:150px 1.3fr 1.4fr auto;gap:12px;padding:12px 16px;border-bottom:1px solid var(--line);align-items:center;font-size:14px;border-left:4px solid var(--blue)}
+  .collectrow:last-child{border-bottom:none}
+  .collectrow .owed{font-weight:800;color:var(--blue)}
+  .recbox{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+  .recbox select,.recbox input{font-family:inherit;font-size:13px;padding:7px 9px;border:1.5px solid var(--line);border-radius:9px;background:var(--card);color:inherit}
+  .recbox input{width:84px}
+  .lensbar{display:flex;align-items:center;gap:10px;margin-bottom:12px;padding:12px 14px;background:var(--card);border:1px solid var(--line);border-radius:12px;box-shadow:var(--shadow)}
+  .lensbar label{font-size:13px;font-weight:800;letter-spacing:.04em;text-transform:uppercase;color:var(--muted)}
+  .lensbar select{font-family:inherit;font-size:15px;font-weight:600;padding:9px 13px;border:1.5px solid var(--line);border-radius:10px;background:var(--card);color:inherit;min-width:200px}
+  .lensbar .lenshint{font-size:12.5px}
+  .filters{display:flex;flex-direction:column;gap:8px;margin-bottom:12px}
+  .chiprow{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+  .chiprow > .lbl{font-size:12.5px;font-weight:800;letter-spacing:.03em;text-transform:uppercase;color:var(--muted);width:92px;flex:none}
+  .locbox{display:flex;align-items:center;gap:6px;border:1.5px solid var(--line);border-radius:10px;padding:0 10px;background:var(--card);max-width:260px}
+  .locbox input{border:none;outline:none;background:transparent;color:inherit;font-family:inherit;font-size:14px;padding:9px 2px;width:100%}
+
+  .chips{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px;align-items:center}
+  .chip{font-family:inherit;font-size:13px;font-weight:700;padding:7px 13px;border:1.5px solid var(--line);border-radius:99px;background:var(--card);color:inherit;cursor:pointer}
+  .chip.on{background:var(--ink);border-color:var(--ink);color:var(--paper)}
+  .chip .n{opacity:.7;margin-left:4px}
+  .chip.danger:not(.on){border-color:var(--red);color:var(--red)}
+  .opt{font-size:12.5px;color:var(--muted);margin-left:auto;display:flex;gap:6px;align-items:center}
+
+  .group{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);margin-bottom:14px;box-shadow:var(--shadow);overflow:hidden}
+  .ghead{display:flex;align-items:center;gap:10px;padding:13px 16px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+  .ghead h3{margin:0;font-size:16px}
+  .ghead .sub{font-size:13px;color:var(--muted)}
+  .ghead .sp{margin-left:auto}
+  .row{display:grid;grid-template-columns:150px 1.2fr 1.6fr auto;gap:12px;padding:11px 16px;border-bottom:1px solid var(--line);align-items:center;font-size:14px}
+  .row:last-child{border-bottom:none}
+  .when{font-weight:700}
+  .when.overdue{color:var(--red)} .when.today{color:var(--orange)} .when.upcoming{color:var(--teal-dark)}
+  .when small{display:block;font-weight:500;color:var(--muted);font-size:12px}
+  .pill{display:inline-block;font-size:11.5px;font-weight:700;padding:2px 9px;border-radius:99px;background:var(--teal-soft);color:var(--teal-dark);white-space:nowrap}
+  .pill.warn{background:#FFF1DC;color:#B26200} .pill.bad{background:#FCE4E4;color:var(--red)} .pill.ok{background:#E3F6E8;color:#1F7A38}
+  .delbtn{margin-left:10px;border:1px solid var(--line);background:none;color:var(--red);font-size:12.5px;font-weight:600;padding:3px 10px;border-radius:7px;cursor:pointer;font-family:inherit}
+  .delbtn:hover{border-color:var(--red);background:rgba(214,69,69,.08)}
+  .delbtn:disabled{opacity:.5;cursor:default}
+  @media (prefers-color-scheme: dark){ .pill.warn{background:#3a2a10;color:#FFB454} .pill.bad{background:#3b1a1a} .pill.ok{background:#14301b;color:#7CE39A} }
+  .muted{color:var(--muted)} .empty{padding:40px 20px;text-align:center;color:var(--muted)}
+
+  .panel{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:16px;margin-bottom:14px;box-shadow:var(--shadow)}
+  .toolbar{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:14px}
+  select,input[type=date],input[type=number]{font-family:inherit;font-size:14px;padding:9px 12px;border:1.5px solid var(--line);border-radius:10px;background:var(--card);color:inherit}
+  .stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px;margin-bottom:14px}
+  .stat{background:var(--ink);color:#fff;border-radius:12px;padding:13px 15px}
+  .stat .l{font-size:11.5px;color:#9aa7a4;letter-spacing:.06em;text-transform:uppercase}
+  .stat .v{font-size:22px;font-weight:800}
+  .rates{display:flex;gap:12px;align-items:flex-end;flex-wrap:wrap}
+  .rates label{font-size:12px;color:var(--muted);display:flex;flex-direction:column;gap:4px}
+  .rates input{width:110px}
+  .btn{font-family:inherit;font-size:13.5px;font-weight:700;padding:9px 15px;border:none;border-radius:10px;background:var(--teal);color:#fff;cursor:pointer}
+  .btn.ghost{background:none;border:1.5px solid var(--line);color:inherit}
+  .btn:disabled{opacity:.5;cursor:default}
+  .h2{font-size:15px;font-weight:800;margin:18px 0 8px}
+  .jline{padding:10px 16px;border-bottom:1px solid var(--line);font-size:14px}
+  .jline:last-child{border-bottom:none}
+  .jline .t{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+  .jline .det{font-size:12.5px;color:var(--muted);margin-top:3px}
+
+  .rev{display:grid;grid-template-columns:1fr auto;gap:10px;padding:13px 16px;border-bottom:1px solid var(--line);border-left:4px solid transparent}
+  .rev.flagged{border-left-color:var(--orange);background:rgba(247,135,0,.06)}
+  .rev:last-child{border-bottom:none}
+  .rev .top1{display:flex;gap:8px;flex-wrap:wrap;align-items:center;font-size:14px}
+  .rev .note{margin-top:4px;font-size:14px}
+  .rev .meta{margin-top:3px;font-size:12.5px;color:var(--muted)}
+  .rev .eff{font-weight:800}
+  .rev .eff.neg{color:var(--red)} .rev .eff.pos{color:#1F7A38}
+  @media (max-width:760px){ .row{grid-template-columns:1fr} .rev{grid-template-columns:1fr} }
+
+  /* ---- Schedule tab (calendar) ---- */
+  .schedbar{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:14px}
+  .viewtabs{display:flex;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:3px}
+  .viewtabs button{font-family:inherit;font-size:13.5px;font-weight:600;border:none;background:none;color:var(--muted);padding:7px 16px;border-radius:7px;cursor:pointer}
+  .viewtabs button.on{background:var(--teal);color:#fff}
+  .snav{display:flex;align-items:center;gap:8px}
+  .snav button{width:34px;height:34px;border:1px solid var(--line);background:var(--card);border-radius:9px;cursor:pointer;font-size:16px;color:var(--ink);font-family:inherit}
+  .snav button:hover{border-color:var(--teal);color:var(--teal)}
+  .snav .today{width:auto;padding:0 14px;font-size:13px;font-weight:600}
+  .speriod{font-size:18px;font-weight:800;min-width:180px}
+  .schedfilters{margin-left:auto;display:flex;gap:10px;flex-wrap:wrap}
+  .schedfilters select{font-family:inherit;font-size:13.5px;padding:8px 12px;border:1.5px solid var(--line);border-radius:9px;background:var(--card);color:inherit;cursor:pointer}
+  .statrow{display:flex;gap:7px;flex-wrap:wrap;margin-bottom:12px;align-items:center}
+  .schednote{font-size:12.5px;color:var(--muted);margin-bottom:12px}.schednote b{color:var(--ink)}
+  .monthgrid{display:grid;grid-template-columns:repeat(7,1fr);gap:6px;background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:10px;box-shadow:var(--shadow)}
+  .dow{text-align:center;font-size:11px;font-weight:700;letter-spacing:.06em;color:var(--muted);padding:6px 0;text-transform:uppercase}
+  .mcell{min-height:96px;border:1px solid var(--line);border-radius:9px;padding:6px;display:flex;flex-direction:column;gap:3px;background:var(--paper)}
+  .mcell.pad{background:var(--mist);border-color:transparent}
+  .mcell .dn{font-size:12px;font-weight:700;font-variant-numeric:tabular-nums;color:var(--muted)}
+  .mcell.today .dn{background:var(--teal);color:#fff;width:22px;height:22px;border-radius:50%;display:grid;place-items:center}
+  .mjob{font-size:10.5px;padding:2px 5px;border-radius:5px;background:var(--teal-soft);color:var(--teal-dark);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer;border-left:2px solid var(--teal)}
+  .mjob.sUnassigned{border-left-color:var(--red)} .mjob.sAttn{border-left-color:var(--orange)} .mjob.sGood{border-left-color:var(--green)}
+  .mmore{font-size:10px;color:var(--muted);cursor:pointer}
+  .weekgrid{display:grid;grid-template-columns:56px repeat(7,1fr);gap:0;background:var(--card);border:1px solid var(--line);border-radius:var(--radius);overflow:hidden;box-shadow:var(--shadow)}
+  .weekgrid .corner{border-bottom:1px solid var(--line);border-right:1px solid var(--line)}
+  .whead{text-align:center;padding:8px 4px;border-bottom:1px solid var(--line);border-right:1px solid var(--line);font-size:12px}
+  .whead .wd{font-weight:700}.whead .wn{color:var(--muted);font-size:11px}
+  .whead.today .wn{color:var(--teal);font-weight:700}
+  .whour{font-size:10.5px;color:var(--muted);text-align:right;padding:4px 6px 0 0;border-right:1px solid var(--line);border-bottom:1px solid var(--line);font-variant-numeric:tabular-nums}
+  .wslot{border-right:1px solid var(--line);border-bottom:1px solid var(--line);min-height:36px;padding:2px}
+  .wjob{font-size:10px;padding:2px 4px;border-radius:4px;background:var(--teal-soft);color:var(--teal-dark);cursor:pointer;margin-bottom:2px;border-left:2px solid var(--teal);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .wjob.sUnassigned{border-left-color:var(--red)} .wjob.sAttn{border-left-color:var(--orange)} .wjob.sGood{border-left-color:var(--green)}
+  .daywrap{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);overflow:hidden;box-shadow:var(--shadow)}
+  .dayrow{display:grid;grid-template-columns:70px 1fr;border-bottom:1px solid var(--line)}
+  .dayrow:last-child{border-bottom:none}
+  .dhour{padding:10px 12px;font-size:12px;color:var(--muted);border-right:1px solid var(--line);font-variant-numeric:tabular-nums;text-align:right}
+  .dslot{padding:6px;display:flex;flex-direction:column;gap:5px;min-height:44px}
+  .djob{display:flex;align-items:center;gap:10px;padding:9px 12px;border-radius:9px;background:var(--card);border:1px solid var(--line);border-left:3px solid var(--teal);cursor:pointer}
+  .djob:hover{background:var(--mist)}
+  .djob.sUnassigned{border-left-color:var(--red)} .djob.sAttn{border-left-color:var(--orange)} .djob.sGood{border-left-color:var(--green)}
+  .djob .jt{font-weight:600;font-size:14px}
+  .djob .jm{font-size:12.5px;color:var(--muted)}
+  .djob .jright{margin-left:auto;text-align:right}
+  .sbadge{font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.03em;padding:2px 7px;border-radius:99px}
+  .sbadge.sUnassigned{background:color-mix(in srgb,var(--red) 16%,transparent);color:var(--red)}
+  .sbadge.sAttn{background:color-mix(in srgb,var(--orange) 18%,transparent);color:var(--orange)}
+  .sbadge.sGood{background:var(--teal-soft);color:var(--teal-dark)}
+  .sbadge.sOpen{background:color-mix(in srgb,var(--blue) 15%,transparent);color:var(--blue)}
+  @media (max-width:880px){ .schedfilters{width:100%;margin-left:0} .speriod{min-width:auto} }
+  @media (max-width:620px){ .weekgrid,.monthgrid{overflow-x:auto} }
+</style>
+</head>
+<body>
+
+<div class="top">
+  <img class="mark" src="logo/pk-mark.jpg" alt="Pristine Kosher" style="width:38px;height:auto;background:#fff;border-radius:7px;padding:4px 5px;box-sizing:content-box;display:block">
+  <div class="name">PRISTINE <span>KOSHER</span></div>
+  <div class="crumb">Operations console</div>
+  <div class="pageswitch">
+    <a href="dashboard.html">Overview</a>
+    <a href="admin.html" class="here">Operations</a>
+  </div>
+  <div class="navlinks">
+    <a href="dashboard.html">Bookings dashboard</a>
+    <a href="calendar.html">Calendar</a>
+    <a href="route.html">Routes</a>
+    <a href="worker.html">Worker page</a>
+  </div>
+</div>
+
+<div class="page">
+  <div id="blocked" class="panel" style="display:none"><b>This page is for office staff.</b><div class="muted" style="margin-top:6px">You are signed in as a worker. <a href="worker.html">Go to your jobs</a> or <a href="#" id="signout">sign out</a>.</div></div>
+  <div id="app" style="display:none">
+    <div class="lensbar">
+      <label for="workerLens">Worker</label>
+      <select id="workerLens" aria-label="Filter the whole console by worker"><option value="">All workers</option></select>
+      <span class="lenshint muted" id="lensHint"></span>
+      <button id="importWorkiz" class="chip" style="margin-left:auto" title="Pull all customers and their order history from Workiz into this app">Import from Workiz</button>
+      <span id="importMsg" class="muted" style="margin-left:8px"></span>
+    </div>
+    <div class="tabs" id="tabs">
+      <button data-tab="sched">Schedule <span class="badge zero" id="bSched">0</span></button>
+      <button data-tab="open" class="on">Open jobs <span class="badge zero" id="bOpen">0</span></button>
+      <button data-tab="pay">Payments to collect <span class="badge collect zero" id="bPay">0</span></button>
+      <button data-tab="workers">Workers</button>
+      <button data-tab="revs">Revisions to review <span class="badge zero" id="bRevs">0</span></button>
+      <button data-tab="customers">Customers</button>
+    </div>
+    <div id="view"></div>
+  </div>
+</div>
+
+<script>
+const SUPABASE_URL='https://qkgdobpazyoxesyiznus.supabase.co';
+const SUPABASE_KEY='sb_publishable_cjaMPpEPhe-HxUd616SSRg_ShraAso2';
+const $=s=>document.querySelector(s);
+const esc=x=>String(x??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+const cap=x=>x?x.charAt(0).toUpperCase()+x.slice(1):'';
+const H=(extra)=>Object.assign({apikey:SUPABASE_KEY,Authorization:`Bearer ${localStorage.getItem('pk_staff_token')||SUPABASE_KEY}`},extra||{});
+const usd=n=>'$'+(Math.round((+n||0)*100)/100).toFixed(2);
+const d0=n=>'$'+Math.round(+n||0);
+const todayStr=()=>{const d=new Date();return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;};
+const dlabel=d=>d?new Date(d+'T00:00:00').toLocaleDateString(undefined,{weekday:'short',month:'short',day:'numeric'}):'No date';
+const tlabel=t=>{ if(!t||!/^\d/.test(t)) return t||''; let [h,m]=t.split(':').map(Number); return `${h%12||12}:${String(m).padStart(2,'0')} ${h>=12?'PM':'AM'}`; };
+const PAYN={zelle:'Zelle',cash:'Cash',check:'Check',unpaid:'Didn’t pay yet'};
+
+let workers=[], openJobs=[], revisions=[], revBooking={};   // revBooking: booking_id -> {customer_name, job_number, service_date}
+let tab='open', chip='all', asg='all', wf='', showDoneNoWorker=false, revFilter='unreviewed';   // asg: all|assigned|unassigned; wf: the top-bar worker lens — a worker id, or '' for all workers; applies to every tab
+let locQuery='';          // location search text (open jobs)
+let collectJobs=[];       // filed jobs that still owe the office money
+let filedJobs=[];         // ALL filed jobs, every worker, newest first (feeds Schedule status filters)
+let filedQuery='';        // (retained) search text for the filed-jobs list helper
+// Schedule tab state
+let schedView='month';                 // day | week | month
+let schedCursor=new Date();            // the date the calendar is centered on
+let schedStatus={unassigned:true,open:true,good:true,attn:true};  // which status chips are on
+let schedMarket='';                    // location filter (market)
+let selWorker='', wDate=todayStr(), wData=null, staffEmail='';
+
+/* ---------- data ---------- */
+let loadFailed=false;   // set when any read fails, so we never show a false "all clear"
+let loadDiag=[];        // TEMP: records what failed, shown on the page for diagnosis
+async function get(path){
+  const short = path.split('?')[0];
+  try{
+    const r=await fetch(`${SUPABASE_URL}/rest/v1/${path}`,{headers:H()});
+    if(r.ok) return await r.json();
+    loadDiag.push(`${short} → HTTP ${r.status}`);
+  }catch(e){ loadDiag.push(`${short} → ${e.name}: ${e.message}`); }
+  loadFailed=true; return [];
+}
+async function loadAll(){
+  loadFailed=false;
+  const cols='id,job_number,customer_name,phone,address,market,service_area,base,size,sink_count,island,island_count,addons,service_date,time_slot,status,assigned_worker_id,estimate,adjustment,discount_type,discount_value,deposit_paid,balance_charged,cash_collected,offline_paid,workiz_job_id';
+  const [w,o,r,f]=await Promise.all([
+    get('workers?select=id,name,phone,hourly_rate,drive_rate,status&order=name.asc'),
+    get(`bookings?select=${cols}&filed_at=is.null&status=neq.declined&order=service_date.asc`),
+    get('job_revisions?select=*&order=created_at.desc&limit=500'),
+    // ALL filed jobs, newest first — used by the Filed/Schedule views AND to derive
+    // the "payments to collect" list below (so we don't fetch filed jobs twice).
+    get(`bookings?select=${cols},filed_at,payment_method,paid_in_full,pay_total,fix_request,fix_requested_at&filed_at=not.is.null&order=filed_at.desc&limit=500`)
+  ]);
+  workers=w; openJobs=o; revisions=r; filedJobs=f||[];
+  // Payments to collect = filed jobs not fully paid that still owe money.
+  collectJobs=(filedJobs||[]).filter(j=>j.paid_in_full!==true && owedOf(j)>0);
+  const ids=[...new Set(r.map(x=>x.booking_id))];
+  revBooking={};
+  for(let i=0;i<ids.length;i+=40){   // small batches: one huge list would make the web address too long
+    (await get(`bookings?select=id,customer_name,job_number,service_date&id=in.(${ids.slice(i,i+40).join(',')})`)).forEach(b=>revBooking[b.id]=b);
+  }
+  renderBadges();
+}
+function renderBadges(){
+  syncLens();
+  // badges count what the current worker lens shows (so they match the lists)
+  const inLens=id=>!wf||id===wf;
+  const n=revisions.filter(r=>!r.reviewed_at&&inLens(r.worker_id)).length;
+  $('#bRevs').textContent=n; $('#bRevs').classList.toggle('zero',n===0);
+  const nPay=collectJobs.filter(j=>inLens(j.assigned_worker_id)).length;
+  $('#bPay').textContent=nPay; $('#bPay').classList.toggle('zero',nPay===0);
+  const overdue=visibleOpen().filter(j=>bucket(j)==='overdue'&&inLens(j.assigned_worker_id)).length;
+  $('#bOpen').textContent=overdue; $('#bOpen').classList.toggle('zero',overdue===0);
+  // Schedule badge counts filed jobs that need attention (fix request, money owed, or unreviewed change) within the lens.
+  const nAttn=filedJobs.filter(j=>inLens(j.assigned_worker_id)&&(j.fix_request||owedOf(j)>0||hasUnreviewedRev(j.id))).length;
+  const bS=$('#bSched'); if(bS){ bS.textContent=nAttn; bS.classList.toggle('zero',nAttn===0); }
+}
+// Keep the top-bar worker dropdown's options and selection in step with the loaded workers.
+function syncLens(){
+  const sel=$('#workerLens'); if(!sel) return;
+  const want='<option value="">All workers</option>'+workers.map(w=>`<option value="${esc(w.id)}">${esc(w.name)}</option>`).join('');
+  if(sel.dataset.sig!==want){ sel.innerHTML=want; sel.dataset.sig=want; }
+  sel.value=wf;
+  const hint=$('#lensHint'); if(hint) hint.textContent = wf ? 'Showing one worker across every tab.' : '';
+}
+const workerName=id=>(workers.find(w=>w.id===id)||{}).name||'Unknown worker';
+
+/* ---------- open jobs ---------- */
+function bucket(j){ const t=todayStr(); if(!j.service_date||j.service_date>t) return 'upcoming'; return j.service_date<t?'overdue':'today'; }
+function jobTotal(j){
+  let t=Number(j.estimate||0);
+  if(j.discount_type==='percent') t=t*(1-(j.discount_value||0)/100); else if(j.discount_type==='amount') t=t-(j.discount_value||0);
+  return Math.max(0,Math.round(t+Number(j.adjustment||0)));
+}
+const owedOf=j=>Math.max(0,jobTotal(j)-(+j.deposit_paid||0)-(+j.balance_charged||0)-(+j.offline_paid||0)-(+j.cash_collected||0));
+function svc(b){
+  if(b.base==='sinks') return `Sinks · ${b.sink_count||'?'}`;
+  // Collapse repeated add-ons into "name ×N".
+  const counts={}; (b.addons||[]).forEach(a=>counts[a]=(counts[a]||0)+1);
+  const x=Object.keys(counts).map(a=>counts[a]>1?`${a} ×${counts[a]}`:a);
+  if(b.island){ const q=Number(b.island_count||1)||1; x.push(`${b.island} island${q>1?` ×${q}`:''}`); }
+  return `Counters ${b.size||''}${x.length?' + '+x.join(', '):''}`;
+}
+function visibleOpen(){
+  return openJobs.filter(j=>showDoneNoWorker||!(j.status==='done'&&!j.assigned_worker_id));
+}
+function renderOpen(){
+  const base=visibleOpen(), hidden=openJobs.length-base.length;
+  // 1) narrow by worker / assigned-or-not, 2) then by time chip (counts on the chips reflect step 1)
+  const q=locQuery.trim().toLowerCase();
+  const scoped=base.filter(j=> (wf ? j.assigned_worker_id===wf : asg==='assigned' ? !!j.assigned_worker_id : asg==='unassigned' ? !j.assigned_worker_id : true)
+    && (!q || `${jobArea(j)} ${j.address||''}`.toLowerCase().includes(q)));
+  const cnt={all:scoped.length,overdue:scoped.filter(j=>bucket(j)==='overdue').length,today:scoped.filter(j=>bucket(j)==='today').length,
+    upcoming:scoped.filter(j=>bucket(j)==='upcoming').length};
+  const nAssigned=base.filter(j=>j.assigned_worker_id).length, nOpenBy=id=>base.filter(j=>j.assigned_worker_id===id).length;
+  const list=scoped.filter(j=>chip==='all'||bucket(j)===chip);
+  const groups=new Map();
+  list.forEach(j=>{ const k=j.assigned_worker_id||''; if(!groups.has(k)) groups.set(k,[]); groups.get(k).push(j); });
+  const keys=[...groups.keys()].sort((a,b)=>a===''?1:b===''?-1:workerName(a).localeCompare(workerName(b)));
+  const chipBtn=(k,label,cls='')=>`<button class="chip ${cls} ${chip===k?'on':''}" data-chip="${k}">${label}<span class="n">${cnt[k]}</span></button>`;
+  const asgBtn=(k,label,n)=>`<button class="chip ${asg===k?'on':''}" data-asg="${k}">${label}<span class="n">${n}</span></button>`;
+  // When the top-bar lens has a worker, the Assignment row is meaningless (every job shown is theirs), so hide it.
+  const assignmentRow = wf ? '' : `<div class="chiprow"><span class="lbl">Assignment</span>${asgBtn('all','All jobs',base.length)}${asgBtn('assigned','Assigned',nAssigned)}${asgBtn('unassigned','Not assigned',base.length-nAssigned)}</div>`;
+  $('#view').innerHTML=`<div class="filters">
+      <div class="chiprow"><span class="lbl">When</span>${chipBtn('all','All open')}${chipBtn('overdue','Overdue','danger')}${chipBtn('today','Today')}${chipBtn('upcoming','Upcoming')}</div>
+      ${assignmentRow}
+      <div class="chiprow"><span class="lbl">Location</span><span class="locbox">🔎 <input id="locSearch" placeholder="Search city or address" value="${esc(locQuery)}"></span>
+        <label class="opt" style="margin-left:0"><input type="checkbox" id="showDone" ${showDoneNoWorker?'checked':''}> Show Done jobs with no worker${hidden&&!showDoneNoWorker?` (${hidden} hidden)`:''}</label></div>
+    </div>`
+    +(keys.length?keys.map(k=>{
+      const js=groups.get(k), od=js.filter(j=>bucket(j)==='overdue').length, w=workers.find(x=>x.id===k);
+      return `<div class="group" data-group="${esc(k||'none')}"><div class="ghead"><h3>${k?esc(workerName(k)):'Unassigned'}</h3>
+        <span class="sub">${js.length} open${od?` · <b style="color:var(--red)">${od} overdue</b>`:''}</span>
+        ${w&&w.phone?`<a class="sp" href="tel:${esc(w.phone.replace(/[^0-9]/g,''))}">${esc(w.phone)}</a>`:''}
+        ${k?`<a ${w&&w.phone?'':'class="sp"'} href="#" data-openworker="${esc(k)}">View worker →</a>`:''}</div>`
+        +js.map(j=>{ const b=bucket(j); return `<div class="row" data-job="${esc(j.id)}">
+          <div class="when ${b}">${b==='overdue'?'Overdue':b==='today'?'Today':'Upcoming'}<small>${esc(dlabel(j.service_date))}${j.time_slot?' · '+esc(tlabel(j.time_slot)):''}</small></div>
+          <div><b>${j.job_number?`#${esc(j.job_number)} `:''}${esc(j.customer_name)}</b><div class="muted" style="font-size:12.5px">${esc(jobArea(j))}</div></div>
+          <div>${esc(svc(j))}<div class="muted" style="font-size:12.5px">${owedOf(j)>0?`${d0(owedOf(j))} still owed · `:''}<span class="pill ${j.status==='done'?'ok':''}">${esc(j.status==='done'?'Done in Workiz':(j.status||''))}</span></div></div>
+          <div><a href="dashboard.html#booking=${encodeURIComponent(j.id)}">Open →</a>
+            <button class="delbtn" data-deljob="${esc(j.id)}" title="Delete this job">Delete</button></div></div>`; }).join('')+`</div>`;
+    }).join(''):(loadFailed?'':((chip!=='all'||wf||asg!=='all')?`<div class="empty">No open jobs match these filters.</div>`:`<div class="empty">🎉 No open jobs. Everything is filed.</div>`)));
+}
+
+/* ---------- workers ---------- */
+function revRowHtml(r,showWorker){
+  const b=revBooking[r.booking_id]||{}, eff=Number(r.price_effect||0);
+  const kind={removed:'Not done',added:'Added',repriced:'Price changed'}[r.kind]||r.kind;
+  const price=r.kind==='removed'?`was ${d0(r.standard_price)}`:`standard ${d0(r.standard_price)} → charged ${d0(r.charged_price)}`;
+  return `<div class="rev ${r.flagged?'flagged':''}" data-rev="${esc(r.id)}"><div>
+      <div class="top1"><span class="pill ${r.kind==='removed'?'warn':''}">${esc(kind)}</span><b>${esc(r.item_label||r.item_key)}</b>
+        <span class="muted">${price}</span><span class="eff ${eff<0?'neg':'pos'}">${eff<0?'−':'+'}${d0(Math.abs(eff))}</span>
+        ${r.flagged?'<span class="pill warn">⚑ price differs from standard</span>':''}
+        ${r.workiz_sync==='error'?'<span class="pill bad">Workiz not updated</span>':r.workiz_sync==='pending'?'<span class="pill warn">Workiz pending</span>':''}</div>
+      <div class="note">“${esc(r.note)}”</div>
+      <div class="meta">${showWorker?esc(workerName(r.worker_id))+' · ':''}${b.job_number?`#${esc(b.job_number)} `:''}${esc(b.customer_name||'')}${b.service_date?' · job on '+esc(dlabel(b.service_date)):''} · changed ${esc(new Date(r.created_at).toLocaleString())}
+        ${r.reviewed_at?` · <b>Reviewed${r.reviewed_by?' by '+esc(r.reviewed_by):''} ${esc(new Date(r.reviewed_at).toLocaleDateString())}</b>`:''}</div>
+      </div><div>${r.reviewed_at?'':`<button class="btn" data-reviewed="${esc(r.id)}">Reviewed</button>`}
+        ${b&&r.booking_id?`<div style="margin-top:6px"><a href="dashboard.html#booking=${encodeURIComponent(r.booking_id)}">Job →</a></div>`:''}</div></div>`;
+}
+async function loadWorkerData(){
+  if(!selWorker){ wData=null; return; }
+  const [day,filed,allFiled]=await Promise.all([
+    get(`bookings?select=*&assigned_worker_id=eq.${selWorker}&service_date=eq.${wDate}&order=time_slot.asc`),
+    get(`bookings?select=*&assigned_worker_id=eq.${selWorker}&filed_at=not.is.null&order=filed_at.desc&limit=100`),
+    get(`bookings?select=pay_total&assigned_worker_id=eq.${selWorker}&filed_at=not.is.null`)
+  ]);
+  wData={day,filed,earned:Math.round(allFiled.reduce((t,x)=>t+Number(x.pay_total||0),0)*100)/100,filedCount:allFiled.length};
+}
+function payDetail(j){
+  const bits=[`kitchen ${j.work_minutes||0} min × $${j.rate_kitchen_used??'?'}/h = ${usd(j.pay_kitchen)}`,`driving ${j.drive_minutes||0} min × $${j.rate_drive_used??'?'}/h = ${usd(j.pay_drive)}`];
+  if(+j.gas) bits.push(`gas ${usd(j.gas)}`); if(+j.tolls) bits.push(`tolls ${usd(j.tolls)}`);
+  return bits.join(' · ');
+}
+function renderWorkers(){
+  const w=workers.find(x=>x.id===selWorker);
+  let html=`<div class="toolbar"><select id="wSel"><option value="">Choose a worker…</option>${workers.map(x=>`<option value="${esc(x.id)}" ${x.id===selWorker?'selected':''}>${esc(x.name)}</option>`).join('')}</select>
+    <input type="date" id="wDate" value="${esc(wDate)}"></div>`;
+  if(!w||!wData){ $('#view').innerHTML=html+`<div class="empty">Pick a worker to see their jobs, earnings, rates and changes.</div>`; return; }
+  const open=openJobs.filter(j=>j.assigned_worker_id===w.id), od=open.filter(j=>bucket(j)==='overdue').length;
+  const mine=revisions.filter(r=>r.worker_id===w.id);
+  html+=`<div class="stats"><div class="stat"><div class="l">Earned (filed jobs)</div><div class="v" id="wEarned">${usd(wData.earned)}</div></div>
+      <div class="stat"><div class="l">Jobs filed</div><div class="v">${wData.filedCount}</div></div>
+      <div class="stat"><div class="l">Open jobs</div><div class="v" style="${od?'color:#FF8A8A':''}">${open.length}${od?` <span style="font-size:13px">(${od} overdue)</span>`:''}</div></div>
+      <div class="stat"><div class="l">Unreviewed changes</div><div class="v">${mine.filter(r=>!r.reviewed_at).length}</div></div></div>
+    <div class="panel"><div class="h2" style="margin-top:0">Pay rates</div><div class="rates">
+      <label>Kitchen rate ($/hour)<input type="number" id="rK" min="0" max="500" step="0.5" value="${esc(w.hourly_rate??30)}"></label>
+      <label>Driving rate ($/hour)<input type="number" id="rD" min="0" max="500" step="0.5" value="${esc(w.drive_rate??25)}"></label>
+      <button class="btn" id="saveRates">Save rates</button><span id="rateMsg" class="muted"></span></div>
+      <div class="muted" style="font-size:12.5px;margin-top:8px">New rates apply to jobs filed from now on. Jobs already filed keep the pay that was locked in.</div></div>
+    <div class="h2">${esc(w.name)}’s jobs on ${esc(dlabel(wDate))}</div><div class="group" id="wDay">`
+    +(wData.day.length?wData.day.map(j=>{ const rv=revisions.filter(r=>r.booking_id===j.id);
+      return `<div class="jline" data-wjob="${esc(j.id)}"><div class="t"><b>${j.job_number?`#${esc(j.job_number)} `:''}${esc(j.customer_name)}</b><span class="muted">${esc(tlabel(j.time_slot))}</span>
+        <span class="pill ${j.filed_at?'ok':'warn'}">${j.filed_at?'Filed':'Open'}</span>${j.filed_at?`<b>${usd(j.pay_total)}</b>`:''}
+        ${rv.length?`<span class="pill warn">${rv.length} change${rv.length>1?'s':''}</span>`:''}<a href="dashboard.html#booking=${encodeURIComponent(j.id)}" style="margin-left:auto">Open →</a></div>
+        <div class="det">${esc(svc(j))}${j.filed_at?` · paid by: ${esc(PAYN[j.payment_method]||j.payment_method||'—')} · ${esc(payDetail(j))}`:` · ${d0(owedOf(j))} still owed`}</div></div>`; }).join('')
+      :`<div class="empty">No jobs assigned on this date.</div>`)+`</div>
+    <div class="h2">Recently filed (last 100)</div><div class="group" id="wFiled">`
+    +(wData.filed.length?wData.filed.map(j=>`<div class="jline"><div class="t"><b>${j.job_number?`#${esc(j.job_number)} `:''}${esc(j.customer_name)}</b><span class="muted">${esc(dlabel(j.service_date))}</span><b style="margin-left:auto">${usd(j.pay_total)}</b></div><div class="det">${esc(payDetail(j))}</div></div>`).join(''):`<div class="empty">Nothing filed yet.</div>`)+`</div>
+    <div class="h2">Everything ${esc(w.name)} changed on site</div><div class="group" id="wRevs">`
+    +(mine.length?mine.map(r=>revRowHtml(r,false)).join(''):`<div class="empty">No changes.</div>`)+`</div>`;
+  $('#view').innerHTML=html;
+}
+
+/* ---------- payments to collect ---------- */
+/* Filed jobs where money is still owed — the worker marked "didn't pay yet" or took only part.
+   The secretary records how it was finally paid (Zelle/cash/check/card charged elsewhere). */
+function renderCollect(){
+  const q=locQuery.trim().toLowerCase();
+  const list=collectJobs.filter(j=>(!wf||j.assigned_worker_id===wf)&&(!q||`${jobArea(j)} ${j.address||''}`.toLowerCase().includes(q)));
+  const total=list.reduce((s,j)=>s+owedOf(j),0);
+  $('#view').innerHTML=`<div class="chips"><span class="locbox">🔎 <input id="locSearch" placeholder="Search location — city or address" value="${esc(locQuery)}"></span>
+      <span class="muted" style="font-size:13px;margin-left:auto">${list.length} job${list.length===1?'':'s'} · <b style="color:var(--blue)">${d0(total)} to collect</b></span></div>
+    <div class="group">`
+    +(list.length?list.map(j=>{
+      const owed=owedOf(j), w=workers.find(x=>x.id===j.assigned_worker_id);
+      const how=j.payment_method==='unpaid'?'Worker marked “didn’t pay yet”':`Partly paid (${esc(PAYN[j.payment_method]||j.payment_method||'—')})`;
+      return `<div class="collectrow" data-pay-row="${esc(j.id)}">
+        <div class="when"><span class="pill" style="background:var(--blue);color:#fff">To collect</span><small style="display:block;color:var(--muted);margin-top:3px">${esc(dlabel(j.service_date))}</small></div>
+        <div><b>${j.job_number?`#${esc(j.job_number)} `:''}${esc(j.customer_name)}</b>
+          <div class="muted" style="font-size:12.5px">${esc(jobArea(j))}${w?` · ${esc(w.name)}`:''}</div>
+          <div class="muted" style="font-size:12px;margin-top:2px">${how}</div></div>
+        <div><span class="owed">${d0(owed)} owed</span>
+          <div class="recbox" style="margin-top:6px">
+            <select data-rec-method><option value="zelle">Zelle</option><option value="cash">Cash</option><option value="check">Check</option><option value="card">Card charged</option></select>
+            <input type="number" data-rec-amount min="0" step="1" value="${owed}" aria-label="Amount">
+            <button class="btn" data-rec-go="${esc(j.id)}">Record payment</button>
+            <span class="recmsg muted" style="font-size:12px"></span>
+          </div></div>
+        <div><a href="dashboard.html#booking=${encodeURIComponent(j.id)}">Open →</a></div>
+      </div>`;
+    }).join(''):(loadFailed?'':`<div class="empty">✓ Nothing to collect. Every filed job is paid.</div>`))
+    +`</div>`;
+}
+async function recordCollect(id, btn){
+  const row=btn.closest('[data-pay-row]'), msg=row.querySelector('.recmsg');
+  const method=row.querySelector('[data-rec-method]').value;
+  const amt=Number(row.querySelector('[data-rec-amount]').value);
+  if(!(amt>0)){ msg.textContent='Enter an amount.'; msg.style.color='var(--orange)'; return; }
+  btn.disabled=true;
+  const j=collectJobs.find(x=>x.id===id);
+  // "card" here means a card charged outside this app; record it as offline so totals + Workiz stay right.
+  const newOffline=(+j.offline_paid||0)+amt;
+  const r=await fetch(`${SUPABASE_URL}/rest/v1/bookings?id=eq.${id}`,{method:'PATCH',headers:H({'Content-Type':'application/json',Prefer:'return=minimal'}),body:JSON.stringify({offline_paid:newOffline,offline_method:method})});
+  if(!r.ok){ btn.disabled=false; msg.textContent='Could not save — try again.'; msg.style.color='var(--orange)'; return; }
+  j.offline_paid=newOffline; j.offline_method=method;
+  // mirror to Workiz (fire-and-forget); if it now covers the job, finalizeIfPaid there marks it Done
+  fetch(`${SUPABASE_URL}/functions/v1/workiz-push-payment`,{method:'POST',headers:H({'Content-Type':'application/json'}),body:JSON.stringify({booking_id:id,event:'offline',amount:amt,method})}).catch(()=>{});
+  if(owedOf(j)<=0) collectJobs=collectJobs.filter(x=>x.id!==id);   // fully collected → leave the list
+  renderBadges(); render();
+}
+
+/* ---------- schedule (calendar) ---------- */
+const MONTHS=['January','February','March','April','May','June','July','August','September','October','November','December'];
+const DOW=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
+const pad2=n=>String(n).padStart(2,'0');
+const ymd=d=>`${d.getFullYear()}-${pad2(d.getMonth()+1)}-${pad2(d.getDate())}`;
+const parseYMD=s=>{const [y,m,dd]=s.split('-').map(Number);return new Date(y,m-1,dd);};
+// Does this booking have an on-site change the office hasn't reviewed yet?
+function hasUnreviewedRev(id){ return revisions.some(r=>r.booking_id===id&&!r.reviewed_at); }
+// One status per job: unassigned | open | good | attn.
+function jobStatus(j){
+  if(!j.filed_at) return j.assigned_worker_id ? 'open' : 'unassigned';
+  if(j.fix_request || owedOf(j)>0 || hasUnreviewedRev(j.id)) return 'attn';
+  return 'good';
+}
+const STATUS_CLASS={unassigned:'sUnassigned',open:'sOpen',good:'sGood',attn:'sAttn'};
+const STATUS_LABEL={unassigned:'Unassigned',open:'Open',good:'Filed ✓',attn:'Needs attention'};
+// All jobs for the calendar = open jobs + filed jobs, de-duped by id.
+function schedAll(){
+  const map=new Map();
+  openJobs.forEach(j=>map.set(j.id,j));
+  filedJobs.forEach(j=>{ if(!map.has(j.id)) map.set(j.id,j); });
+  return [...map.values()];
+}
+// The location we group/filter a job by: the Workiz service area if we have it,
+// else fall back to the old market text (for jobs not yet synced from Workiz).
+function jobArea(j){ return j.service_area || j.market || ''; }
+function schedVisible(){
+  return schedAll().filter(j=>{
+    if(!j.service_date) return false;
+    if(schedMarket && jobArea(j)!==schedMarket) return false;
+    if(wf && j.assigned_worker_id!==wf) return false;   // top-bar worker lens
+    const st=jobStatus(j);
+    return schedStatus[st];
+  });
+}
+function jobChipClass(j){ return STATUS_CLASS[jobStatus(j)]||'sGood'; }
+function renderSched(){
+  const w=workers; // for name lookups (workerName uses `workers`)
+  // location options — built from the Workiz service area (fallback: market)
+  const markets=[...new Set(schedAll().map(j=>jobArea(j)).filter(Boolean))].sort();
+  const marketSel=`<select id="schedMarket"><option value="">All locations</option>`
+    +markets.map(m=>`<option value="${esc(m)}" ${m===schedMarket?'selected':''}>${esc(m)}</option>`).join('')+`</select>`;
+  const vtab=(k,l)=>`<button data-sv="${k}" class="${schedView===k?'on':''}">${l}</button>`;
+  const stChip=(k,l)=>`<button class="chip ${schedStatus[k]?'on':''}" data-sstatus="${k}">${l}</button>`;
+  let html=`<div class="schedbar">
+      <div class="viewtabs" id="schedViewTabs">${vtab('day','Day')}${vtab('week','Week')}${vtab('month','Month')}</div>
+      <div class="snav"><button id="schedPrev" aria-label="Previous">‹</button><button class="today" id="schedToday">Today</button><button id="schedNext" aria-label="Next">›</button></div>
+      <div class="speriod" id="schedPeriod">—</div>
+      <div class="schedfilters">${marketSel}</div>
+    </div>
+    <div class="statrow"><span class="lbl" style="font-size:12.5px;font-weight:800;letter-spacing:.03em;text-transform:uppercase;color:var(--muted)">Show</span>
+      ${stChip('unassigned','Unassigned')}${stChip('open','Open / upcoming')}${stChip('good','Filed — all good')}${stChip('attn','Filed — needs attention')}</div>
+    <div class="schednote" id="schedNote"></div>
+    <div id="schedArea"></div>`;
+  $('#view').innerHTML=html;
+  drawSched();
+}
+function drawSched(){
+  document.querySelectorAll('#schedViewTabs button').forEach(b=>b.classList.toggle('on',b.dataset.sv===schedView));
+  if(schedView==='month') schedMonth();
+  else if(schedView==='week') schedWeek();
+  else schedDay();
+  const vis=schedVisible();
+  const attn=vis.filter(j=>jobStatus(j)==='attn').length, un=vis.filter(j=>jobStatus(j)==='unassigned').length;
+  $('#schedNote').innerHTML=`Showing <b>${vis.length}</b> job${vis.length===1?'':'s'}${schedMarket?` in ${esc(schedMarket)}`:''}${wf?` for ${esc(workerName(wf))}`:''}`
+    +`${un?` · <b style="color:var(--red)">${un} unassigned</b>`:''}${attn?` · <b style="color:var(--orange)">${attn} need attention</b>`:''}.`;
+}
+function jobHref(j){ return `dashboard.html#booking=${encodeURIComponent(j.id)}`; }
+function schedShift(dir){
+  if(schedView==='month') schedCursor.setMonth(schedCursor.getMonth()+dir);
+  else if(schedView==='week') schedCursor.setDate(schedCursor.getDate()+7*dir);
+  else schedCursor.setDate(schedCursor.getDate()+dir);
+  schedCursor=new Date(schedCursor); drawSched();
+}
+function schedMonth(){
+  const y=schedCursor.getFullYear(), m=schedCursor.getMonth();
+  $('#schedPeriod').textContent=`${MONTHS[m]} ${y}`;
+  const first=new Date(y,m,1), startPad=first.getDay(), days=new Date(y,m+1,0).getDate();
+  const byDay={}; schedVisible().forEach(j=>{ (byDay[j.service_date]=byDay[j.service_date]||[]).push(j); });
+  let html='<div class="monthgrid">'+DOW.map(d=>`<div class="dow">${d}</div>`).join('');
+  for(let i=0;i<startPad;i++) html+='<div class="mcell pad"></div>';
+  const todayS=ymd(new Date());
+  for(let d=1;d<=days;d++){
+    const key=ymd(new Date(y,m,d));
+    const jobs=(byDay[key]||[]).sort((a,b)=>(a.time_slot||'').localeCompare(b.time_slot||''));
+    html+=`<div class="mcell ${key===todayS?'today':''}"><div class="dn">${d}</div>`;
+    jobs.slice(0,3).forEach(j=>html+=`<a class="mjob ${jobChipClass(j)}" href="${jobHref(j)}">${esc(tlabel(j.time_slot))} ${esc(j.customer_name||'')}</a>`);
+    if(jobs.length>3) html+=`<div class="mmore" data-schedday="${key}">+${jobs.length-3} more</div>`;
+    html+='</div>';
+  }
+  html+='</div>';
+  $('#schedArea').innerHTML=html;
+}
+function schedWeek(){
+  const start=new Date(schedCursor); start.setDate(start.getDate()-start.getDay());
+  const end=new Date(start); end.setDate(end.getDate()+6);
+  $('#schedPeriod').textContent=`${MONTHS[start.getMonth()].slice(0,3)} ${start.getDate()} – ${MONTHS[end.getMonth()].slice(0,3)} ${end.getDate()}`;
+  const todayS=ymd(new Date());
+  const days=[...Array(7)].map((_,i)=>{const d=new Date(start);d.setDate(d.getDate()+i);return d;});
+  const byCell={}; schedVisible().forEach(j=>{ const h=(j.time_slot||'08:00').split(':')[0]; const k=`${j.service_date}_${h}`; (byCell[k]=byCell[k]||[]).push(j); });
+  let html='<div class="weekgrid"><div class="corner"></div>';
+  days.forEach(d=>html+=`<div class="whead ${ymd(d)===todayS?'today':''}"><div class="wd">${DOW[d.getDay()]}</div><div class="wn">${MONTHS[d.getMonth()].slice(0,3)} ${d.getDate()}</div></div>`);
+  for(let h=8;h<=22;h++){
+    html+=`<div class="whour">${tlabel(pad2(h)+':00')}</div>`;
+    days.forEach(d=>{
+      const jobs=(byCell[`${ymd(d)}_${pad2(h)}`]||[]);
+      html+='<div class="wslot">'+jobs.map(j=>`<a class="wjob ${jobChipClass(j)}" href="${jobHref(j)}">${esc(j.customer_name||'')}</a>`).join('')+'</div>';
+    });
+  }
+  html+='</div>';
+  $('#schedArea').innerHTML=html;
+}
+function schedDay(){
+  $('#schedPeriod').textContent=`${DOW[schedCursor.getDay()]}, ${MONTHS[schedCursor.getMonth()]} ${schedCursor.getDate()}`;
+  const key=ymd(schedCursor);
+  const jobs=schedVisible().filter(j=>j.service_date===key).sort((a,b)=>(a.time_slot||'').localeCompare(b.time_slot||''));
+  if(!jobs.length){ $('#schedArea').innerHTML='<div class="daywrap"><div class="empty">No jobs on this day. Use ‹ › to change the date.</div></div>'; return; }
+  const byHour={}; jobs.forEach(j=>{ const h=(j.time_slot||'08:00').split(':')[0]; (byHour[h]=byHour[h]||[]).push(j); });
+  let html='<div class="daywrap">';
+  for(let h=8;h<=22;h++){
+    const list=byHour[pad2(h)]||[]; if(!list.length) continue;
+    html+=`<div class="dayrow"><div class="dhour">${tlabel(pad2(h)+':00')}</div><div class="dslot">`;
+    list.forEach(j=>{ const st=jobStatus(j);
+      html+=`<a class="djob ${STATUS_CLASS[st]}" href="${jobHref(j)}">
+        <div><div class="jt">${esc(tlabel(j.time_slot))} · ${j.job_number?`#${esc(j.job_number)} `:''}${esc(j.customer_name||'')}</div>
+        <div class="jm">${esc(jobArea(j))} · ${esc(svc(j))}${j.assigned_worker_id?` · ${esc(workerName(j.assigned_worker_id))}`:''}</div></div>
+        <div class="jright"><span class="sbadge ${STATUS_CLASS[st]}">${STATUS_LABEL[st]}</span></div></a>`;
+    });
+    html+='</div></div>';
+  }
+  html+='</div>';
+  $('#schedArea').innerHTML=html;
+}
+
+/* ---------- filed jobs (all workers) ---------- */
+/* Every job a worker has filed/closed, newest first. Jobs where the worker
+   tapped "request a fix" show a flag; staff can clear it once handled. */
+function renderFiled(){
+  const q=filedQuery.trim().toLowerCase();
+  const list=filedJobs.filter(j=>(!wf||j.assigned_worker_id===wf)
+    && (!q || `${j.job_number||''} ${j.customer_name||''} ${jobArea(j)} ${dlabel(j.service_date)} ${workerName(j.assigned_worker_id)}`.toLowerCase().includes(q)));
+  const nFix=list.filter(j=>j.fix_request).length;
+  $('#view').innerHTML=`<div class="chips"><span class="locbox">🔎 <input id="filedSearch" placeholder="Search name, job #, city, worker or date" value="${esc(filedQuery)}"></span>
+      <span class="muted" style="font-size:13px;margin-left:auto">${list.length} filed job${list.length===1?'':'s'}${nFix?` · <b style="color:var(--orange)">${nFix} fix request${nFix===1?'':'s'}</b>`:''}</span></div>
+    <div class="group">`
+    +(list.length?list.map(j=>{
+      const w=workers.find(x=>x.id===j.assigned_worker_id);
+      return `<div class="row ${j.fix_request?'':''}" data-job="${esc(j.id)}"${j.fix_request?' style="border-left:3px solid var(--orange)"':''}>
+        <div class="when"><small style="color:var(--muted)">Filed ${esc(dlabel((j.filed_at||'').slice(0,10)))}</small><br><small style="color:var(--muted)">Job ${esc(dlabel(j.service_date))}</small></div>
+        <div><b>${j.job_number?`#${esc(j.job_number)} `:''}${esc(j.customer_name)}</b>
+          <div class="muted" style="font-size:12.5px">${esc(jobArea(j))}${w?` · ${esc(w.name)}`:''}</div>
+          ${j.fix_request?`<div class="muted" style="font-size:12.5px;color:var(--orange);margin-top:3px">⚑ Fix requested: “${esc(j.fix_request)}”</div>`:''}</div>
+        <div>${esc(svc(j))}<div class="muted" style="font-size:12.5px">paid by: ${esc(PAYN[j.payment_method]||j.payment_method||'—')}${j.pay_total!=null?` · pay ${usd(j.pay_total)}`:''}</div></div>
+        <div><a href="dashboard.html#booking=${encodeURIComponent(j.id)}">Open →</a>${j.fix_request?`<div style="margin-top:6px"><button class="btn" data-clearfix="${esc(j.id)}">Mark handled</button></div>`:''}</div>
+      </div>`;
+    }).join(''):(loadFailed?'':`<div class="empty">No filed jobs${q||wf?' match this search.':' yet.'}</div>`))
+    +`</div>`;
+}
+async function clearFix(id,btn){
+  if(btn) btn.disabled=true;
+  const r=await fetch(`${SUPABASE_URL}/rest/v1/bookings?id=eq.${id}`,{method:'PATCH',headers:H({'Content-Type':'application/json',Prefer:'return=minimal'}),body:JSON.stringify({fix_request:null,fix_requested_at:null})});
+  if(!r.ok){ if(btn) btn.disabled=false; alert('Could not clear that flag — please try again.'); return; }
+  const j=filedJobs.find(x=>x.id===id); if(j){ j.fix_request=null; j.fix_requested_at=null; }
+  renderBadges(); render();
+}
+
+/* ---------- delete a job (DB delete + cancel in Workiz) ---------- */
+async function deleteJob(id, btn){
+  const j=(openJobs||[]).find(x=>x.id===id)||(filedJobs||[]).find(x=>x.id===id)||{};
+  const paid=(+j.deposit_paid||0)+(+j.balance_charged||0)+(+j.offline_paid||0)+(+j.cash_collected||0);
+  const who=j.customer_name||'this job';
+  let msg=`Delete the job for ${who}?\n\nThis removes it from your Operations page and cancels it in Workiz. This cannot be undone.`;
+  if(paid>0) msg+=`\n\n⚠️ ${d0(paid)} was already collected on this job. Deleting does NOT refund it — refund the customer separately in Stripe if needed.`;
+  if(!confirm(msg)) return;
+  if(btn){ btn.disabled=true; btn.textContent='Deleting…'; }
+  let res; try{
+    res=await fetch(`${SUPABASE_URL}/functions/v1/delete-job`,{method:'POST',headers:H({'Content-Type':'application/json'}),body:JSON.stringify({booking_id:id})}).then(r=>r.json());
+  }catch(e){ res={ok:false,error:'No connection — please try again.'}; }
+  if(!res||!res.ok){ if(btn){ btn.disabled=false; btn.textContent='Delete'; } alert('Could not delete the job: '+((res&&res.error)||'unknown error')); return; }
+  // remove locally and redraw
+  openJobs=(openJobs||[]).filter(x=>x.id!==id); filedJobs=(filedJobs||[]).filter(x=>x.id!==id);
+  const note = res.workiz==='canceled' ? ' (also canceled in Workiz)' : res.workiz==='error' ? ' — but Workiz could not be updated; cancel it there manually' : '';
+  renderBadges(); render();
+  alert(`Deleted the job for ${res.customer_name||who}${note}.`);
+}
+
+/* ---------- revisions ---------- */
+function renderRevs(){
+  const f={unreviewed:r=>!r.reviewed_at,flagged:r=>r.flagged,all:()=>true}[revFilter];
+  const lens=r=>!wf||r.worker_id===wf;
+  const list=revisions.filter(r=>f(r)&&lens(r)), n=revisions.filter(r=>!r.reviewed_at&&lens(r)).length;
+  const b=(k,l)=>`<button class="chip ${revFilter===k?'on':''}" data-rf="${k}">${l}</button>`;
+  $('#view').innerHTML=`<div class="chips">${b('unreviewed',`Unreviewed (${n})`)}${b('flagged','Flagged prices only')}${b('all','All')}</div>
+    <div class="group" id="revList">${list.length?list.map(r=>revRowHtml(r,true)).join(''):`<div class="empty">${revFilter==='unreviewed'?'✓ Nothing waiting for review.':'No changes to show.'}</div>`}</div>`;
+}
+async function markReviewed(id){
+  const now=new Date().toISOString();
+  const r=await fetch(`${SUPABASE_URL}/rest/v1/job_revisions?id=eq.${id}`,{method:'PATCH',headers:H({'Content-Type':'application/json',Prefer:'return=minimal'}),body:JSON.stringify({reviewed_at:now,reviewed_by:staffEmail||'office'})});
+  if(!r.ok){ alert('Could not mark that as reviewed. Please try again.'); return; }
+  const row=revisions.find(x=>x.id===id); if(row){ row.reviewed_at=now; row.reviewed_by=staffEmail||'office'; }
+  renderBadges(); render();
+}
+
+/* ---------- customers ---------- */
+let custCache=null, custQuery='';
+/* ---------- phone booking ---------- */
+// Pricing mirrors the website (index-onepage.html). Keep in sync with catalog.ts.
+const PB_PRICE={counters:{small:230,medium:265,large:300},sinks:{1:100,2:155,3:185},island:{small:30,large:50},addon:{stovetop:50,warming:40,microwave:25,oven:10,lomi:65}};
+const PB_FLAT={small:275,medium:300,large:350};
+const PB_ADDONS=[['stovetop','Stovetop'],['warming','Warming drawer'],['microwave','Microwave'],['oven','Oven'],['lomi','Lomi cooktop mat']];
+function pbIsPesach(d){ if(!d) return false; const mo=Number(d.slice(5,7)); return mo===3||mo===4; }
+function pbAddonPrice(a,n){ if(n<=0) return 0; if(a==='stovetop') return 50+25*(n-1); return (PB_PRICE.addon[a]||0)*n; }
+function pbPrice(b,d){
+  if(!pbIsPesach(d)){ return b.size?(PB_FLAT[b.size]||0):0; }
+  let t=0;
+  if(b.base==='counters'&&b.size) t+=PB_PRICE.counters[b.size]||0;
+  if(b.base==='sinks'&&b.sink_count) t+=PB_PRICE.sinks[b.sink_count]||0;
+  if(b.island){ const q=b.island_count||1; t+=q*(PB_PRICE.island[b.island]||0); }
+  const counts={}; (b.addons||[]).forEach(a=>counts[a]=(counts[a]||0)+1);
+  Object.keys(counts).forEach(a=>t+=pbAddonPrice(a,counts[a]));
+  return t;
+}
+let pb=null;
+function pbBlank(){ return {customer_id:null,customer_name:'',phone:'',email:'',address:'',base:'counters',size:'medium',sink_count:1,island:'',island_count:1,addons:[],date:'',notes:'',discount:0,last_price:null,last_date:null}; }
+// Final price = calculated price minus the dollar discount, never below 0.
+function pbFinal(b,d){ return Math.max(0, pbPrice(b,d) - (Number(b.discount)||0)); }
+function renderPhoneBooking(){
+  const v=$('#view');
+  const pes=pbIsPesach(pb.date);
+  const est=pbPrice(pb,pb.date);
+  const fin=pbFinal(pb,pb.date);
+  const addonChip=(k,l)=>{ const n=pb.addons.filter(x=>x===k).length;
+    return `<div style="display:flex;align-items:center;justify-content:space-between;padding:7px 2px;border-bottom:1px solid var(--line)">
+      <span>${l}${k==='stovetop'?' <span class="muted" style="font-size:12px">(1st $50, extra $25)</span>':''}</span>
+      <select data-pbaddon="${k}" style="padding:5px 8px;border:1.5px solid var(--line);border-radius:7px;font-family:inherit">
+        ${[0,1,2,3].map(i=>`<option value="${i}" ${n===i?'selected':''}>${i}</option>`).join('')}</select></div>`; };
+  v.innerHTML=`<div class="panel" style="max-width:640px">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px">
+      <h2 style="margin:0;font-size:19px">New phone booking</h2>
+      <button class="chip" data-pbclose>← Back to customers</button>
+    </div>
+    <div id="pbPickWrap" style="margin-bottom:14px">
+      <label class="muted" style="font-size:13px">Customer</label>
+      ${pb.customer_id||pb.customer_name?`
+        <div style="display:flex;justify-content:space-between;align-items:center;padding:10px;border:1.5px solid var(--line);border-radius:9px">
+          <div><b>${esc(pb.customer_name||'New customer')}</b><div class="muted" style="font-size:13px">${esc(pb.phone||'')} ${esc(pb.email||'')}</div></div>
+          <button class="chip" data-pbclear>Change</button></div>
+        ${pb.last_price!=null?`<div class="muted" style="font-size:12.5px;margin-top:6px">📋 Last booking: $${pb.last_price}${pb.last_date?` on ${new Date(pb.last_date+'T00:00').toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'})}`:''}</div>`:''}`:`
+        <input id="pbCustSearch" placeholder="Search a customer, or type a new name…" autocomplete="off" style="width:100%;padding:9px 12px;border:1.5px solid var(--line);border-radius:9px;font-size:14px;font-family:inherit">
+        <div id="pbCustResults"></div>
+        <button class="chip" data-pbnew style="margin-top:8px">+ New customer (not in list)</button>`}
+    </div>
+    ${(pb.customer_id||pb.customer_name)?`
+      <div id="pbNewFields" style="${pb.customer_id?'display:none':''}margin-bottom:14px;display:grid;gap:8px">
+        <input data-pbf="customer_name" value="${esc(pb.customer_name)}" placeholder="Name" style="padding:9px 12px;border:1.5px solid var(--line);border-radius:9px;font-family:inherit">
+        <input data-pbf="phone" value="${esc(pb.phone)}" placeholder="Phone" style="padding:9px 12px;border:1.5px solid var(--line);border-radius:9px;font-family:inherit">
+        <input data-pbf="email" value="${esc(pb.email)}" placeholder="Email (needed to send the deposit link)" style="padding:9px 12px;border:1.5px solid var(--line);border-radius:9px;font-family:inherit">
+        <input data-pbf="address" value="${esc(pb.address)}" placeholder="Address" style="padding:9px 12px;border:1.5px solid var(--line);border-radius:9px;font-family:inherit">
+      </div>
+      <label class="muted" style="font-size:13px">Kashering date</label>
+      <input type="date" data-pbf="date" value="${esc(pb.date)}" style="width:100%;padding:9px 12px;border:1.5px solid var(--line);border-radius:9px;font-family:inherit;margin-bottom:6px">
+      <div class="muted" style="font-size:12.5px;margin-bottom:14px">${pb.date?(pes?'📅 Pesach season — per-item pricing':'📅 Off-season — flat price by size'):'Pick a date to set pricing'}</div>
+
+      <label class="muted" style="font-size:13px">Kitchen</label>
+      <div style="display:flex;gap:8px;margin:6px 0 12px">
+        <button class="chip ${pb.base==='counters'?'on':''}" data-pbbase="counters">Counters + sinks</button>
+        <button class="chip ${pb.base==='sinks'?'on':''}" data-pbbase="sinks">Sinks only</button>
+      </div>
+      ${pb.base==='counters'?`
+        <label class="muted" style="font-size:13px">Size</label>
+        <div style="display:flex;gap:8px;margin:6px 0 12px">
+          ${['small','medium','large'].map(s=>`<button class="chip ${pb.size===s?'on':''}" data-pbsize="${s}">${s==='medium'?'Standard':cap(s)}</button>`).join('')}
+        </div>`:`
+        <label class="muted" style="font-size:13px">How many sinks</label>
+        <div style="display:flex;gap:8px;margin:6px 0 12px">
+          ${[1,2,3].map(n=>`<button class="chip ${pb.sink_count===n?'on':''}" data-pbsink="${n}">${n}</button>`).join('')}
+        </div>`}
+      ${(pb.base==='counters'&&pes)?`
+        <label class="muted" style="font-size:13px">Island (optional)</label>
+        <div style="display:flex;gap:8px;align-items:center;margin:6px 0 12px;flex-wrap:wrap">
+          <button class="chip ${!pb.island?'on':''}" data-pbisland="">None</button>
+          <button class="chip ${pb.island==='small'?'on':''}" data-pbisland="small">Small</button>
+          <button class="chip ${pb.island==='large'?'on':''}" data-pbisland="large">Large</button>
+          ${pb.island?`<select data-pbislandqty style="padding:7px 10px;border:1.5px solid var(--line);border-radius:7px;font-family:inherit">${[1,2,3].map(i=>`<option value="${i}" ${pb.island_count===i?'selected':''}>×${i}</option>`).join('')}</select>`:''}
+        </div>`:''}
+      ${pes?`<label class="muted" style="font-size:13px">Add-ons</label><div style="margin:6px 0 12px">${PB_ADDONS.map(([k,l])=>addonChip(k,l)).join('')}</div>`:`<div class="muted" style="font-size:12.5px;margin-bottom:12px">Off-season is a flat price — no add-ons.</div>`}
+
+      <textarea data-pbf="notes" placeholder="Notes (optional)" style="width:100%;min-height:52px;padding:9px 12px;border:1.5px solid var(--line);border-radius:9px;font-family:inherit;margin-bottom:12px">${esc(pb.notes)}</textarea>
+
+      <div style="padding:14px;background:var(--teal-soft);border-radius:10px;margin-bottom:14px">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+          <span>Price</span><span style="font-weight:600">$${est}</span>
+        </div>
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+          <span>Discount ($ off)</span>
+          <span>$<input type="number" min="0" step="1" data-pbf="discount" value="${pb.discount?pb.discount:''}" placeholder="0" style="width:72px;padding:5px 8px;border:1.5px solid var(--line);border-radius:7px;font-family:inherit;text-align:right"></span>
+        </div>
+        <div style="display:flex;justify-content:space-between;align-items:center;border-top:1px solid var(--line);padding-top:8px">
+          <span style="font-weight:700">Final total</span><span id="pbFinalAmt" style="font-size:22px;font-weight:800">$${fin}</span>
+        </div>
+      </div>
+      <button id="pbSubmit" class="chip" style="width:100%;background:var(--teal);color:#fff;border-color:var(--teal);font-size:16px;padding:12px">Create booking & send deposit link</button>
+      <div id="pbMsg" class="muted" style="margin-top:10px;text-align:center"></div>
+      <div id="pbLinkBox" style="margin-top:12px"></div>
+    `:''}
+  </div>`;
+  const cs=$('#pbCustSearch'); if(cs){ cs.oninput=pbSearchCustomers; cs.focus(); }
+}
+let pbSearchTimer=null;
+function pbSearchCustomers(){
+  const q=$('#pbCustSearch').value.trim(); const box=$('#pbCustResults'); if(!box) return;
+  clearTimeout(pbSearchTimer);
+  if(q.length<2){ box.innerHTML=''; return; }
+  pbSearchTimer=setTimeout(async()=>{
+    const r=await fetch(`${SUPABASE_URL}/rest/v1/customers?select=id,full_name,phone,email,address&or=(full_name.ilike.*${encodeURIComponent(q)}*,phone.ilike.*${encodeURIComponent(q)}*,email.ilike.*${encodeURIComponent(q)}*)&limit=8`,{headers:H()});
+    const rows=await r.json().catch(()=>[]);
+    pbResults={}; rows.forEach(c=>pbResults[c.id]=c); // cache for click lookup
+    box.innerHTML=rows.length?rows.map(c=>`<button type="button" class="pbpickbtn" data-pbpick="${esc(c.id)}" style="display:block;width:100%;text-align:left;margin-top:6px;padding:9px 12px;border:1.5px solid var(--line);border-radius:9px;background:var(--card);cursor:pointer;font-family:inherit;font-size:14px">${esc(c.full_name||'—')} <span class="muted">· ${esc(c.phone||'')} ${esc(c.email||'')}</span></button>`).join(''):`<div class="muted" style="margin-top:6px;font-size:13px">No match. Use "+ New customer" to add them.</div>`;
+    // Attach the pick handler DIRECTLY. Use pointerdown (fires before blur/scroll
+    // steals the tap on mobile) and guard each step so an error can't hide it.
+    box.querySelectorAll('.pbpickbtn').forEach(b=>{
+      const pick=(ev)=>{
+        if(ev){ ev.preventDefault(); ev.stopPropagation(); }
+        const c=pbResults[b.dataset.pbpick]; if(!c) return;
+        pb.customer_id=c.id; pb.customer_name=c.full_name||''; pb.phone=c.phone||''; pb.email=c.email||''; pb.address=c.address||'';
+        renderPhoneBooking();
+        pbPrefillLastOrder(c.id); // fetch last order, then re-render (best-effort)
+      };
+      b.addEventListener('pointerdown', pick);
+      b.addEventListener('click', pick);
+    });
+  },250);
+}
+let pbResults={};
+async function pbSubmit(){
+  const msg=$('#pbMsg'), btn=$('#pbSubmit');
+  if(!pb.customer_name){ msg.textContent='Add a customer name first.'; return; }
+  if(!pb.email){ msg.textContent='Add an email — the deposit link is emailed to the customer.'; return; }
+  if(!pb.date){ msg.textContent='Pick a kashering date.'; return; }
+  btn.disabled=true; btn.textContent='Creating…'; msg.textContent='';
+  const est=pbPrice(pb,pb.date);
+  const rec={
+    customer_name:pb.customer_name, phone:pb.phone||'', email:pb.email, address:pb.address||'',
+    base:pb.base, size:pb.base==='counters'?pb.size:null, sink_count:pb.base==='sinks'?pb.sink_count:null,
+    island:(pb.base==='counters'&&pbIsPesach(pb.date))?pb.island||null:null,
+    island_count:pb.island?pb.island_count:null,
+    addons:pbIsPesach(pb.date)?pb.addons:[], service_date:pb.date, estimate:est, notes:pb.notes||'',
+    discount_type:(Number(pb.discount)>0)?'amount':null, discount_value:(Number(pb.discount)>0)?Number(pb.discount):null,
+    status:'new', source:'phone'
+  };
+  // 1) create the booking
+  let ins; try{
+    ins=await fetch(`${SUPABASE_URL}/rest/v1/bookings`,{method:'POST',headers:H({'Content-Type':'application/json',Prefer:'return=representation'}),body:JSON.stringify(rec)}).then(r=>r.json());
+  }catch(e){ ins=null; }
+  const booking=Array.isArray(ins)?ins[0]:ins;
+  if(!booking||!booking.id){ btn.disabled=false; btn.textContent='Create booking & send deposit link'; msg.textContent='Could not save the booking. '+((ins&&ins.message)||''); return; }
+  // 2) push to Workiz
+  try{ await fetch(`${SUPABASE_URL}/functions/v1/workiz-push-job`,{method:'POST',headers:H({'Content-Type':'application/json'}),body:JSON.stringify({booking_id:booking.id})}); }catch(_){}
+  // 3) create + email the deposit link
+  let link; try{
+    link=await fetch(`${SUPABASE_URL}/functions/v1/stripe-pay`,{method:'POST',headers:H({'Content-Type':'application/json'}),body:JSON.stringify({action:'deposit_link',booking_id:booking.id})}).then(r=>r.json());
+  }catch(e){ link=null; }
+  btn.disabled=false; btn.textContent='Create booking & send deposit link';
+  const box=$('#pbLinkBox');
+  if(link&&link.ok&&link.checkout_url){
+    msg.innerHTML=`✓ Booked. Deposit link emailed to ${esc(pb.email)}.`;
+    if(box) box.innerHTML=`
+      <div style="padding:12px;border:1.5px solid var(--teal);border-radius:10px;background:#fff">
+        <div class="muted" style="font-size:12.5px;margin-bottom:6px">Pay link ($100 deposit) — copy & text/WhatsApp it:</div>
+        <div style="display:flex;gap:8px;align-items:center">
+          <input id="pbPayLink" readonly value="${esc(link.checkout_url)}" style="flex:1;min-width:0;padding:8px 10px;border:1.5px solid var(--line);border-radius:8px;font-family:inherit;font-size:13px">
+          <button class="chip" id="pbCopyLink" style="white-space:nowrap">Copy</button>
+        </div>
+      </div>`;
+  }else{
+    msg.textContent='Booking saved and sent to Workiz, but the deposit link failed: '+((link&&link.error)||'unknown')+'. You can resend from the booking.';
+    if(box) box.innerHTML='';
+  }
+}
+
+async function pbPrefillLastOrder(customerId){
+  // Pull the most recent order and pre-fill items (editable). Best-effort.
+  try{
+    const r=await fetch(`${SUPABASE_URL}/rest/v1/customer_orders?customer_id=eq.${customerId}&select=scheduled,total,line_items&order=scheduled.desc&limit=1`,{headers:H()});
+    const o=(await r.json())[0];
+    if(o){ pb.last_price=o.total!=null?Math.round(o.total):null; pb.last_date=o.scheduled?String(o.scheduled).slice(0,10):null; }
+    const items=o&&Array.isArray(o.line_items)?o.line_items:[];
+    if(items.length){
+      // map Workiz item names back onto our pickers (best-effort by keyword)
+      const addons=[];
+      items.forEach(li=>{
+        const nm=(li.name||'').toLowerCase(), q=Number(li.quantity)||1;
+        if(nm.includes('stovetop')) for(let i=0;i<q;i++) addons.push('stovetop');
+        else if(nm.includes('warming')) for(let i=0;i<q;i++) addons.push('warming');
+        else if(nm.includes('microwave')) for(let i=0;i<q;i++) addons.push('microwave');
+        else if(nm.includes('oven')) for(let i=0;i<q;i++) addons.push('oven');
+        else if(nm.includes('lomi')) for(let i=0;i<q;i++) addons.push('lomi');
+        else if(nm.includes('island')){ pb.island=nm.includes('large')?'large':'small'; pb.island_count=q; }
+        else if(nm.includes('sink')&&!nm.includes('counter')){ pb.base='sinks'; pb.sink_count=Math.min(3,q)||1; }
+        else if(nm.includes('counter')){ pb.base='counters'; pb.size=nm.includes('large')?'large':nm.includes('studio')||nm.includes('small')?'small':'medium'; }
+      });
+      pb.addons=addons;
+    }
+  }catch(_){}
+  renderPhoneBooking();
+}
+
+async function renderCustomers(){
+  const v=$('#view');
+  v.innerHTML=`<div class="panel">
+    <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px">
+      <input id="custSearch" placeholder="Search name, phone or email…" value="${esc(custQuery)}" style="flex:1;min-width:220px;padding:9px 12px;border:1.5px solid var(--line);border-radius:9px;font-size:14px;font-family:inherit">
+      <span id="custCount" class="muted"></span>
+      <button id="newPhoneBooking" class="chip" style="background:var(--teal);color:#fff;border-color:var(--teal)">+ New phone booking</button>
+    </div>
+    <div id="custList" class="muted">Loading…</div>
+  </div>`;
+  const inp=$('#custSearch');
+  inp.oninput=()=>{ custQuery=inp.value; drawCustList(); };
+  inp.focus(); inp.setSelectionRange(inp.value.length,inp.value.length);
+  if(!custCache){
+    // pull a page of customers (newest first). We fetch up to 1000 for the list.
+    const r=await fetch(`${SUPABASE_URL}/rest/v1/customers?select=id,full_name,phone,email,city,state&order=created_at.desc&limit=1000`,{headers:H({Prefer:'count=exact'})});
+    custCache=await r.json().catch(()=>[]);
+    const cr=r.headers.get('content-range')||''; custTotal=cr.split('/')[1]||custCache.length;
+  }
+  drawCustList();
+}
+let custTotal='';
+function drawCustList(){
+  const list=$('#custList'), cnt=$('#custCount'); if(!list) return;
+  const q=custQuery.trim().toLowerCase();
+  const rows=(custCache||[]).filter(c=>!q||[c.full_name,c.phone,c.email].some(x=>(x||'').toLowerCase().includes(q)));
+  cnt.textContent=`${custTotal||rows.length} total`+(q?` · ${rows.length} match`:'');
+  if(!rows.length){ list.innerHTML=`<div class="muted" style="padding:14px 0">No customers${q?' match that search':' yet'}.</div>`; return; }
+  list.innerHTML=`<div style="display:flex;flex-direction:column">`+rows.slice(0,300).map(c=>`
+    <button class="custrow" data-custid="${esc(c.id)}" style="all:unset;cursor:pointer;display:flex;justify-content:space-between;gap:12px;padding:10px 4px;border-top:1px solid var(--line)">
+      <div><div style="font-weight:600">${esc(c.full_name||'—')} <span class="muted" style="font-weight:400;font-size:12px">— tap for orders</span></div>
+        <div class="muted" style="font-size:13px">${esc([c.city,c.state].filter(Boolean).join(', ')||'')}</div></div>
+      <div style="text-align:right;font-size:13px">
+        <div>${esc(c.phone||'')}</div><div class="muted">${esc(c.email||'')}</div></div>
+    </button>
+    <div id="orders-${esc(c.id)}" class="custorders" style="display:none;padding:4px 10px 12px;background:#fafbfb;border-top:1px dashed var(--line)"></div>`).join('')+`</div>`+(rows.length>300?`<div class="muted" style="margin-top:10px">Showing first 300 — narrow your search to see others.</div>`:'');
+}
+
+async function toggleCustomerOrders(id){
+  const box=document.getElementById('orders-'+id); if(!box) return;
+  if(box.style.display!=='none'){ box.style.display='none'; return; }
+  box.style.display='block';
+  if(box.dataset.loaded){ return; }
+  box.innerHTML=`<span class="muted">Loading orders…</span>`;
+  const r=await fetch(`${SUPABASE_URL}/rest/v1/customer_orders?customer_id=eq.${id}&select=scheduled,total,line_items&order=scheduled.desc`,{headers:H()});
+  const orders=await r.json().catch(()=>[]);
+  box.dataset.loaded='1';
+  if(!orders.length){ box.innerHTML=`<span class="muted">No past orders on file.</span>`; return; }
+  box.innerHTML=orders.map(o=>{
+    const items=Array.isArray(o.line_items)&&o.line_items.length
+      ? o.line_items.map(li=>`${esc(li.name||'item')}${li.quantity>1?' ×'+li.quantity:''}`).join(', ')
+      : '—';
+    const dt=o.scheduled?new Date(o.scheduled).toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'}):'—';
+    return `<div style="padding:6px 0;border-bottom:1px solid var(--line)">
+      <div style="font-size:13px"><b>${dt}</b>${o.total?` · $${Math.round(o.total)}`:''}</div>
+      <div class="muted" style="font-size:12.5px">${items}</div></div>`;
+  }).join('');
+}
+
+/* ---------- shell ---------- */
+function render(){
+  document.querySelectorAll('#tabs button').forEach(b=>b.classList.toggle('on',b.dataset.tab===tab));
+  if(tab==='sched') renderSched(); else if(tab==='open') renderOpen(); else if(tab==='pay') renderCollect(); else if(tab==='workers') renderWorkers(); else if(tab==='customers') renderCustomers(); else renderRevs();
+  if(loadFailed) $('#view').insertAdjacentHTML('afterbegin',`<div id="loadWarn" class="panel" style="border-color:var(--red);color:var(--red)"><b>Some information could not be loaded.</b> What you see may be incomplete — please reload the page. If it keeps happening, sign out and back in.${loadDiag.length?`<div style="margin-top:10px;font-family:monospace;font-size:12px;white-space:pre-wrap">DIAG:\n${loadDiag.map(x=>esc(x)).join('\n')}</div>`:''}</div>`);
+}
+$('#tabs').addEventListener('click',async e=>{ const b=e.target.closest('button'); if(!b) return; tab=b.dataset.tab; if(tab==='workers'&&selWorker&&!wData) await loadWorkerData(); render(); });
+$('#view').addEventListener('click',async e=>{
+  const t=e.target.closest('button,a'); if(!t) return;
+  if(t.dataset.chip){ chip=t.dataset.chip; render(); }
+  else if(t.dataset.asg){ asg=t.dataset.asg; wf=''; render(); }
+  else if(t.dataset.rf){ revFilter=t.dataset.rf; render(); }
+  else if(t.dataset.reviewed){ markReviewed(t.dataset.reviewed); }
+  else if(t.dataset.recGo){ recordCollect(t.dataset.recGo, t); }
+  else if(t.dataset.clearfix){ clearFix(t.dataset.clearfix, t); }
+  else if(t.dataset.sv){ schedView=t.dataset.sv; drawSched(); }
+  else if(t.id==='schedPrev'){ schedShift(-1); }
+  else if(t.id==='schedNext'){ schedShift(1); }
+  else if(t.id==='schedToday'){ schedCursor=new Date(); drawSched(); }
+  else if(t.dataset.sstatus){ schedStatus[t.dataset.sstatus]=!schedStatus[t.dataset.sstatus]; t.classList.toggle('on',schedStatus[t.dataset.sstatus]); drawSched(); }
+  else if(t.dataset.schedday){ schedCursor=parseYMD(t.dataset.schedday); schedView='day'; drawSched(); }
+  else if(t.dataset.openworker){ e.preventDefault(); selWorker=t.dataset.openworker; tab='workers'; await loadWorkerData(); render(); }
+  else if(t.dataset.deljob){ deleteJob(t.dataset.deljob, t); }
+  else if(t.dataset.custid){ toggleCustomerOrders(t.dataset.custid); }
+  else if(t.id==='newPhoneBooking'){ pb=pbBlank(); renderPhoneBooking(); }
+  else if(t.dataset.pbclose!==undefined){ pb=null; render(); }
+  else if(t.dataset.pbclear!==undefined){ pb.customer_id=null; pb.customer_name=''; pb.phone=''; pb.email=''; pb.address=''; renderPhoneBooking(); }
+  else if(t.dataset.pbnew!==undefined){ pb.customer_name=' '; renderPhoneBooking(); setTimeout(()=>{const f=document.querySelector('[data-pbf="customer_name"]'); if(f){f.value='';f.focus();}},0); }
+  else if(t.dataset.pbbase){ pb.base=t.dataset.pbbase; renderPhoneBooking(); }
+  else if(t.dataset.pbsize){ pb.size=t.dataset.pbsize; renderPhoneBooking(); }
+  else if(t.dataset.pbsink){ pb.sink_count=Number(t.dataset.pbsink); renderPhoneBooking(); }
+  else if(t.dataset.pbisland!==undefined){ pb.island=t.dataset.pbisland; if(pb.island&&!pb.island_count)pb.island_count=1; renderPhoneBooking(); }
+  else if(t.id==='pbSubmit'){ pbSubmit(); }
+  else if(t.id==='pbCopyLink'){ const f=$('#pbPayLink'); if(f){ f.select(); try{ navigator.clipboard.writeText(f.value); }catch(_){ document.execCommand('copy'); } t.textContent='Copied!'; setTimeout(()=>{t.textContent='Copy';},1500); } }
+  else if(t.id==='saveRates'){
+    const k=Number($('#rK').value), d=Number($('#rD').value), msg=$('#rateMsg');
+    if(!(k>=0&&k<=500)||!(d>=0&&d<=500)||$('#rK').value===''||$('#rD').value===''){ msg.textContent='Enter rates between 0 and 500.'; msg.style.color='var(--orange)'; return; }
+    t.disabled=true;
+    const r=await fetch(`${SUPABASE_URL}/rest/v1/workers?id=eq.${selWorker}`,{method:'PATCH',headers:H({'Content-Type':'application/json',Prefer:'return=minimal'}),body:JSON.stringify({hourly_rate:k,drive_rate:d})});
+    t.disabled=false;
+    if(r.ok){ const w=workers.find(x=>x.id===selWorker); w.hourly_rate=k; w.drive_rate=d; msg.textContent='Saved ✓'; msg.style.color='var(--green)'; }
+    else { msg.textContent='Could not save — please try again.'; msg.style.color='var(--orange)'; }
+  }
+});
+$('#view').addEventListener('input',e=>{
+  if(e.target.id==='locSearch'){
+    locQuery=e.target.value; const pos=e.target.selectionStart; render();
+    const box=$('#locSearch'); if(box){ box.focus(); try{ box.setSelectionRange(pos,pos); }catch(_){}}
+  }
+  else if(e.target.id==='filedSearch'){
+    filedQuery=e.target.value; const pos=e.target.selectionStart; render();
+    const box=$('#filedSearch'); if(box){ box.focus(); try{ box.setSelectionRange(pos,pos); }catch(_){}}
+  }
+  else if(e.target.dataset&&e.target.dataset.pbf==='discount'){
+    // discount: update the Final total in place (no re-render, keeps focus in the box)
+    pb.discount=Math.max(0,Number(e.target.value)||0);
+    const ft=$('#pbFinalAmt'); if(ft) ft.textContent='$'+pbFinal(pb,pb.date);
+  }
+  else if(e.target.dataset&&e.target.dataset.pbf){
+    // phone-booking text fields: update state without re-render (keep focus)
+    pb[e.target.dataset.pbf]=e.target.value;
+  }
+});
+// Top-bar worker lens: filters every tab at once.
+$('#workerLens').addEventListener('change',e=>{ wf=e.target.value; asg='all'; renderBadges(); render(); });
+// Import from Workiz: pull all customers + their order history into the app.
+$('#importWorkiz').addEventListener('click',async()=>{
+  const btn=$('#importWorkiz'), msg=$('#importMsg');
+  if(!confirm('Import all customers and last year’s orders from Workiz?\n\nThis can take a minute or two. It is safe to run again later — it updates existing customers and never makes duplicates.')) return;
+  btn.disabled=true; btn.textContent='Importing…'; msg.textContent='Working — this can take a minute…';
+  // The server time-boxes each call and runs in two phases (customers, then orders).
+  // Keep calling, following next_phase/next_page it returns, until done.
+  let totalCust=0, totalOrders=0, phase='clients', startPage=1, done=false, guard=0, res;
+  try{
+    while(!done && guard++<200){
+      res=await fetch(`${SUPABASE_URL}/functions/v1/import-customers`,{method:'POST',headers:H({'Content-Type':'application/json'}),body:JSON.stringify({what:'all',phase:phase,start_page:startPage})}).then(r=>r.json());
+      if(!res||!res.ok) break;
+      if(res.scope==='clients') totalCust+=res.imported||0; else totalOrders+=res.imported||0;
+      done=res.done; phase=res.next_phase||phase; startPage=res.next_page||1;
+      msg.textContent=res.scope==='clients'?`Imported ${totalCust} customers…`:`Customers done. Orders: ${totalOrders}…`;
+    }
+  }catch(e){ res={ok:false,error:'Connection dropped — click Import again to continue.'}; }
+  btn.disabled=false; btn.textContent='Import from Workiz';
+  if(!res||!res.ok){ msg.textContent=''; alert('Import stopped: '+((res&&res.error)||'unknown error')+`\n\nSo far: ${totalCust} customers, ${totalOrders} orders. Click Import again to continue.`); return; }
+  custCache=null; // force the Customers tab to reload the fresh list
+  msg.textContent=`${totalCust} customers, ${totalOrders} orders.`;
+  alert(`Import complete.\n\nCustomers: ${totalCust}\nOrders: ${totalOrders}`);
+});
+$('#view').addEventListener('change',async e=>{
+  if(e.target.id==='showDone'){ showDoneNoWorker=e.target.checked; renderBadges(); render(); }
+  else if(e.target.id==='schedMarket'){ schedMarket=e.target.value; drawSched(); }
+  else if(e.target.id==='wSel'){ selWorker=e.target.value; wData=null; await loadWorkerData(); render(); }
+  else if(e.target.id==='wDate'){ wDate=e.target.value||todayStr(); await loadWorkerData(); render(); }
+  else if(e.target.dataset.pbf==='date'){ pb.date=e.target.value; renderPhoneBooking(); }
+  else if(e.target.dataset.pbaddon){ const k=e.target.dataset.pbaddon, n=Number(e.target.value); pb.addons=pb.addons.filter(x=>x!==k); for(let i=0;i<n;i++) pb.addons.push(k); renderPhoneBooking(); }
+  else if(e.target.dataset.pbislandqty!==undefined){ pb.island_count=Number(e.target.value); renderPhoneBooking(); }
+});
+$('#signout').addEventListener('click',e=>{ e.preventDefault(); PKAuth.logout(); });
+
+async function start(){
+  // Staff only: a logged-in WORKER must not use this page (the database also refuses them the data).
+  const isW=await fetch(`${SUPABASE_URL}/rest/v1/rpc/is_worker`,{method:'POST',headers:H({'Content-Type':'application/json'}),body:'{}'});
+  if(!isW.ok||(await isW.json())===true){ $('#blocked').style.display='block'; return; }
+  try{ const u=await (await fetch(`${SUPABASE_URL}/auth/v1/user`,{headers:H()})).json(); staffEmail=u.email||''; }catch(e){}
+  $('#app').style.display='block';
+  await loadAll(); render();
+}
+PKAuth.protect(start);
+</script>
+</body>
+</html>

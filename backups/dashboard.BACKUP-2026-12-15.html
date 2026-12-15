@@ -1,0 +1,1121 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Pristine Kosher — Operations Dashboard</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  :root{
+    --teal:#20A59F; --teal-dark:#178079; --teal-soft:#E3F4F2;
+    --ink:#0A0A0A; --paper:#FFFFFF; --mist:#F4F6F5;
+    --line:#E4E8E7; --muted:#5C6663; --orange:#F78700; --red:#D64545;
+    --green:#2FA84F; --amber:#E8A400; --blue:#3B7DD8;
+    --card:#FFFFFF; --card-hover:#F0FAF9; --radius:14px;
+    --shadow:0 1px 2px rgba(10,10,10,.04),0 8px 24px rgba(10,10,10,.06);
+  }
+  @media (prefers-color-scheme: dark){
+    :root{
+      --teal:#2FBDB6; --teal-dark:#20A59F; --teal-soft:#123330;
+      --ink:#F2F5F4; --paper:#0E1413; --mist:#0A0F0E;
+      --line:#243230; --muted:#9AA7A4; --orange:#FF9D2E; --red:#F26D6D;
+      --green:#4FC26B; --amber:#F0BE3C; --blue:#6AA3F0;
+      --card:#141C1A; --card-hover:#182421;
+      --shadow:0 1px 2px rgba(0,0,0,.4),0 10px 30px rgba(0,0,0,.5);
+    }
+  }
+  :root[data-theme="light"]{--teal:#20A59F;--teal-dark:#178079;--teal-soft:#E3F4F2;--ink:#0A0A0A;--paper:#FFFFFF;--mist:#F4F6F5;--line:#E4E8E7;--muted:#5C6663;--green:#2FA84F;--amber:#E8A400;--blue:#3B7DD8;--red:#D64545;--card:#FFFFFF;--card-hover:#F0FAF9}
+  :root[data-theme="dark"]{--teal:#2FBDB6;--teal-dark:#20A59F;--teal-soft:#123330;--ink:#F2F5F4;--paper:#0E1413;--mist:#0A0F0E;--line:#243230;--muted:#9AA7A4;--green:#4FC26B;--amber:#F0BE3C;--blue:#6AA3F0;--red:#F26D6D;--card:#141C1A;--card-hover:#182421}
+
+  *{box-sizing:border-box}
+  html,body{margin:0}
+  body{background:var(--mist);color:var(--ink);font-family:'Poppins',-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;-webkit-font-smoothing:antialiased;line-height:1.5}
+
+  .top{display:flex;align-items:center;gap:14px;padding:16px 28px;background:var(--ink);color:#fff;position:sticky;top:0;z-index:10}
+  .top .mark{width:40px;height:auto;flex:none}
+  .top .name{font-weight:800;letter-spacing:.12em;font-size:13px}
+  .top .name span{color:var(--teal);font-weight:600}
+  .top .crumb{margin-left:6px;padding-left:16px;border-left:1px solid #2a3432;font-size:13px;color:#9aa7a4}
+  .top .navlinks{margin-left:auto;display:flex;gap:16px;font-size:13px}
+  .top .navlinks a{color:#9aa7a4;text-decoration:none;transition:color .12s}
+  .top .navlinks a:hover{color:#fff}
+  .top .navlinks a.here{color:#fff;font-weight:700;border-bottom:2px solid var(--teal);padding-bottom:2px}
+  .top .pageswitch{display:flex;gap:14px;margin-left:16px;padding-left:16px;border-left:1px solid #2a3432}
+  .top .pageswitch a{color:#9aa7a4;text-decoration:none;font-size:13px;font-weight:600}
+  .top .pageswitch a:hover{color:#fff}
+  .top .pageswitch a.here{color:#fff;border-bottom:2px solid var(--teal);padding-bottom:2px}
+  .top .themebtn{background:none;border:1px solid #2a3432;color:#9aa7a4;border-radius:8px;width:34px;height:34px;cursor:pointer;font-size:15px}
+  @media (max-width:720px){ .top .navlinks{display:none} }
+  .top .themebtn:hover{border-color:var(--teal);color:var(--teal)}
+
+  .page{max-width:1120px;margin:0 auto;padding:24px 28px 60px}
+  h1.ph{font-size:24px;font-weight:800;margin:0 0 18px}
+
+  /* stat tiles */
+  .tiles{display:grid;grid-template-columns:repeat(5,1fr);gap:12px;margin-bottom:26px}
+  .tile{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:15px 16px;position:relative}
+  .tile .n{font-size:26px;font-weight:800;font-variant-numeric:tabular-nums;line-height:1}
+  .tile .l{font-size:12px;color:var(--muted);margin-top:5px}
+  .tile.alert{border-color:var(--orange)}
+  .tile.alert .n{color:var(--orange)}
+  .tile .stripe{position:absolute;left:0;top:12px;bottom:12px;width:3px;border-radius:99px;background:var(--teal)}
+  .tile.alert .stripe{background:var(--orange)}
+
+  .cols{display:grid;grid-template-columns:1fr 1fr;gap:20px}
+  .panel{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);overflow:hidden;box-shadow:var(--shadow)}
+  .phead{display:flex;align-items:center;gap:10px;padding:16px 18px;border-bottom:1px solid var(--line)}
+  .phead h2{font-size:16px;font-weight:800;margin:0}
+  .phead .count{font-size:12px;color:var(--muted);background:var(--mist);border-radius:99px;padding:2px 9px;font-weight:600}
+  .filters{margin-left:auto;display:flex;gap:4px}
+  .filters button{font-family:inherit;font-size:12px;font-weight:600;border:1px solid var(--line);background:var(--card);color:var(--muted);border-radius:8px;padding:5px 10px;cursor:pointer}
+  .filters button.on{background:var(--teal);border-color:var(--teal);color:#fff}
+
+  .rows{max-height:560px;overflow-y:auto}
+  .row{display:flex;align-items:center;gap:12px;padding:13px 18px;border-bottom:1px solid var(--line);cursor:pointer;transition:background .1s}
+  .row:last-child{border-bottom:none}
+  .row:hover{background:var(--card-hover)}
+  .ravatar{width:38px;height:38px;border-radius:10px;background:var(--teal-soft);color:var(--teal-dark);display:grid;place-items:center;font-weight:800;font-size:13px;flex:none}
+  .ravatar.app{background:color-mix(in srgb,var(--blue) 18%,transparent);color:var(--blue)}
+  .rmain{flex:1;min-width:0}
+  .rtitle{font-weight:600;font-size:14.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .rsub{font-size:12.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .rright{text-align:right;flex:none;display:flex;flex-direction:column;align-items:flex-end;gap:4px}
+  .ramt{font-weight:700;font-size:14px;font-variant-numeric:tabular-nums}
+  .pill{font-size:10.5px;font-weight:700;letter-spacing:.03em;padding:3px 9px;border-radius:99px;text-transform:uppercase;white-space:nowrap}
+  .pill.new{background:color-mix(in srgb,var(--blue) 16%,transparent);color:var(--blue)}
+  .pill.needs{background:color-mix(in srgb,var(--amber) 20%,transparent);color:var(--amber)}
+  .pill.review{background:color-mix(in srgb,var(--orange) 18%,transparent);color:var(--orange)}
+  .pill.confirmed,.pill.approved{background:var(--teal-soft);color:var(--teal-dark)}
+  .pill.declined{background:color-mix(in srgb,var(--red) 16%,transparent);color:var(--red)}
+  .pill.pending{background:var(--mist);color:var(--muted)}
+  .syncb{font-size:10.5px;font-weight:600;padding:1px 6px;border-radius:6px;margin-left:6px;white-space:nowrap}
+  .syncb.ok{background:var(--teal-soft);color:var(--teal-dark)}
+  .syncb.err{background:color-mix(in srgb,var(--orange) 16%,transparent);color:var(--orange)}
+  .syncb.pend{background:var(--mist);color:var(--muted)}
+  .attn{width:7px;height:7px;border-radius:50%;background:var(--orange);flex:none}
+
+  .empty{padding:40px 20px;text-align:center;color:var(--muted);font-size:13.5px}
+
+  /* drawer */
+  .scrim{position:fixed;inset:0;background:rgba(10,10,10,.5);display:none;z-index:20}
+  .scrim.open{display:block}
+  .drawer{position:fixed;top:0;right:0;bottom:0;width:min(460px,100%);background:var(--paper);box-shadow:-10px 0 40px rgba(0,0,0,.2);transform:translateX(100%);transition:transform .3s cubic-bezier(.16,1,.3,1);z-index:21;display:flex;flex-direction:column}
+  .drawer.open{transform:none}
+  @media (prefers-reduced-motion:reduce){.drawer{transition:none}}
+  .dhead{display:flex;align-items:flex-start;gap:12px;padding:20px 22px;border-bottom:1px solid var(--line)}
+  .dhead .ravatar{width:44px;height:44px;font-size:15px}
+  .dhead h2{font-size:17px;font-weight:800;margin:0}
+  .dhead .sub{font-size:13px;color:var(--muted);margin-top:2px}
+  .dhead .x{margin-left:auto;background:none;border:none;font-size:22px;color:var(--muted);cursor:pointer;line-height:1}
+  .dbody{padding:18px 22px;overflow-y:auto;flex:1}
+  .drow{display:flex;justify-content:space-between;gap:16px;padding:10px 0;border-bottom:1px solid var(--line);font-size:14px}
+  .drow:last-child{border-bottom:none}
+  .drow .k{color:var(--muted)}
+  .drow .v{font-weight:600;text-align:right}
+  .dsec{font-size:11px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--teal);margin:18px 0 4px}
+  .chips{display:flex;flex-wrap:wrap;gap:5px;justify-content:flex-end}
+  .chip2{font-size:11.5px;background:var(--mist);border:1px solid var(--line);border-radius:7px;padding:2px 8px}
+  .dfoot{padding:16px 22px;border-top:1px solid var(--line);display:flex;gap:10px}
+  .btn{font-family:inherit;font-weight:700;font-size:14px;border-radius:11px;cursor:pointer;padding:12px 18px;border:1.5px solid transparent;flex:1;transition:background .15s,border-color .15s,opacity .15s}
+  .btn.approve{background:var(--teal);color:#fff}
+  .btn.approve:hover{background:var(--teal-dark)}
+  .btn.decline{background:none;color:var(--red);border-color:var(--line)}
+  .btn.decline:hover{border-color:var(--red);background:color-mix(in srgb,var(--red) 8%,transparent)}
+  .btn.secondary{background:none;color:var(--muted);border-color:var(--line)}
+  .btn.secondary:hover{border-color:var(--muted);color:var(--ink)}
+  .resolved{padding:14px 22px;background:var(--teal-soft);color:var(--teal-dark);font-size:13.5px;font-weight:600;text-align:center}
+  .resolved.no{background:color-mix(in srgb,var(--red) 12%,transparent);color:var(--red)}
+
+  @media (max-width:820px){
+    .tiles{grid-template-columns:1fr 1fr}
+    .cols{grid-template-columns:1fr}
+    .page{padding:18px}.top{padding:14px 18px}
+  }
+
+  /* scheduler / assignment UI */
+  .sug-hint{font-size:12px;color:var(--muted);margin:2px 0 8px}
+  .wsug{display:flex;align-items:center;gap:12px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;margin-bottom:7px;background:var(--card)}
+  .wsug.best{border-color:var(--teal);background:var(--teal-soft)}
+  .wsug-info{flex:1;min-width:0}
+  .wsug-name{font-weight:600;font-size:14px}
+  .wsug.best .wsug-name{color:var(--teal-dark)}
+  .wsug-why{font-size:12px;color:var(--muted)}
+  .btn.mini{flex:none;padding:7px 16px;font-size:13px;border-radius:9px}
+  .assigned-now{background:var(--teal-soft);color:var(--teal-dark);border-radius:10px;padding:12px 14px;font-size:14px;display:flex;align-items:center;gap:8px}
+  .assigned-now b{font-weight:700}
+  .mini-btn{margin-left:auto;background:none;border:1px solid var(--teal);color:var(--teal-dark);border-radius:8px;padding:5px 12px;font-size:12.5px;font-weight:600;cursor:pointer;font-family:inherit}
+  .mini-btn:hover{background:var(--teal);color:#fff}
+  .no-match{background:color-mix(in srgb,var(--orange) 12%,transparent);border:1px solid var(--orange);border-radius:10px;padding:12px 14px;font-size:13px;color:var(--muted)}
+  .no-match b{color:var(--ink)}
+  .navbadge[hidden]{display:none}
+  .navbadge{display:inline-block;min-width:18px;padding:0 6px;margin-left:6px;border-radius:99px;background:#F78700;color:#fff;font-size:11.5px;font-weight:800;text-align:center}
+</style>
+</head>
+<body>
+
+<!-- Login gate: covers the page until a staff member is signed in -->
+<div id="loginGate" style="position:fixed;inset:0;z-index:100;background:var(--ink);display:flex;align-items:center;justify-content:center;padding:20px">
+  <div style="background:var(--card);border:1px solid var(--line);border-radius:16px;padding:32px;max-width:360px;width:100%;box-shadow:0 20px 60px rgba(0,0,0,.4)">
+    <img src="logo/pk-logo.jpg" alt="Pristine Kosher" style="display:block;margin:0 auto 16px;width:140px;height:auto">
+    <h2 style="text-align:center;margin:0 0 4px;font-size:19px">Staff sign-in</h2>
+    <p style="text-align:center;color:var(--muted);font-size:13px;margin:0 0 20px">Pristine Kosher operations</p>
+    <input id="loginEmail" type="email" placeholder="Email" autocomplete="username" style="width:100%;padding:12px 14px;border:1.5px solid var(--line);border-radius:10px;font-size:15px;margin-bottom:10px;background:var(--paper);color:var(--ink)">
+    <input id="loginPass" type="password" placeholder="Password" autocomplete="current-password" style="width:100%;padding:12px 14px;border:1.5px solid var(--line);border-radius:10px;font-size:15px;margin-bottom:14px;background:var(--paper);color:var(--ink)">
+    <button id="loginBtn" style="width:100%;padding:13px;background:var(--teal);color:#fff;border:none;border-radius:10px;font-size:15px;font-weight:700;cursor:pointer;font-family:inherit">Sign in</button>
+    <div id="loginErr" style="color:var(--orange);font-size:13px;text-align:center;margin-top:12px;min-height:18px"></div>
+  </div>
+</div>
+
+<div class="top">
+  <img class="mark" src="logo/pk-mark.jpg" alt="Pristine Kosher" style="width:38px;height:auto;background:#fff;border-radius:7px;padding:4px 5px;box-sizing:content-box;display:block">
+  <div class="name">PRISTINE <span>KOSHER</span></div>
+  <div class="crumb">Operations dashboard</div>
+  <div class="pageswitch">
+    <a href="dashboard.html" class="here">Overview</a>
+    <a href="admin.html" id="opsSwitch">Operations<span id="revBadge2" class="navbadge" hidden></span></a>
+  </div>
+  <div id="pkSearchBar" style="margin-left:24px;display:flex;align-items:center;background:rgba(255,255,255,.08);border:1px solid #2a3432;border-radius:9px;overflow:hidden">
+    <span style="padding:0 2px 0 10px;color:#9aa7a4;font-size:13px">🔍</span>
+    <input id="pkSearchInput" placeholder="Find customer…" style="border:none;outline:none;padding:8px 12px 8px 6px;font-size:13px;font-family:inherit;width:150px;background:transparent;color:#fff">
+  </div>
+  <div class="navlinks">
+    <a href="new-booking.html">+ New booking</a>
+    <a href="customers.html">Customers</a>
+    <a href="inbox.html">Text inbox</a>
+    <a href="email-blast.html">Email</a>
+    <a href="calendar.html">Calendar</a>
+    <a href="route.html">Routes</a>
+    <a href="map.html">Map</a>
+  </div>
+  <button class="themebtn" id="theme" title="Switch light / dark" aria-label="Switch theme">◑</button>
+</div>
+
+<div class="page">
+  <h1 class="ph">Today at a glance</h1>
+  <div class="tiles" id="tiles"></div>
+
+  <div class="cols">
+    <!-- Bookings -->
+    <div class="panel">
+      <div class="phead">
+        <h2>Customer bookings</h2><span class="count" id="bkCount">0</span>
+        <div class="filters" id="bkFilters">
+          <button data-f="all" class="on">All</button>
+          <button data-f="attn">Needs action</button>
+        </div>
+      </div>
+      <div class="rows" id="bookings"></div>
+    </div>
+
+    <!-- Applications -->
+    <div class="panel">
+      <div class="phead">
+        <h2>Worker applications</h2><span class="count" id="apCount">0</span>
+        <div class="filters" id="apFilters">
+          <button data-f="all" class="on">All</button>
+          <button data-f="pending">Pending</button>
+        </div>
+      </div>
+      <div class="rows" id="applications"></div>
+    </div>
+  </div>
+
+  <!-- Worker roster + login status -->
+  <div class="panel" style="margin-top:20px">
+    <div class="phead">
+      <h2>Workers &amp; logins</h2><span class="count" id="wkCount">0</span>
+      <div style="margin-left:auto;font-size:12px;color:var(--muted)">Who can sign in to their jobs page</div>
+    </div>
+    <div class="rows" id="workerRoster"><div class="empty">Loading workers…</div></div>
+  </div>
+
+  <!-- Worker roll-up: hours + cash on hand -->
+  <div class="panel" style="margin-top:20px">
+    <div class="phead">
+      <h2>Worker totals</h2><span class="count" id="wrCount">0</span>
+      <div style="margin-left:auto;font-size:12px;color:var(--muted)">Hours worked &amp; cash they’re holding</div>
+    </div>
+    <div class="rows" id="workerRollup"><div class="empty">Loading worker totals…</div></div>
+  </div>
+
+  <!-- Where customers come from -->
+  <div class="panel" style="margin-top:20px">
+    <div class="phead">
+      <h2>Where customers come from</h2>
+      <div style="margin-left:auto;font-size:12px;color:var(--muted)">Marketing sources</div>
+    </div>
+    <div style="padding:16px 18px" id="referralChart"><div class="empty">Loading…</div></div>
+  </div>
+</div>
+
+<!-- Drawer -->
+<div class="scrim" id="scrim"></div>
+<aside class="drawer" id="drawer" aria-label="Details"></aside>
+
+<script>
+/* ---------------- Supabase connection ---------------- */
+const SUPABASE_URL = 'https://qkgdobpazyoxesyiznus.supabase.co';
+const SUPABASE_KEY = 'sb_publishable_cjaMPpEPhe-HxUd616SSRg_ShraAso2';
+/* Writes to protected tables (bookings, applications, workers…) must use the signed-in STAFF login,
+   not the public key — the public key is refused ("permission denied"). */
+const staffAuth = () => `Bearer ${localStorage.getItem('pk_staff_token')||SUPABASE_KEY}`;
+/* Save a change; returns true only if the database accepted it. */
+async function saveOk(url, body){
+  try{
+    const r = await fetch(url,{method:'PATCH',headers:{'Content-Type':'application/json',apikey:SUPABASE_KEY,Authorization:staffAuth(),'Prefer':'return=minimal'},body:JSON.stringify(body)});
+    return r.ok;
+  }catch(e){ return false; }
+}
+
+/* Bookings load from the real database (starts empty, filled by loadBookings). */
+let bookings = [];
+
+/* Turn a raw database row into the shape the dashboard already renders. */
+function fromDb(r){
+  const sizeLabel = r.base==='sinks'
+    ? `Sinks only · ${r.sink_count||'?'} sink${r.sink_count>1?'s':''}`
+    : `Counters + sinks · ${r.size?r.size.charAt(0).toUpperCase()+r.size.slice(1):'—'}`;
+  const names = {stovetop:'Stovetop',warming:'Warming drawer',microwave:'Microwave',oven:'Oven',lomi:'Lomi cooktop mat'};
+  const counts={}; (r.addons||[]).forEach(a=>counts[a]=(counts[a]||0)+1);
+  const addons = Object.keys(counts).map(a=>{ const lbl=names[a]||a; return counts[a]>1?`${lbl} ×${counts[a]}`:lbl; });
+  if(r.island){ const cap=r.island.charAt(0).toUpperCase()+r.island.slice(1); const q=Number(r.island_count||1)||1; addons.push(`${cap} island${q>1?` ×${q}`:''}`); }
+  return {
+    id: r.id,
+    name: r.customer_name || 'No name',
+    market: r.market || '—',
+    service: sizeLabel,
+    addons,
+    date: r.service_date || '',
+    time: r.time_slot || '—',
+    flex: r.flexibility || 'exact',
+    est: r.estimate || 0,
+    status: r.status || 'new',
+    phone: r.phone || '',
+    email: r.email || '',
+    address: r.address || '',
+    notes: r.notes || '',
+    assignedWorkerId: r.assigned_worker_id || null,
+    lat: r.lat, lng: r.lng,
+    jobNumber: r.job_number,
+    workizId: r.workiz_job_id || null,
+    syncStatus: r.workiz_sync_status || 'pending',
+    aiLocked: r.ai_locked === true,
+    _raw: r    // keep the full row for hours/cash roll-up
+  };
+}
+
+/* Fetch all bookings from Supabase, newest first. */
+async function loadBookings(){
+  try{
+    const res = await fetch(`${SUPABASE_URL}/rest/v1/bookings?select=*&order=created_at.desc`, {
+      headers:{ 'apikey':SUPABASE_KEY, 'Authorization':`Bearer ${localStorage.getItem('pk_staff_token')||SUPABASE_KEY}` }
+    });
+    if(!res.ok){ console.error('Load failed:', res.status, await res.text()); return; }
+    const rows = await res.json();
+    bookings = rows.map(fromDb);
+    renderAll();
+    openFromHash();
+  }catch(err){ console.error('Load error:', err); }
+}
+/* Links like dashboard.html#booking=<id> (used by the Operations console) open that booking's drawer. */
+let openedFromHash = null;
+function openFromHash(){
+  const m = location.hash.match(/^#booking=([^&]+)/); if(!m) return;
+  const id = decodeURIComponent(m[1]);
+  if(openedFromHash===id || !bookings.some(b=>b.id===id)) return;
+  openedFromHash = id; openBooking(id);
+}
+window.addEventListener('hashchange',()=>{ openedFromHash=null; openFromHash(); });
+
+/* Orange count on the "Operations" link = on-site changes nobody has reviewed yet. */
+async function loadRevBadge(){
+  try{
+    const r = await fetch(`${SUPABASE_URL}/rest/v1/job_revisions?select=id&reviewed_at=is.null`, {
+      headers:{ apikey:SUPABASE_KEY, Authorization:`Bearer ${localStorage.getItem('pk_staff_token')||SUPABASE_KEY}` } });
+    if(!r.ok) return;
+    const n = (await r.json()).length, el = $('#revBadge2');
+    el.textContent = n; el.hidden = !n;
+    el.title = n+' change'+(n===1?'':'s')+' made on site waiting for your review';
+  }catch(e){}
+}
+
+/* ---------------- Workers + market links (for the scheduler) ---------------- */
+let workersData = [];      // [{id,name,phone,has_car,availability,markets:[marketId...]}]
+let marketsById = {};      // marketId -> name
+
+async function loadWorkers(){
+  try{
+    const [wRes,mRes,lRes] = await Promise.all([
+      fetch(`${SUPABASE_URL}/rest/v1/workers?select=*`, {headers:{apikey:SUPABASE_KEY,Authorization:`Bearer ${localStorage.getItem("pk_staff_token")||SUPABASE_KEY}`}}),
+      fetch(`${SUPABASE_URL}/rest/v1/markets?select=id,name`, {headers:{apikey:SUPABASE_KEY,Authorization:`Bearer ${localStorage.getItem("pk_staff_token")||SUPABASE_KEY}`}}),
+      fetch(`${SUPABASE_URL}/rest/v1/worker_markets?select=*`, {headers:{apikey:SUPABASE_KEY,Authorization:`Bearer ${localStorage.getItem("pk_staff_token")||SUPABASE_KEY}`}})
+    ]);
+    const ws = wRes.ok ? await wRes.json() : [];
+    const ms = mRes.ok ? await mRes.json() : [];
+    const links = lRes.ok ? await lRes.json() : [];
+    marketsById = Object.fromEntries(ms.map(m=>[m.id,m.name]));
+    const marketByName = Object.fromEntries(ms.map(m=>[m.name,m.id]));
+    const byWorker = {};
+    links.forEach(l=>{ (byWorker[l.worker_id]=byWorker[l.worker_id]||[]).push(l.market_id); });
+    workersData = ws.map(w=>({
+      ...w,
+      markets: byWorker[w.id] || [],
+      // fallback: if no explicit link, infer market from home_base text
+      inferredMarket: marketByName[(w.home_base||'').trim()] || null
+    }));
+  }catch(err){ console.error('Load workers error:', err); }
+}
+
+/* Straight-line distance between two lat/lng points, in miles (Haversine).
+   Good proxy for "who's nearby"; real drive-time is a later upgrade. */
+function milesBetween(lat1,lng1,lat2,lng2){
+  if(lat1==null||lng1==null||lat2==null||lng2==null) return null;
+  const R=3959, toRad=d=>d*Math.PI/180;
+  const dLat=toRad(lat2-lat1), dLng=toRad(lng2-lng1);
+  const a=Math.sin(dLat/2)**2 + Math.cos(toRad(lat1))*Math.cos(toRad(lat2))*Math.sin(dLng/2)**2;
+  return R*2*Math.atan2(Math.sqrt(a),Math.sqrt(1-a));
+}
+
+/* ---------------- The scheduler: rank eligible workers for a booking ----------------
+   Hard rules (must pass): serves the booking's market, available that date,
+   has a car, not already booked at that time.
+   Ranking: NEAREST worker first (real distance from worker home → booking),
+   then lightest workload as a tiebreak. */
+function eligibleWorkers(b){
+  const marketName = b.market;
+  const date = b.date, time = b.time;
+  const dayLoad = {}, busyAt = {};
+  bookings.forEach(x=>{
+    if(x.assignedWorkerId && x.date===date){
+      dayLoad[x.assignedWorkerId] = (dayLoad[x.assignedWorkerId]||0)+1;
+      if(x.time===time) busyAt[x.assignedWorkerId]=true;
+    }
+  });
+  return workersData.map(w=>{
+    const servesMarket = w.markets.some(mid=>marketsById[mid]===marketName) || (w.inferredMarket && marketsById[w.inferredMarket]===marketName);
+    const avail = w.availability && w.availability[date] && w.availability[date].state && w.availability[date].state!=='none';
+    const hasCar = w.has_car !== false;
+    const doubleBooked = !!busyAt[w.id];
+    const eligible = servesMarket && avail && hasCar && !doubleBooked && (w.status!=='inactive');
+    const dist = milesBetween(w.lat, w.lng, b.lat, b.lng);   // miles, or null if no coords
+    return { worker:w, eligible, servesMarket, avail, hasCar, doubleBooked, load: dayLoad[w.id]||0, dist };
+  })
+  .filter(r=>r.eligible)
+  .sort((a,b2)=>{
+    // RULE: prefer a worker who already has a job that day (so this becomes their 2nd+),
+    // rather than bringing out a fresh worker for a single stop. A worker who is already
+    // working AND reasonably close beats an idle worker who is only marginally closer.
+    const aWorking = a.load > 0, bWorking = b2.load > 0;
+    if(aWorking !== bWorking){
+      // one is already working, the other isn't. Prefer the working one UNLESS the
+      // idle worker is dramatically closer (>10 mi closer = worth bringing out fresh).
+      const working = aWorking ? a : b2;
+      const idle    = aWorking ? b2 : a;
+      const idleMuchCloser = (idle.dist!=null && working.dist!=null && working.dist - idle.dist > 10);
+      if(idleMuchCloser) return aWorking ? 1 : -1;   // idle wins only if much closer
+      return aWorking ? -1 : 1;                        // otherwise the already-working one wins
+    }
+    // both working, or both idle: nearest first, then lighter workload
+    if(a.dist!=null && b2.dist!=null && Math.abs(a.dist-b2.dist)>0.5) return a.dist - b2.dist;
+    if(a.dist!=null && b2.dist==null) return -1;
+    if(a.dist==null && b2.dist!=null) return 1;
+    return a.load - b2.load || a.worker.name.localeCompare(b2.worker.name);
+  });
+}
+
+/* Applications load from the real `applications` table (starts empty). */
+let applications = [];
+
+/* Turn a raw application row into the shape the dashboard renders. */
+function appFromDb(r){
+  return {
+    id: r.id,
+    name: r.full_name || 'No name',
+    market: r.market || '—',
+    phone: r.phone || '',
+    email: r.email || '',
+    car: r.has_car ? 'yes' : 'no',
+    comm: r.communication || '',
+    returning: r.is_returning ? 'yes' : 'no',
+    years: r.prior_years || '',
+    yeshiva: r.yeshiva || '',
+    estHours: r.est_hours || 0,
+    fullDays: r.full_days || 0,
+    partDays: r.part_days || 0,
+    status: r.status || 'pending',
+    _raw: r    // keep the full row so we can create a worker on approval
+  };
+}
+
+/* Fetch all applications from Supabase, newest first. */
+async function loadApplications(){
+  try{
+    const res = await fetch(`${SUPABASE_URL}/rest/v1/applications?select=*&order=created_at.desc`, {
+      headers:{ 'apikey':SUPABASE_KEY, 'Authorization':staffAuth() }
+    });
+    if(!res.ok){ console.error('Load applications failed:', res.status, await res.text()); return; }
+    const rows = await res.json();
+    applications = rows.map(appFromDb);
+    renderAll();
+  }catch(err){ console.error('Load applications error:', err); }
+}
+
+const STATUS_LABEL = {new:'New',needs:'Needs info',review:'Needs review',confirmed:'Confirmed',declined:'Declined',pending:'Pending',approved:'Approved'};
+const ATTN_BOOKING = s => ['new','needs','review'].includes(s);
+
+const $ = s => document.querySelector(s);
+const esc = x => (x||'').replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;');
+const initials = n => n.trim().split(/\s+/).slice(0,2).map(w=>w[0]||'').join('').toUpperCase();
+const fmtDate = d => d ? new Date(d+'T00:00').toLocaleDateString(undefined,{weekday:'short',month:'short',day:'numeric'}) : 'No date';
+let bkFilter='all', apFilter='all';
+
+/* ---------------- Tiles ---------------- */
+function renderTiles(){
+  const attn = bookings.filter(b=>ATTN_BOOKING(b.status)).length;
+  const pending = applications.filter(a=>a.status==='pending').length;
+  const confirmed = bookings.filter(b=>b.status==='confirmed').length;
+  const tiles=[
+    {n:bookings.length,l:'Total bookings'},
+    {n:attn,l:'Bookings need action',alert:attn>0},
+    {n:pending,l:'Applications pending',alert:pending>0},
+    {n:confirmed,l:'Confirmed jobs'}
+  ];
+  $('#tiles').innerHTML = tiles.map(t=>`<div class="tile ${t.alert?'alert':''}"><span class="stripe"></span><div class="n">${t.n}</div><div class="l">${t.l}</div></div>`).join('');
+}
+
+/* ---------------- Bookings list ---------------- */
+// Small Workiz sync badge shown on each booking row.
+function syncBadge(b){
+  if(b.workizId || b.syncStatus==='synced') return '<span class="syncb ok" title="In Workiz">✓ Workiz</span>';
+  if(b.syncStatus==='error') return '<span class="syncb err" title="Failed to sync to Workiz — click the booking to resync">⚠ not synced</span>';
+  return '<span class="syncb pend" title="Syncing to Workiz…">⏳ syncing</span>';
+}
+
+function renderBookings(){
+  let list = bookings.slice();
+  if(bkFilter==='attn') list = list.filter(b=>ATTN_BOOKING(b.status));
+  $('#bkCount').textContent = list.length;
+  $('#bookings').innerHTML = list.length ? list.map(b=>`
+    <div class="row" data-bk="${b.id}">
+      <div class="ravatar">${initials(b.name)}</div>
+      <div class="rmain">
+        <div class="rtitle">${ATTN_BOOKING(b.status)?'<span class="attn"></span> ':''}${b.jobNumber?`<span style="color:var(--muted);font-weight:600">#${b.jobNumber}</span> `:''}${esc(b.name)}${b.aiLocked?' <span title="Changed in Workiz — the AI won\'t move this job">🔒</span>':''}</div>
+        <div class="rsub">${esc(b.market)} · ${fmtDate(b.date)} ${esc(b.time)} ${syncBadge(b)}</div>
+      </div>
+      <div class="rright">
+        <span class="ramt">$${b.est}</span>
+        <span class="pill ${b.status}">${STATUS_LABEL[b.status]}</span>
+      </div>
+    </div>`).join('') : `<div class="empty">Nothing here right now.</div>`;
+  $('#bookings').querySelectorAll('[data-bk]').forEach(r=>r.addEventListener('click',()=>openBooking(r.dataset.bk)));
+}
+
+/* ---------------- Applications list ---------------- */
+function renderApplications(){
+  let list = applications.slice();
+  if(apFilter==='pending') list = list.filter(a=>a.status==='pending');
+  // sort by availability (your spec: primary hiring factor) — most hours first
+  list.sort((a,b)=>b.estHours-a.estHours);
+  $('#apCount').textContent = list.length;
+  $('#applications').innerHTML = list.length ? list.map(a=>`
+    <div class="row" data-ap="${a.id}">
+      <div class="ravatar app">${initials(a.name)}</div>
+      <div class="rmain">
+        <div class="rtitle">${esc(a.name)}</div>
+        <div class="rsub">${esc(a.market)} · ${a.estHours} hrs available · ${a.car==='yes'?'has car':'no car'}</div>
+      </div>
+      <div class="rright">
+        <span class="ramt" style="color:var(--teal)">${a.fullDays}d</span>
+        <span class="pill ${a.status}">${STATUS_LABEL[a.status]}</span>
+      </div>
+    </div>`).join('') : `<div class="empty">No applications match this filter.</div>`;
+  $('#applications').querySelectorAll('[data-ap]').forEach(r=>r.addEventListener('click',()=>openApplication(r.dataset.ap)));
+}
+
+/* ---------------- Assignment section (the scheduler UI) ---------------- */
+/* Payment section in the booking drawer: shows deposit/balance, lets staff charge the card. */
+function paymentSection(b){
+  const r = b._raw || {};
+  const deposit = +r.deposit_paid || 0;
+  const charged = +r.balance_charged || 0;
+  const last4 = r.card_last4;
+  const cashCollected = +r.cash_collected || 0;   // what worker collected in the field
+  const offline = +r.offline_paid || 0;
+  const discounted = discountedTotal(r);
+  // On-site changes + refund flag. Nothing is ever refunded automatically: this only tells staff.
+  const adj = Number(r.adjustment || 0);
+  const refund = Math.max(0, deposit + charged + cashCollected + offline - discounted);
+  const siteRows = (adj?`<div class="drow"><span class="k">Changed on site</span><span class="v">${adj<0?'−':'+'}$${Math.abs(adj)} → total $${discounted}</span></div>`:'')
+    + (refund>0?`<div class="drow refundflag"><span class="k">⚠ Refund due</span><span class="v" style="color:var(--red,#D64545);font-weight:800">$${refund}</span></div>
+       <div style="font-size:12.5px;color:var(--muted);margin:2px 0 8px">The customer has paid more than the new total. Please refund them yourself (Stripe or Zelle) — nothing is refunded automatically.</div>`:'');
+  if(!r.stripe_customer_id){
+    return `<div class="drow"><span class="k">Card on file</span><span class="v" style="color:var(--muted)">None</span></div>${siteRows}`;
+  }
+  // remaining = discounted total - all money in
+  const paidIn = deposit + charged + cashCollected + offline;
+  const remaining = Math.max(0, discounted - paidIn);
+  return `
+    <div class="drow"><span class="k">Card on file</span><span class="v">•••• ${esc(last4||'****')}</span></div>
+    ${r.discount_value?`<div class="drow"><span class="k">Discount</span><span class="v">${r.discount_type==='percent'?r.discount_value+'%':'$'+r.discount_value} off → total $${discounted}</span></div>`:''}
+    ${siteRows}
+    <div class="drow"><span class="k">Deposit paid</span><span class="v">$${deposit}</span></div>
+    ${charged>0?`<div class="drow"><span class="k">Card balance charged</span><span class="v">$${charged}</span></div>`:''}
+    ${cashCollected>0?`<div class="drow"><span class="k">Worker collected</span><span class="v">$${cashCollected}</span></div>`:''}
+    ${offline>0?`<div class="drow"><span class="k">Offline (Zelle/cash/check)</span><span class="v">$${offline}</span></div>`:''}
+    <div class="drow"><span class="k">Remaining</span><span class="v" style="color:${remaining>0?'var(--orange)':'var(--teal-dark)'}">$${remaining}</span></div>
+    ${remaining>0?`
+      <div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap">
+        <input type="number" id="chargeAmt-${b.id}" value="${remaining}" min="0" step="1"
+          style="width:90px;padding:8px 10px;border:1.5px solid var(--line);border-radius:9px;font-family:inherit;background:var(--card);color:inherit">
+        <button class="btn approve mini" onclick="chargeBalance('${b.id}',this)">Charge card</button>
+      </div>
+      <div style="margin-top:8px">
+        <div class="dsec" style="margin:8px 0 4px">Record an offline payment</div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
+          <input type="number" id="offAmt-${b.id}" placeholder="$" min="0" style="width:80px;padding:8px;border:1.5px solid var(--line);border-radius:9px;font-family:inherit;background:var(--card);color:inherit">
+          <select id="offMethod-${b.id}" style="padding:8px;border:1.5px solid var(--line);border-radius:9px;font-family:inherit;background:var(--card);color:inherit">
+            <option value="zelle">Zelle</option><option value="cash">Cash</option><option value="check">Check</option>
+          </select>
+          <button class="btn secondary mini" onclick="recordOffline('${b.id}',this)">Record</button>
+        </div>
+      </div>
+      <div style="margin-top:10px">
+        <div class="dsec" style="margin:8px 0 4px">Apply discount</div>
+        <div style="display:flex;gap:6px;align-items:center">
+          <input type="number" id="discVal-${b.id}" value="${r.discount_value||''}" placeholder="0" min="0" style="width:70px;padding:8px;border:1.5px solid var(--line);border-radius:9px;font-family:inherit;background:var(--card);color:inherit">
+          <select id="discType-${b.id}" style="padding:8px;border:1.5px solid var(--line);border-radius:9px;font-family:inherit;background:var(--card);color:inherit">
+            <option value="amount" ${r.discount_type==='amount'?'selected':''}>$ off</option>
+            <option value="percent" ${r.discount_type==='percent'?'selected':''}>% off</option>
+          </select>
+          <button class="btn secondary mini" onclick="applyDiscount('${b.id}',this)">Apply</button>
+        </div>
+      </div>`:`<div class="resolved" style="margin-top:8px">✓ Fully paid</div>`}`;
+}
+
+/* discounted total for a raw booking row */
+function discountedTotal(r){
+  let t=r.estimate||0;
+  if(r.discount_type==='percent') t=t*(1-(r.discount_value||0)/100);
+  else if(r.discount_type==='amount') t=t-(r.discount_value||0);
+  t+=Number(r.adjustment||0);            // price changes the worker made on site (see job_revisions)
+  return Math.max(0,Math.round(t));
+}
+
+async function patchBooking(id, body){
+  await fetch(`${SUPABASE_URL}/rest/v1/bookings?id=eq.${id}`,{method:'PATCH',
+    headers:{'Content-Type':'application/json',apikey:SUPABASE_KEY,Authorization:`Bearer ${localStorage.getItem("pk_staff_token")||SUPABASE_KEY}`,'Prefer':'return=minimal'},
+    body:JSON.stringify(body)});
+}
+// Mirror a money event onto the matching Workiz job (fire-and-forget; guarded against duplicates server-side).
+function mirrorPaymentToWorkiz(bookingId, event, amount, method){
+  fetch(`${SUPABASE_URL}/functions/v1/workiz-push-payment`,{
+    method:'POST',
+    headers:{ apikey:SUPABASE_KEY, Authorization:`Bearer ${SUPABASE_KEY}`, 'Content-Type':'application/json' },
+    body: JSON.stringify({ booking_id:bookingId, event, amount, method })
+  }).catch(()=>{});
+}
+window.recordOffline = async (id, btn)=>{
+  const amt=+document.getElementById(`offAmt-${id}`).value;
+  const method=document.getElementById(`offMethod-${id}`).value;
+  if(!amt||amt<=0) return;
+  const b=bookings.find(x=>x.id===id); const cur=+(b._raw.offline_paid||0);
+  await patchBooking(id,{offline_paid:cur+amt,offline_method:method});
+  b._raw.offline_paid=cur+amt; b._raw.offline_method=method;
+  mirrorPaymentToWorkiz(id,'offline',amt,method);
+  openBooking(id);
+};
+window.applyDiscount = async (id, btn)=>{
+  const val=+document.getElementById(`discVal-${id}`).value||0;
+  const type=document.getElementById(`discType-${id}`).value;
+  const b=bookings.find(x=>x.id===id);
+  await patchBooking(id,{discount_type:type,discount_value:val});
+  b._raw.discount_type=type; b._raw.discount_value=val;
+  if(val>0) mirrorPaymentToWorkiz(id,'discount',val,type);
+  openBooking(id);
+};
+
+window.chargeBalance = async (bookingId, btn) => {
+  const amt = +document.getElementById(`chargeAmt-${bookingId}`).value;
+  if(!amt || amt<=0){ return; }
+  if(!confirm(`Charge $${amt} to the saved card?`)) return;
+  const orig = btn.textContent; btn.disabled=true; btn.textContent='Charging…';
+  try{
+    const res = await fetch(`${SUPABASE_URL}/functions/v1/stripe-pay`, {
+      method:'POST',
+      headers:{ apikey:SUPABASE_KEY, Authorization:`Bearer ${localStorage.getItem("pk_staff_token")||SUPABASE_KEY}`, 'Content-Type':'application/json' },
+      body: JSON.stringify({ action:'charge_balance', booking_id:bookingId, amount:amt })
+    });
+    const data = await res.json();
+    if(data.ok){
+      btn.textContent = `✓ Charged $${data.amount}`;
+      // update local copy so the drawer reflects it
+      const b = bookings.find(x=>x.id===bookingId);
+      if(b && b._raw) b._raw.balance_charged = (+b._raw.balance_charged||0) + data.amount;
+      mirrorPaymentToWorkiz(bookingId,'balance',data.amount);
+      setTimeout(()=>openBooking(bookingId), 1200);
+    } else {
+      btn.textContent = '✕ '+(data.error||'Failed'); btn.disabled=false;
+    }
+  }catch(e){ btn.textContent='✕ Error'; btn.disabled=false; }
+};
+
+function assignmentSection(b){
+  // already assigned?
+  if(b.assignedWorkerId){
+    const w = workersData.find(x=>x.id===b.assignedWorkerId);
+    return `<div class="assigned-now">✓ Assigned to <b>${esc(w?w.name:'a worker')}</b>
+      <button class="mini-btn" onclick="unassign('${b.id}')">Change</button></div>
+      <button class="btn approve mini" style="margin-top:8px;width:100%" onclick="recalcRoutes(this)">↻ Recalculate routes now</button>
+      <div class="recalc-note" style="font-size:12px;color:var(--muted);margin-top:6px">After overriding an assignment, click to re-optimize the affected workers’ routes right away (instead of waiting for the next automatic pass).</div>`;
+  }
+  const ranked = eligibleWorkers(b);
+  if(!ranked.length){
+    return `<div class="no-match">No eligible worker found — no one in <b>${esc(b.market)}</b> is available ${fmtDate(b.date)} with an open slot. This is a scheduling exception to review.</div>`;
+  }
+  const anyAlreadyWorking = ranked.some(r=>r.load>0);
+  const rows = ranked.map((r,i)=>{
+    const distTxt = r.dist!=null ? `${r.dist.toFixed(1)} mi away` : 'distance unknown';
+    let loadTxt;
+    if(r.load>0){ loadTxt = `already has ${r.load} job${r.load>1?'s':''} nearby ✓`; }
+    else if(anyAlreadyWorking){ loadTxt = `would be a fresh trip (1 job only)`; }
+    else { loadTxt = `no one’s in the area yet`; }
+    return `
+    <div class="wsug ${i===0?'best':''}">
+      <div class="wsug-info">
+        <div class="wsug-name">${i===0?'★ ':''}${esc(r.worker.name)}</div>
+        <div class="wsug-why">${distTxt} · ${loadTxt}</div>
+      </div>
+      <button class="btn approve mini" onclick="assignWorker('${b.id}','${r.worker.id}')">Assign</button>
+    </div>`;
+  }).join('');
+  return `<div class="sug-hint">Ranked by nearest available worker. Top pick starred — you confirm.</div>${rows}`;
+}
+
+window.assignWorker = async (bookingId, workerId) => {
+  const b = bookings.find(x=>x.id===bookingId);
+  const was = b.assignedWorkerId;
+  b.assignedWorkerId = workerId;            // update locally
+  openBooking(bookingId);                    // re-render drawer to show "assigned"
+  renderAll();
+  if(!await saveOk(`${SUPABASE_URL}/rest/v1/bookings?id=eq.${bookingId}`, { assigned_worker_id: workerId })){
+    b.assignedWorkerId = was; openBooking(bookingId); renderAll();
+    alert('The worker was not saved — the change was refused. Please sign out, sign back in, and try again.');
+  }
+};
+window.unassign = async (bookingId) => {
+  const b = bookings.find(x=>x.id===bookingId);
+  const was = b.assignedWorkerId;
+  b.assignedWorkerId = null;
+  openBooking(bookingId); renderAll();
+  if(!await saveOk(`${SUPABASE_URL}/rest/v1/bookings?id=eq.${bookingId}`, { assigned_worker_id: null })){
+    b.assignedWorkerId = was; openBooking(bookingId); renderAll();
+    alert('The change was not saved — it was refused. Please sign out, sign back in, and try again.');
+  }
+};
+
+/* Manually trigger the route-optimization engine right now (after an override).
+   Re-optimizes every worker-day that changed — including both workers an override touched. */
+window.recalcRoutes = async (btn) => {
+  const orig = btn.textContent;
+  btn.disabled = true; btn.textContent = '↻ Recalculating…';
+  try{
+    const res = await fetch(`${SUPABASE_URL}/functions/v1/optimize-routes`, {
+      method:'POST',
+      headers:{ 'Content-Type':'application/json', 'apikey':SUPABASE_KEY, 'Authorization':`Bearer ${SUPABASE_KEY}` }
+    });
+    const data = await res.json();
+    btn.textContent = res.ok ? `✓ Recalculated ${data.optimized||0} route${data.optimized===1?'':'s'}` : '✕ Failed — try again';
+  }catch(err){
+    console.error('Recalc failed:', err); btn.textContent = '✕ Failed — try again';
+  }
+  setTimeout(()=>{ btn.disabled=false; btn.textContent=orig; }, 3000);
+};
+
+/* ---------------- Drawer: booking ---------------- */
+// Workiz sync section in the drawer: shows status, resync + unlock buttons.
+function workizSection(b){
+  const status = b.workizId
+    ? `<span class="v"><span class="syncb ok">✓ In Workiz</span> <span style="color:var(--muted);font-size:12px">${esc(b.workizId)}</span></span>`
+    : (b.syncStatus==='error'
+        ? `<span class="v"><span class="syncb err">⚠ Not synced</span></span>`
+        : `<span class="v"><span class="syncb pend">⏳ Syncing…</span></span>`);
+  let html = `<div class="drow"><span class="k">Status</span>${status}</div>`;
+  if(!b.workizId){
+    html += `<div class="drow"><span class="k"></span><span class="v"><button class="btn secondary" style="flex:none;padding:8px 14px" onclick="resyncWorkiz('${b.id}')">Resync to Workiz</button></span></div>`;
+  }
+  if(b.aiLocked){
+    html += `<div class="drow"><span class="k">🔒 Locked</span><span class="v">Changed in Workiz — the AI won't move this job.<br><button class="btn secondary" style="flex:none;padding:8px 14px;margin-top:6px" onclick="unlockJob('${b.id}')">Unlock — let AI reschedule</button></span></div>`;
+  }
+  return html;
+}
+window.resyncWorkiz=async(id)=>{
+  await fetch(`${SUPABASE_URL}/functions/v1/workiz-push-job`,{method:'POST',headers:{apikey:SUPABASE_KEY,Authorization:`Bearer ${SUPABASE_KEY}`,'Content-Type':'application/json'},body:JSON.stringify({booking_id:id})});
+  await loadBookings(); renderAll(); openBooking(id);
+};
+window.unlockJob=async(id)=>{
+  await fetch(`${SUPABASE_URL}/rest/v1/bookings?id=eq.${id}`,{method:'PATCH',headers:{apikey:SUPABASE_KEY,Authorization:`Bearer ${localStorage.getItem('pk_staff_token')||SUPABASE_KEY}`,'Content-Type':'application/json','Prefer':'return=minimal'},body:JSON.stringify({ai_locked:false,ai_locked_reason:null})});
+  await loadBookings(); renderAll(); openBooking(id);
+};
+
+function openBooking(id){
+  const b = bookings.find(x=>x.id===id);
+  const resolved = !ATTN_BOOKING(b.status);
+  $('#drawer').innerHTML = `
+    <div class="dhead">
+      <div class="ravatar">${initials(b.name)}</div>
+      <div><h2>${esc(b.name)}</h2><div class="sub">${esc(b.market)}</div></div>
+      <button class="x" onclick="closeDrawer()" aria-label="Close">✕</button>
+    </div>
+    <div class="dbody">
+      <div class="drow"><span class="k">Status</span><span class="v"><span class="pill ${b.status}">${STATUS_LABEL[b.status]}</span></span></div>
+      <div class="dsec">Service</div>
+      <div class="drow"><span class="k">Package</span><span class="v">${esc(b.service)}</span></div>
+      <div class="drow"><span class="k">Add-ons</span><span class="v">${b.addons.length?`<span class="chips">${b.addons.map(a=>`<span class="chip2">${esc(a)}</span>`).join('')}</span>`:'None'}</span></div>
+      <div class="drow"><span class="k">Estimate</span><span class="v">$${b.est}</span></div>
+      <div class="dsec">Payment</div>
+      ${paymentSection(b)}
+      <div class="dsec">Appointment</div>
+      <div class="drow"><span class="k">Date</span><span class="v">${fmtDate(b.date)}</span></div>
+      <div class="drow"><span class="k">Time</span><span class="v">${esc(b.time)} · ${b.flex==='exact'?'exact':'±1 hr flexible'}</span></div>
+      ${b._raw && b._raw.filed_at ? `<div class="dsec">Filed</div>
+      <div class="drow"><span class="k">Status</span><span class="v">✓ Filed ${esc(fmtDate((b._raw.filed_at||'').slice(0,10)))}${b._raw.pay_total!=null?` · worker earned $${Math.round(b._raw.pay_total)}`:''}</span></div>
+      <div class="drow"><span class="k"></span><span class="v"><button class="btn secondary" onclick="staffUndoFile('${b.id}')">Undo filing (send back to open)</button></span></div>` : ''}
+      <div class="dsec">Worker assignment</div>
+      ${assignmentSection(b)}
+      <div class="dsec">Workiz sync</div>
+      ${workizSection(b)}
+      <div class="dsec">Customer</div>
+      <div class="drow"><span class="k">Phone</span><span class="v">${esc(b.phone)}</span></div>
+      <div class="drow"><span class="k">Address</span><span class="v">${esc(b.address)}</span></div>
+      ${b.notes?`<div class="drow"><span class="k">Notes</span><span class="v">${esc(b.notes)}</span></div>`:''}
+    </div>
+    ${resolved
+      ? `<div class="resolved ${b.status==='declined'?'no':''}">${b.status==='confirmed'?'✓ Confirmed':STATUS_LABEL[b.status]}</div>`
+      : `<div class="dfoot">
+          <button class="btn decline" onclick="setBooking('${b.id}','declined')">Decline</button>
+          ${b.status==='review'?`<button class="btn secondary" onclick="setBooking('${b.id}','needs')">Flag: needs info</button>`:''}
+          <button class="btn approve" onclick="setBooking('${b.id}','confirmed')">Confirm</button>
+        </div>`}`;
+  openDrawer();
+}
+window.staffUndoFile=async(id)=>{
+  if(!confirm('Undo filing for this job? It goes back to “open” and the worker’s locked pay is cleared. They (or you) can re-file it afterward.')) return;
+  try{
+    const res = await fetch(`${SUPABASE_URL}/functions/v1/staff-undo-file`, {
+      method:'POST',
+      headers:{ 'Content-Type':'application/json', 'apikey':SUPABASE_KEY, 'Authorization':`Bearer ${localStorage.getItem('pk_staff_token')||SUPABASE_KEY}` },
+      body: JSON.stringify({ booking_id:id })
+    });
+    const d = await res.json().catch(()=>({}));
+    if(!res.ok || !d.ok){ alert('Could not undo the filing: '+(d.error||('HTTP '+res.status))); return; }
+    await loadBookings();     // refresh so the drawer shows it as open
+    openBooking(id);
+  }catch(e){ alert('Could not reach the server to undo the filing. Check your connection and try again.'); }
+};
+window.setBooking=async(id,status)=>{
+  const bk = bookings.find(b=>b.id===id), was = bk.status;
+  bk.status=status; renderAll(); closeDrawer();
+  // save the status change back to the database
+  if(!await saveOk(`${SUPABASE_URL}/rest/v1/bookings?id=eq.${id}`, {status})){
+    bk.status = was; renderAll();
+    alert('The status was not saved — the change was refused. Please sign out, sign back in, and try again.');
+  }
+};
+
+/* ---------------- Drawer: application ---------------- */
+function openApplication(id){
+  const a = applications.find(x=>x.id===id);
+  const resolved = a.status!=='pending';
+  $('#drawer').innerHTML = `
+    <div class="dhead">
+      <div class="ravatar app">${initials(a.name)}</div>
+      <div><h2>${esc(a.name)}</h2><div class="sub">Applying · ${esc(a.market)}</div></div>
+      <button class="x" onclick="closeDrawer()" aria-label="Close">✕</button>
+    </div>
+    <div class="dbody">
+      <div class="drow"><span class="k">Status</span><span class="v"><span class="pill ${a.status}">${STATUS_LABEL[a.status]}</span></span></div>
+      <div class="dsec">Availability — primary hiring factor</div>
+      <div class="drow"><span class="k">Estimated hours</span><span class="v" style="color:var(--teal)">${a.estHours} hrs</span></div>
+      <div class="drow"><span class="k">Full days</span><span class="v">${a.fullDays}</span></div>
+      <div class="drow"><span class="k">Partial days</span><span class="v">${a.partDays}</span></div>
+      <div class="dsec">Details</div>
+      <div class="drow"><span class="k">Phone</span><span class="v">${esc(a.phone)}</span></div>
+      <div class="drow"><span class="k">Email</span><span class="v">${esc(a.email)}</span></div>
+      <div class="drow"><span class="k">Has car</span><span class="v">${a.car==='yes'?'Yes':'No'}</span></div>
+      <div class="drow"><span class="k">Contact via</span><span class="v">${a.comm==='whatsapp'?'WhatsApp':'SMS'}</span></div>
+      <div class="drow"><span class="k">Yeshiva</span><span class="v">${esc(a.yeshiva)}</span></div>
+      <div class="drow"><span class="k">Returning</span><span class="v">${a.returning==='yes'?`Yes (${esc(a.years)})`:'No'}</span></div>
+    </div>
+    ${resolved
+      ? `<div class="resolved ${a.status==='declined'?'no':''}">${a.status==='approved'?('✓ Approved — added to '+a.market):STATUS_LABEL[a.status]}</div>`
+      : `<div class="dfoot">
+          <button class="btn decline" onclick="setApp('${a.id}','declined')">Decline</button>
+          <button class="btn approve" onclick="setApp('${a.id}','approved')">Approve worker</button>
+        </div>`}`;
+  openDrawer();
+}
+window.setApp=async(id,status)=>{
+  const app = applications.find(a=>a.id===id);
+  app.status=status; renderAll(); closeDrawer();
+
+  // 1. update the application's status in the database
+  try{
+    await fetch(`${SUPABASE_URL}/rest/v1/applications?id=eq.${id}`, {
+      method:'PATCH',
+      headers:{ 'Content-Type':'application/json', 'apikey':SUPABASE_KEY, 'Authorization':staffAuth(), 'Prefer':'return=minimal' },
+      body: JSON.stringify({status})
+    });
+  }catch(err){ console.error('Application status update failed:', err); }
+
+  // 2. if approved, create a WORKER from this application (carries availability + market)
+  if(status==='approved'){
+    const r = app._raw || {};
+    const worker = {
+      name: r.full_name,
+      phone: r.phone,
+      email: r.email,
+      home_base: r.address || r.market,
+      hourly_rate: 30,
+      has_car: r.has_car,
+      travel_flexibility: 'medium',
+      availability: r.availability,
+      status: 'active',
+      application_id: r.id
+    };
+    try{
+      const res = await fetch(`${SUPABASE_URL}/rest/v1/workers`, {
+        method:'POST',
+        headers:{ 'Content-Type':'application/json', 'apikey':SUPABASE_KEY, 'Authorization':staffAuth(), 'Prefer':'return=representation' },
+        body: JSON.stringify(worker)
+      });
+      if(res.ok){
+        const [created] = await res.json();
+        // link the worker to their market (many-to-many), if the market name matches one of ours
+        if(created && r.market){
+          const mRes = await fetch(`${SUPABASE_URL}/rest/v1/markets?select=id&name=eq.${encodeURIComponent(r.market)}`, {
+            headers:{ 'apikey':SUPABASE_KEY, 'Authorization':staffAuth() }
+          });
+          const markets = mRes.ok ? await mRes.json() : [];
+          if(markets[0]){
+            await fetch(`${SUPABASE_URL}/rest/v1/worker_markets`, {
+              method:'POST',
+              headers:{ 'Content-Type':'application/json', 'apikey':SUPABASE_KEY, 'Authorization':staffAuth(), 'Prefer':'return=minimal' },
+              body: JSON.stringify({ worker_id: created.id, market_id: markets[0].id })
+            });
+          }
+        }
+        // 3. auto-create the worker's LOGIN: emails them an invite to set a password.
+        //    Needs an email on the application; skip quietly if none.
+        if(created && r.email){
+          try{
+            const loginRes = await fetch(`${SUPABASE_URL}/functions/v1/create-worker-login`, {
+              method:'POST',
+              headers:{ 'Content-Type':'application/json', 'apikey':SUPABASE_KEY, 'Authorization':staffAuth() },
+              body: JSON.stringify({ worker_id: created.id, email: r.email })
+            });
+            if(!loginRes.ok){ console.error('Create login failed:', loginRes.status, await loginRes.text()); }
+          }catch(err){ console.error('Create login error:', err); }
+        }
+      } else { console.error('Create worker failed:', res.status, await res.text()); }
+    }catch(err){ console.error('Create worker error:', err); }
+  }
+};
+
+/* ---------------- Drawer open/close ---------------- */
+function openDrawer(){ $('#scrim').classList.add('open'); $('#drawer').classList.add('open'); }
+window.closeDrawer=()=>{ $('#scrim').classList.remove('open'); $('#drawer').classList.remove('open'); };
+$('#scrim').addEventListener('click',closeDrawer);
+document.addEventListener('keydown',e=>{ if(e.key==='Escape') closeDrawer(); });
+
+/* ---------------- Filters ---------------- */
+$('#bkFilters').querySelectorAll('button').forEach(b=>b.addEventListener('click',()=>{
+  bkFilter=b.dataset.f; $('#bkFilters').querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b)); renderBookings();
+}));
+$('#apFilters').querySelectorAll('button').forEach(b=>b.addEventListener('click',()=>{
+  apFilter=b.dataset.f; $('#apFilters').querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b)); renderApplications();
+}));
+
+/* ---------------- Worker roster + login status ---------------- */
+let loginStatuses = {};   // worker_id -> { state:'active'|'invited'|'none', last_sign_in }
+async function loadLoginStatuses(){
+  try{
+    const res = await fetch(`${SUPABASE_URL}/functions/v1/worker-login-status`, {
+      method:'POST',
+      headers:{ 'Content-Type':'application/json', apikey:SUPABASE_KEY, Authorization:staffAuth() },
+      body:'{}'
+    });
+    if(!res.ok){ console.error('login-status failed:', res.status, await res.text()); return; }
+    const d = await res.json();
+    loginStatuses = d.statuses || {};
+  }catch(err){ console.error('login-status error:', err); }
+}
+function renderWorkerRoster(){
+  const box = $('#workerRoster'); if(!box) return;
+  const list = (workersData||[]).slice().sort((a,b)=> (a.name||'').localeCompare(b.name||''));
+  const cnt = $('#wkCount'); if(cnt) cnt.textContent = list.length;
+  if(!list.length){ box.innerHTML = '<div class="empty">No workers yet. Approve an application to add one.</div>'; return; }
+  box.innerHTML = list.map(w=>{
+    const st = loginStatuses[w.id];
+    let badge;
+    if(!w.user_id){ badge = `<span class="pill">No login yet</span>`; }
+    else if(st && st.state==='active'){
+      const d = st.last_sign_in ? new Date(st.last_sign_in).toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'}) : '';
+      badge = `<span class="pill confirmed">✓ Login active${d?` · last in ${d}`:''}</span>`;
+    }
+    else { badge = `<span class="pill review">⏳ Invited — not signed in yet</span>`; }
+    const mkts = (w.markets||[]).map(id=>marketsById[id]).filter(Boolean).join(', ');
+    return `<div class="row" style="cursor:default">
+      <div class="ravatar">${initials(w.name||'?')}</div>
+      <div class="rmain">
+        <div class="rtitle">${esc(w.name||'Unnamed worker')}</div>
+        <div class="rsub">${esc(w.phone||'')}${mkts?` · ${esc(mkts)}`:''}</div>
+      </div>
+      <div class="rright">${badge}</div>
+    </div>`;
+  }).join('');
+}
+
+/* ---------------- Worker roll-up: hours + cash on hand ---------------- */
+function renderRollup(){
+  // group bookings by assigned worker; sum minutes worked + cash collected
+  const byWorker = {};
+  bookings.forEach(b=>{
+    const r = b._raw || {};   // raw row has work_minutes, drive_minutes, cash_collected
+    if(!b.assignedWorkerId) return;
+    const w = (byWorker[b.assignedWorkerId] ||= { jobs:0, done:0, minutes:0, cash:0 });
+    w.jobs++;
+    if(r.completed) w.done++;
+    w.minutes += (r.work_minutes||0) + (r.drive_minutes||0);
+    w.cash += (+r.cash_collected||0);
+  });
+  const rows = Object.entries(byWorker)
+    .map(([id,t])=>({ worker: workersData.find(x=>x.id===id), ...t }))
+    .filter(r=>r.worker)
+    .sort((a,b)=> b.cash - a.cash);
+  $('#wrCount').textContent = rows.length;
+  if(!rows.length){ $('#workerRollup').innerHTML = '<div class="empty">No assigned jobs yet — totals appear once workers are assigned and complete jobs.</div>'; return; }
+  const totalCash = rows.reduce((s,r)=>s+r.cash,0);
+  $('#workerRollup').innerHTML = rows.map(r=>`
+    <div class="row" style="cursor:default">
+      <div class="ravatar">${initials(r.worker.name)}</div>
+      <div class="rmain">
+        <div class="rtitle">${esc(r.worker.name)}</div>
+        <div class="rsub">${r.done}/${r.jobs} done · ${(r.minutes/60).toFixed(1)} hrs</div>
+      </div>
+      <div class="rright">
+        <span class="ramt" style="color:${r.cash>0?'var(--orange)':'var(--muted)'}">$${r.cash}</span>
+        <span class="pill ${r.cash>0?'review':'confirmed'}">${r.cash>0?'holding cash':'clear'}</span>
+      </div>
+    </div>`).join('')
+    + `<div class="row" style="cursor:default;background:var(--mist)">
+        <div class="rmain"><div class="rtitle">Total cash to collect from workers</div></div>
+        <div class="rright"><span class="ramt" style="color:var(--orange)">$${totalCash}</span></div></div>`;
+}
+
+/* ---------------- Referral sources breakdown ---------------- */
+const REF_LABELS={friend:'Friend / word of mouth',returning:'Used us before',google:'Google search',instagram:'Instagram / social',whatsapp:'WhatsApp',flyer:'Flyer / ad',shul:'Shul / community',other:'Other'};
+const REF_COLORS={friend:'#20A59F',returning:'#2FA84F',google:'#3B7DD8',instagram:'#E0559C',whatsapp:'#25D366',flyer:'#F78700',shul:'#8659C4',other:'#5C6663'};
+function renderReferrals(){
+  const el=document.getElementById('referralChart'); if(!el) return;
+  const counts={};
+  bookings.forEach(b=>{ const src=(b._raw&&b._raw.referral_source); if(src){ counts[src]=(counts[src]||0)+1; } });
+  const entries=Object.entries(counts).sort((a,b)=>b[1]-a[1]);
+  const total=entries.reduce((s,[,n])=>s+n,0);
+  if(!total){ el.innerHTML='<div class="empty">No referral data yet — it appears as new bookings come in with “how did you hear about us”.</div>'; return; }
+  el.innerHTML=entries.map(([src,n])=>{
+    const pct=Math.round(n/total*100);
+    const color=REF_COLORS[src]||'#5C6663';
+    return `<div style="margin-bottom:12px">
+      <div style="display:flex;justify-content:space-between;font-size:13.5px;margin-bottom:4px">
+        <span>${esc(REF_LABELS[src]||src)}</span>
+        <span style="color:var(--muted)"><b style="color:var(--ink)">${pct}%</b> · ${n}</span>
+      </div>
+      <div style="height:10px;background:var(--mist);border-radius:99px;overflow:hidden">
+        <div style="height:100%;width:${pct}%;background:${color};border-radius:99px"></div>
+      </div>
+    </div>`;
+  }).join('') + `<div style="font-size:12px;color:var(--muted);margin-top:10px">Based on ${total} booking${total>1?'s':''} with a source.</div>`;
+}
+
+function renderAll(){ renderTiles(); renderBookings(); renderApplications(); renderWorkerRoster(); renderRollup(); renderReferrals(); }
+
+// Dashboard data only loads AFTER a staff member is signed in (see auth gate below).
+function startDashboard(){
+  renderAll();          // draw immediately
+  // load workers, then their login statuses, re-rendering the roster as each arrives
+  loadWorkers().then(()=>{ renderWorkerRoster(); return loadLoginStatuses(); }).then(()=>renderWorkerRoster());
+  loadBookings();       // fetch real bookings
+  loadApplications();   // fetch real worker applications
+  loadRevBadge();       // count of unreviewed on-site changes
+}
+
+/* theme */
+$('#theme').addEventListener('click',()=>{
+  const cur=document.documentElement.getAttribute('data-theme');
+  const sysDark=matchMedia('(prefers-color-scheme: dark)').matches;
+  document.documentElement.setAttribute('data-theme', cur?(cur==='dark'?'light':'dark'):(sysDark?'light':'dark'));
+});
+
+/* ---------------- Staff login gate ----------------
+   Uses Supabase Auth (email + password) via its REST endpoint — no library needed.
+   The page stays hidden behind the gate until sign-in succeeds. A saved session
+   (token in localStorage) lets you stay logged in across visits. */
+const AUTH = `${SUPABASE_URL}/auth/v1`;
+const TOKEN_KEY = 'pk_staff_token';
+
+async function checkSession(){
+  const token = localStorage.getItem(TOKEN_KEY);
+  if(!token) return false;
+  // validate the token by asking who we are
+  const res = await fetch(`${AUTH}/user`, { headers:{ apikey:SUPABASE_KEY, Authorization:`Bearer ${token}` } });
+  return res.ok;
+}
+async function doLogin(email, password){
+  const res = await fetch(`${AUTH}/token?grant_type=password`, {
+    method:'POST',
+    headers:{ apikey:SUPABASE_KEY, 'Content-Type':'application/json' },
+    body: JSON.stringify({ email, password })
+  });
+  const data = await res.json();
+  if(res.ok && data.access_token){
+    localStorage.setItem(TOKEN_KEY, data.access_token);
+    return true;
+  }
+  throw new Error(data.error_description || data.msg || 'Wrong email or password.');
+}
+function unlock(){
+  document.getElementById('loginGate').style.display = 'none';
+  addCustomerSearchBar();
+  startDashboard();
+}
+// universal customer search — now a field in the top nav bar (no longer floating).
+// Just wires up its Enter key to jump to the customers page.
+function addCustomerSearchBar(){
+  const input=document.getElementById('pkSearchInput');
+  if(!input || input.dataset.wired) return;
+  input.dataset.wired='1';
+  input.addEventListener('keydown',e=>{
+    if(e.key==='Enter'&&e.target.value.trim()) location.href=`customers.html?q=${encodeURIComponent(e.target.value.trim())}`;
+  });
+}
+
+document.getElementById('loginBtn').addEventListener('click', async ()=>{
+  const err = document.getElementById('loginErr');
+  err.textContent = '';
+  const email = document.getElementById('loginEmail').value.trim();
+  const pass  = document.getElementById('loginPass').value;
+  if(!email || !pass){ err.textContent = 'Enter your email and password.'; return; }
+  try{
+    await doLogin(email, pass);
+    unlock();
+  }catch(e){ err.textContent = e.message; }
+});
+document.getElementById('loginPass').addEventListener('keydown', e=>{ if(e.key==='Enter') document.getElementById('loginBtn').click(); });
+
+// On load: if already signed in, skip the gate; otherwise show it.
+(async ()=>{
+  if(await checkSession()) unlock();
+  // else the gate stays visible (it's shown by default)
+})();
+</script>
+</body>
+</html>

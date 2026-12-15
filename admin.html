@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>Pristine Kosher — Operations Console</title>
+<title>Pristine Kosher — Admin</title>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
@@ -160,6 +160,53 @@
   .sbadge.sOpen{background:color-mix(in srgb,var(--blue) 15%,transparent);color:var(--blue)}
   @media (max-width:880px){ .schedfilters{width:100%;margin-left:0} .speriod{min-width:auto} }
   @media (max-width:620px){ .weekgrid,.monthgrid{overflow-x:auto} }
+  /* --- admin2 single-page shell --- */
+  .a2bar{position:sticky;top:0;z-index:40;background:var(--mist);padding-top:10px;margin-bottom:4px}
+  .a2tabs{display:flex;gap:6px;align-items:center;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:5px;box-shadow:var(--shadow);flex-wrap:wrap}
+  .a2tabs button.tabbtn{flex:1;min-width:110px;font-family:inherit;font-size:14px;font-weight:700;padding:11px 10px;border:none;border-radius:9px;background:none;color:var(--muted);cursor:pointer;position:relative}
+  .a2tabs button.tabbtn.on{background:var(--teal);color:#fff}
+  .a2tabs .a2create{flex:none;margin-left:auto;font-family:inherit;font-size:14px;font-weight:800;padding:11px 18px;border:none;border-radius:9px;background:var(--ink);color:var(--paper);cursor:pointer;white-space:nowrap}
+  .a2tabs .a2create:hover{background:var(--teal-dark);color:#fff}
+  @media(max-width:640px){ .a2tabs .a2create{width:100%;margin-left:0;order:-1} }
+  .a2grid{display:grid;grid-template-columns:1.4fr 1fr;gap:14px;align-items:start}
+  @media(max-width:880px){ .a2grid{grid-template-columns:1fr} }
+  .a2sec h3{margin:0 0 2px;font-size:16px}
+  .a2sec .sub{font-size:12.5px;color:var(--muted);margin-bottom:10px}
+  .a2row{display:flex;align-items:center;gap:10px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;margin-bottom:8px;cursor:pointer;background:var(--card)}
+  .a2row:hover{border-color:var(--teal)}
+  .a2row .main{flex:1;min-width:0}
+  .a2row .t{font-weight:700;font-size:14px}
+  .a2row .s{font-size:12.5px;color:var(--muted)}
+  .a2row .r{font-size:12.5px;font-weight:700;white-space:nowrap}
+  .a2attn h4{margin:14px 0 6px;font-size:13px;letter-spacing:.03em;text-transform:uppercase;color:var(--muted)}
+  .a2attn h4:first-child{margin-top:0}
+  .a2cnt{display:inline-block;min-width:18px;text-align:center;padding:0 6px;border-radius:99px;background:var(--orange);color:#fff;font-size:11px;font-weight:800;margin-left:6px}
+  .a2cnt.zero{background:var(--line);color:var(--muted)}
+  .a2tag{display:inline-block;font-size:11px;font-weight:800;padding:2px 9px;border-radius:99px;white-space:nowrap}
+  .a2tag.pay{background:#E7F0FF;color:#2563EB} .a2tag.rev{background:#FFF1E0;color:#B5650A}
+  @media(prefers-color-scheme:dark){ .a2tag.pay{background:#16233f;color:#7aa6f5} .a2tag.rev{background:#3a2a12;color:#f0b366} }
+  /* --- drawer (job/worker editor) --- */
+  .ravatar{width:38px;height:38px;border-radius:10px;background:var(--teal-soft);color:var(--teal-dark);display:grid;place-items:center;font-weight:800;font-size:13px;flex:none}
+  .scrim{position:fixed;inset:0;background:rgba(10,10,10,.5);display:none;z-index:50}
+  .scrim.open{display:block}
+  .drawer{position:fixed;top:0;right:0;bottom:0;width:min(480px,100%);background:var(--paper);box-shadow:-10px 0 40px rgba(0,0,0,.2);transform:translateX(100%);transition:transform .3s cubic-bezier(.16,1,.3,1);z-index:51;display:flex;flex-direction:column}
+  .drawer.open{transform:none}
+  @media(prefers-reduced-motion:reduce){.drawer{transition:none}}
+  .dhead{display:flex;align-items:flex-start;gap:12px;padding:18px 20px;border-bottom:1px solid var(--line)}
+  .dhead .ravatar{width:44px;height:44px;font-size:15px}
+  .dhead h2{font-size:17px;font-weight:800;margin:0}
+  .dhead .sub{font-size:13px;color:var(--muted);margin-top:2px}
+  .dhead .x{margin-left:auto;background:none;border:none;font-size:22px;color:var(--muted);cursor:pointer;line-height:1}
+  .dbody{padding:16px 20px;overflow-y:auto;flex:1}
+  .dsec{font-size:11px;font-weight:800;letter-spacing:.1em;text-transform:uppercase;color:var(--teal);margin:18px 0 8px}
+  .dsec:first-child{margin-top:0}
+  .dfield{margin-bottom:10px} .dfield label{display:block;font-size:12.5px;color:var(--muted);margin-bottom:4px;font-weight:600}
+  .dfield input,.dfield select,.dfield textarea{width:100%;padding:9px 11px;border:1.5px solid var(--line);border-radius:9px;font-family:inherit;font-size:14px;background:var(--card);color:inherit}
+  .drow2{display:flex;gap:10px} .drow2>*{flex:1}
+  .dmsg{font-size:12.5px;margin-top:8px;min-height:16px}
+  .dbtn{width:100%;font-family:inherit;font-weight:800;font-size:14px;padding:11px;border:none;border-radius:9px;background:var(--teal);color:#fff;cursor:pointer;margin-top:4px}
+  .dbtn.ghost{background:var(--card);color:var(--ink);border:1.5px solid var(--line)}
+  .dbtn.danger{background:var(--card);color:var(--red);border:1.5px solid var(--red)}
 </style>
 </head>
 <body>
@@ -167,13 +214,8 @@
 <div class="top">
   <img class="mark" src="logo/pk-mark.jpg" alt="Pristine Kosher" style="width:38px;height:auto;background:#fff;border-radius:7px;padding:4px 5px;box-sizing:content-box;display:block">
   <div class="name">PRISTINE <span>KOSHER</span></div>
-  <div class="crumb">Operations console</div>
-  <div class="pageswitch">
-    <a href="dashboard.html">Overview</a>
-    <a href="admin.html" class="here">Operations</a>
-  </div>
+  <div class="crumb">Admin</div>
   <div class="navlinks">
-    <a href="dashboard.html">Bookings dashboard</a>
     <a href="calendar.html">Calendar</a>
     <a href="route.html">Routes</a>
     <a href="worker.html">Worker page</a>
@@ -183,24 +225,26 @@
 <div class="page">
   <div id="blocked" class="panel" style="display:none"><b>This page is for office staff.</b><div class="muted" style="margin-top:6px">You are signed in as a worker. <a href="worker.html">Go to your jobs</a> or <a href="#" id="signout">sign out</a>.</div></div>
   <div id="app" style="display:none">
-    <div class="lensbar">
-      <label for="workerLens">Worker</label>
-      <select id="workerLens" aria-label="Filter the whole console by worker"><option value="">All workers</option></select>
-      <span class="lenshint muted" id="lensHint"></span>
-      <button id="importWorkiz" class="chip" style="margin-left:auto" title="Pull all customers and their order history from Workiz into this app">Import from Workiz</button>
-      <span id="importMsg" class="muted" style="margin-left:8px"></span>
+    <div class="a2bar">
+      <div class="a2tabs" id="tabs">
+        <button class="tabbtn on" data-tab="today">Today</button>
+        <button class="tabbtn" data-tab="open">Jobs <span class="badge zero" id="bOpen">0</span></button>
+        <button class="tabbtn" data-tab="review">To Review <span class="badge zero" id="bReview">0</span></button>
+        <button class="tabbtn" data-tab="customers">Customers</button>
+        <button class="tabbtn" data-tab="workers">Workers</button>
+        <button class="a2create" id="createBooking">+ Create booking</button>
+      </div>
     </div>
-    <div class="tabs" id="tabs">
-      <button data-tab="sched">Schedule <span class="badge zero" id="bSched">0</span></button>
-      <button data-tab="open" class="on">Open jobs <span class="badge zero" id="bOpen">0</span></button>
-      <button data-tab="pay">Payments to collect <span class="badge collect zero" id="bPay">0</span></button>
-      <button data-tab="workers">Workers</button>
-      <button data-tab="revs">Revisions to review <span class="badge zero" id="bRevs">0</span></button>
-      <button data-tab="customers">Customers</button>
-    </div>
+    <!-- worker lens + import live inside the sections that use them (wired in later tasks) -->
+    <select id="workerLens" style="display:none"><option value="">All workers</option></select>
+    <span id="lensHint" style="display:none"></span>
+    <button id="importWorkiz" style="display:none">Import from Workiz</button>
+    <span id="importMsg" style="display:none"></span>
     <div id="view"></div>
   </div>
 </div>
+<div class="scrim" id="scrim"></div>
+<div class="drawer" id="drawer"></div>
 
 <script>
 const SUPABASE_URL='https://qkgdobpazyoxesyiznus.supabase.co';
@@ -216,8 +260,9 @@ const dlabel=d=>d?new Date(d+'T00:00:00').toLocaleDateString(undefined,{weekday:
 const tlabel=t=>{ if(!t||!/^\d/.test(t)) return t||''; let [h,m]=t.split(':').map(Number); return `${h%12||12}:${String(m).padStart(2,'0')} ${h>=12?'PM':'AM'}`; };
 const PAYN={zelle:'Zelle',cash:'Cash',check:'Check',unpaid:'Didn’t pay yet'};
 
-let workers=[], openJobs=[], revisions=[], revBooking={};   // revBooking: booking_id -> {customer_name, job_number, service_date}
-let tab='open', chip='all', asg='all', wf='', showDoneNoWorker=false, revFilter='unreviewed';   // asg: all|assigned|unassigned; wf: the top-bar worker lens — a worker id, or '' for all workers; applies to every tab
+let workers=[], openJobs=[], revisions=[], revBooking={}, applications=[];   // revBooking: booking_id -> {customer_name, job_number, service_date}
+let markets=[], marketsById={}, workerMarkets={}, loginStatuses={};   // markets + which markets each worker serves + login status per worker
+let tab='today', chip='all', asg='all', wf='', showDoneNoWorker=false, revFilter='unreviewed';   // asg: all|assigned|unassigned; wf: the top-bar worker lens — a worker id, or '' for all workers; applies to every tab
 let locQuery='';          // location search text (open jobs)
 let collectJobs=[];       // filed jobs that still owe the office money
 let filedJobs=[];         // ALL filed jobs, every worker, newest first (feeds Schedule status filters)
@@ -244,15 +289,21 @@ async function get(path){
 async function loadAll(){
   loadFailed=false;
   const cols='id,job_number,customer_name,phone,address,market,service_area,base,size,sink_count,island,island_count,addons,service_date,time_slot,status,assigned_worker_id,estimate,adjustment,discount_type,discount_value,deposit_paid,balance_charged,cash_collected,offline_paid,workiz_job_id';
-  const [w,o,r,f]=await Promise.all([
-    get('workers?select=id,name,phone,hourly_rate,drive_rate,status&order=name.asc'),
+  const [w,o,r,f,ap,mk,wm]=await Promise.all([
+    get('workers?select=id,name,phone,email,user_id,home_base,hourly_rate,drive_rate,status&order=name.asc'),
     get(`bookings?select=${cols}&filed_at=is.null&status=neq.declined&order=service_date.asc`),
     get('job_revisions?select=*&order=created_at.desc&limit=500'),
     // ALL filed jobs, newest first — used by the Filed/Schedule views AND to derive
     // the "payments to collect" list below (so we don't fetch filed jobs twice).
-    get(`bookings?select=${cols},filed_at,payment_method,paid_in_full,pay_total,fix_request,fix_requested_at&filed_at=not.is.null&order=filed_at.desc&limit=500`)
+    get(`bookings?select=${cols},filed_at,payment_method,paid_in_full,pay_total,fix_request,fix_requested_at&filed_at=not.is.null&order=filed_at.desc&limit=500`),
+    // worker applications (for the Today "needs attention" panel + Workers section)
+    get('applications?select=*&order=created_at.desc'),
+    get('markets?select=id,name&order=name.asc'),
+    get('worker_markets?select=worker_id,market_id')
   ]);
-  workers=w; openJobs=o; revisions=r; filedJobs=f||[];
+  workers=w; openJobs=o; revisions=r; filedJobs=f||[]; applications=ap||[];
+  markets=mk||[]; marketsById=Object.fromEntries((mk||[]).map(m=>[m.id,m.name]));
+  workerMarkets={}; (wm||[]).forEach(l=>{ (workerMarkets[l.worker_id]=workerMarkets[l.worker_id]||[]).push(l.market_id); });
   // Payments to collect = filed jobs not fully paid that still owe money.
   collectJobs=(filedJobs||[]).filter(j=>j.paid_in_full!==true && owedOf(j)>0);
   const ids=[...new Set(r.map(x=>x.booking_id))];
@@ -267,11 +318,12 @@ function renderBadges(){
   // badges count what the current worker lens shows (so they match the lists)
   const inLens=id=>!wf||id===wf;
   const n=revisions.filter(r=>!r.reviewed_at&&inLens(r.worker_id)).length;
-  $('#bRevs').textContent=n; $('#bRevs').classList.toggle('zero',n===0);
+  const bR=$('#bRevs'); if(bR){ bR.textContent=n; bR.classList.toggle('zero',n===0); }
   const nPay=collectJobs.filter(j=>inLens(j.assigned_worker_id)).length;
-  $('#bPay').textContent=nPay; $('#bPay').classList.toggle('zero',nPay===0);
+  const bP=$('#bPay'); if(bP){ bP.textContent=nPay; bP.classList.toggle('zero',nPay===0); }
+  const bRv=$('#bReview'); if(bRv){ const nr=nPay+n; bRv.textContent=nr; bRv.classList.toggle('zero',nr===0); }
   const overdue=visibleOpen().filter(j=>bucket(j)==='overdue'&&inLens(j.assigned_worker_id)).length;
-  $('#bOpen').textContent=overdue; $('#bOpen').classList.toggle('zero',overdue===0);
+  const bO=$('#bOpen'); if(bO){ bO.textContent=overdue; bO.classList.toggle('zero',overdue===0); }
   // Schedule badge counts filed jobs that need attention (fix request, money owed, or unreviewed change) within the lens.
   const nAttn=filedJobs.filter(j=>inLens(j.assigned_worker_id)&&(j.fix_request||owedOf(j)>0||hasUnreviewedRev(j.id))).length;
   const bS=$('#bSched'); if(bS){ bS.textContent=nAttn; bS.classList.toggle('zero',nAttn===0); }
@@ -338,7 +390,7 @@ function renderOpen(){
           <div class="when ${b}">${b==='overdue'?'Overdue':b==='today'?'Today':'Upcoming'}<small>${esc(dlabel(j.service_date))}${j.time_slot?' · '+esc(tlabel(j.time_slot)):''}</small></div>
           <div><b>${j.job_number?`#${esc(j.job_number)} `:''}${esc(j.customer_name)}</b><div class="muted" style="font-size:12.5px">${esc(jobArea(j))}</div></div>
           <div>${esc(svc(j))}<div class="muted" style="font-size:12.5px">${owedOf(j)>0?`${d0(owedOf(j))} still owed · `:''}<span class="pill ${j.status==='done'?'ok':''}">${esc(j.status==='done'?'Done in Workiz':(j.status||''))}</span></div></div>
-          <div><a href="dashboard.html#booking=${encodeURIComponent(j.id)}">Open →</a>
+          <div><a href="#" data-job-open="${esc(j.id)}">Open →</a>
             <button class="delbtn" data-deljob="${esc(j.id)}" title="Delete this job">Delete</button></div></div>`; }).join('')+`</div>`;
     }).join(''):(loadFailed?'':((chip!=='all'||wf||asg!=='all')?`<div class="empty">No open jobs match these filters.</div>`:`<div class="empty">🎉 No open jobs. Everything is filed.</div>`)));
 }
@@ -357,7 +409,7 @@ function revRowHtml(r,showWorker){
       <div class="meta">${showWorker?esc(workerName(r.worker_id))+' · ':''}${b.job_number?`#${esc(b.job_number)} `:''}${esc(b.customer_name||'')}${b.service_date?' · job on '+esc(dlabel(b.service_date)):''} · changed ${esc(new Date(r.created_at).toLocaleString())}
         ${r.reviewed_at?` · <b>Reviewed${r.reviewed_by?' by '+esc(r.reviewed_by):''} ${esc(new Date(r.reviewed_at).toLocaleDateString())}</b>`:''}</div>
       </div><div>${r.reviewed_at?'':`<button class="btn" data-reviewed="${esc(r.id)}">Reviewed</button>`}
-        ${b&&r.booking_id?`<div style="margin-top:6px"><a href="dashboard.html#booking=${encodeURIComponent(r.booking_id)}">Job →</a></div>`:''}</div></div>`;
+        ${b&&r.booking_id?`<div style="margin-top:6px"><a href="#" data-job-open="${esc(r.booking_id)}">Job →</a></div>`:''}</div></div>`;
 }
 async function loadWorkerData(){
   if(!selWorker){ wData=null; return; }
@@ -373,9 +425,10 @@ function payDetail(j){
   if(+j.gas) bits.push(`gas ${usd(j.gas)}`); if(+j.tolls) bits.push(`tolls ${usd(j.tolls)}`);
   return bits.join(' · ');
 }
-function renderWorkers(){
+function renderWorkerDetail(){
   const w=workers.find(x=>x.id===selWorker);
-  let html=`<div class="toolbar"><select id="wSel"><option value="">Choose a worker…</option>${workers.map(x=>`<option value="${esc(x.id)}" ${x.id===selWorker?'selected':''}>${esc(x.name)}</option>`).join('')}</select>
+  let html=`<div style="margin-bottom:10px"><button class="chip" id="wBackRoster">← All workers</button></div>`
+    +`<div class="toolbar"><select id="wSel"><option value="">Choose a worker…</option>${workers.map(x=>`<option value="${esc(x.id)}" ${x.id===selWorker?'selected':''}>${esc(x.name)}</option>`).join('')}</select>
     <input type="date" id="wDate" value="${esc(wDate)}"></div>`;
   if(!w||!wData){ $('#view').innerHTML=html+`<div class="empty">Pick a worker to see their jobs, earnings, rates and changes.</div>`; return; }
   const open=openJobs.filter(j=>j.assigned_worker_id===w.id), od=open.filter(j=>bucket(j)==='overdue').length;
@@ -389,11 +442,30 @@ function renderWorkers(){
       <label>Driving rate ($/hour)<input type="number" id="rD" min="0" max="500" step="0.5" value="${esc(w.drive_rate??25)}"></label>
       <button class="btn" id="saveRates">Save rates</button><span id="rateMsg" class="muted"></span></div>
       <div class="muted" style="font-size:12.5px;margin-top:8px">New rates apply to jobs filed from now on. Jobs already filed keep the pay that was locked in.</div></div>
+
+    <div class="panel"><div class="h2" style="margin-top:0">Markets / areas served</div>
+      <div style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:10px">
+        ${(markets||[]).map(m=>{ const on=(workerMarkets[w.id]||[]).includes(m.id);
+          return `<button class="chip ${on?'on':''}" data-wmkt="${esc(m.id)}">${on?'✓ ':''}${esc(m.name)}</button>`; }).join('')||'<span class="muted">No markets defined.</span>'}
+      </div>
+      <div class="muted" style="font-size:12.5px">Tap an area to add or remove it. Changes save right away.</div>
+      <span id="wmktMsg" class="muted" style="font-size:12.5px"></span></div>
+
+    <div class="panel"><div class="h2" style="margin-top:0">Login & contact</div>
+      <div class="rates">
+        <label>Email (for login + job alerts)<input type="email" id="wEmail" value="${esc(w.email||'')}" placeholder="worker@email.com"></label>
+        <button class="btn" id="saveWEmail">Save email</button><span id="wEmailMsg" class="muted"></span>
+      </div>
+      <div style="margin-top:10px;font-size:13px">Login: ${loginBadge(w)}</div>
+      <button class="btn secondary" id="resendInvite" style="margin-top:8px">${w.user_id?'Resend login invite':'Create login + send invite'}</button>
+      <span id="inviteMsg" class="muted" style="margin-left:8px;font-size:12.5px"></span>
+      <div class="muted" style="font-size:12px;margin-top:6px">An email on file is required to send a login invite and job alerts.</div></div>
+
     <div class="h2">${esc(w.name)}’s jobs on ${esc(dlabel(wDate))}</div><div class="group" id="wDay">`
     +(wData.day.length?wData.day.map(j=>{ const rv=revisions.filter(r=>r.booking_id===j.id);
       return `<div class="jline" data-wjob="${esc(j.id)}"><div class="t"><b>${j.job_number?`#${esc(j.job_number)} `:''}${esc(j.customer_name)}</b><span class="muted">${esc(tlabel(j.time_slot))}</span>
         <span class="pill ${j.filed_at?'ok':'warn'}">${j.filed_at?'Filed':'Open'}</span>${j.filed_at?`<b>${usd(j.pay_total)}</b>`:''}
-        ${rv.length?`<span class="pill warn">${rv.length} change${rv.length>1?'s':''}</span>`:''}<a href="dashboard.html#booking=${encodeURIComponent(j.id)}" style="margin-left:auto">Open →</a></div>
+        ${rv.length?`<span class="pill warn">${rv.length} change${rv.length>1?'s':''}</span>`:''}<a href="#" data-job-open="${esc(j.id)}" style="margin-left:auto">Open →</a></div>
         <div class="det">${esc(svc(j))}${j.filed_at?` · paid by: ${esc(PAYN[j.payment_method]||j.payment_method||'—')} · ${esc(payDetail(j))}`:` · ${d0(owedOf(j))} still owed`}</div></div>`; }).join('')
       :`<div class="empty">No jobs assigned on this date.</div>`)+`</div>
     <div class="h2">Recently filed (last 100)</div><div class="group" id="wFiled">`
@@ -401,6 +473,70 @@ function renderWorkers(){
     <div class="h2">Everything ${esc(w.name)} changed on site</div><div class="group" id="wRevs">`
     +(mine.length?mine.map(r=>revRowHtml(r,false)).join(''):`<div class="empty">No changes.</div>`)+`</div>`;
   $('#view').innerHTML=html;
+}
+
+/* ---------- Workers roster (login status + markets + applications) ---------- */
+async function loadLoginStatuses(){
+  try{
+    const res=await fetch(`${SUPABASE_URL}/functions/v1/worker-login-status`,{method:'POST',headers:H({'Content-Type':'application/json'}),body:'{}'});
+    if(!res.ok) return; const d=await res.json(); loginStatuses=d.statuses||{};
+  }catch(_){}
+}
+function loginBadge(w){
+  const st=loginStatuses[w.id];
+  if(!w.user_id) return `<span class="a2tag rev">No login yet</span>`;
+  if(st&&st.state==='active'){ const d=st.last_sign_in?new Date(st.last_sign_in).toLocaleDateString('en-US',{month:'short',day:'numeric'}):''; return `<span class="a2tag pay" style="background:#E3F4F2;color:var(--teal-dark)">✓ Login active${d?` · ${d}`:''}</span>`; }
+  return `<span class="a2tag rev">⏳ Invited — not signed in</span>`;
+}
+function renderWorkers(){
+  if(selWorker){ renderWorkerDetail(); return; }
+  const pendingApps=(applications||[]).filter(a=>(a.status||'pending')==='pending');
+  const appHtml=pendingApps.length?`<div class="panel"><h3 style="margin:0 0 8px;font-size:16px">New applications ${`<span class="a2cnt">${pendingApps.length}</span>`}</h3>`
+    +pendingApps.map(a=>`<div class="a2row" data-app="${esc(a.id)}"><div class="main"><div class="t">${esc(a.full_name||'Applicant')}</div><div class="s">${esc(a.phone||'')} ${esc(a.email||'')}</div></div><div class="r">Review →</div></div>`).join('')+`</div>`:'';
+  const rosterHtml=`<div class="panel"><h3 style="margin:0 0 4px;font-size:16px">Workers</h3>
+    <div class="sub" style="font-size:12.5px;color:var(--muted);margin-bottom:10px">Tap a worker to edit markets, login, email, or see their jobs</div>`
+    +((workers||[]).length?workers.map(w=>{
+      const mkts=(workerMarkets[w.id]||[]).map(id=>marketsById[id]).filter(Boolean).join(', ');
+      return `<div class="a2row" data-worker="${esc(w.id)}">
+        <div class="ravatar">${esc(cap((w.name||'?').trim()[0]||'?'))}</div>
+        <div class="main"><div class="t">${esc(w.name||'Unnamed')}</div>
+          <div class="s">${esc(w.phone||'no phone')}${mkts?` · ${esc(mkts)}`:''}</div></div>
+        <div class="r">${loginBadge(w)}</div></div>`;
+    }).join(''):`<div class="empty">No workers yet.</div>`)+`</div>`;
+  $('#view').innerHTML=appHtml+rosterHtml;
+}
+
+async function toggleWorkerMarket(workerId, marketId){
+  const msg=$('#wmktMsg'); const cur=workerMarkets[workerId]||[]; const on=cur.includes(marketId);
+  if(msg){ msg.textContent='Saving…'; msg.style.color='var(--muted)'; }
+  try{
+    let r;
+    if(on){ r=await fetch(`${SUPABASE_URL}/rest/v1/worker_markets?worker_id=eq.${workerId}&market_id=eq.${marketId}`,{method:'DELETE',headers:H({Prefer:'return=minimal'})}); }
+    else { r=await fetch(`${SUPABASE_URL}/rest/v1/worker_markets`,{method:'POST',headers:H({'Content-Type':'application/json',Prefer:'return=minimal'}),body:JSON.stringify({worker_id:workerId,market_id:marketId})}); }
+    if(!r.ok){ if(msg){ msg.textContent='Could not save'+(r.status===401?' — sign out and back in.':'.'); msg.style.color='var(--red)'; } return; }
+    workerMarkets[workerId] = on ? cur.filter(x=>x!==marketId) : [...cur, marketId];
+    renderWorkerDetail();
+  }catch(_){ if(msg){ msg.textContent='Could not reach the server.'; msg.style.color='var(--red)'; } }
+}
+async function saveWorkerEmail(workerId){
+  const val=($('#wEmail').value||'').trim(); const msg=$('#wEmailMsg');
+  if(val && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(val)){ msg.textContent='Enter a valid email.'; msg.style.color='var(--orange)'; return; }
+  if(msg){ msg.textContent='Saving…'; msg.style.color='var(--muted)'; }
+  const r=await fetch(`${SUPABASE_URL}/rest/v1/workers?id=eq.${workerId}`,{method:'PATCH',headers:H({'Content-Type':'application/json',Prefer:'return=minimal'}),body:JSON.stringify({email:val||null})});
+  if(!r.ok){ if(msg){ msg.textContent='Could not save'+(r.status===401?' — sign out and back in.':'.'); msg.style.color='var(--red)'; } return; }
+  const w=workers.find(x=>x.id===workerId); if(w) w.email=val||null;
+  if(msg){ msg.textContent='✓ Saved'; msg.style.color='var(--green)'; }
+}
+async function resendWorkerInvite(workerId, btn){
+  const w=workers.find(x=>x.id===workerId), msg=$('#inviteMsg');
+  if(!w||!(w.email||'').trim()){ if(msg){ msg.textContent='Add an email first.'; msg.style.color='var(--orange)'; } return; }
+  if(btn) btn.disabled=true; if(msg){ msg.textContent='Sending invite…'; msg.style.color='var(--muted)'; }
+  try{
+    const r=await fetch(`${SUPABASE_URL}/functions/v1/create-worker-login`,{method:'POST',headers:H({'Content-Type':'application/json'}),body:JSON.stringify({worker_id:workerId,email:w.email})}).then(x=>x.json());
+    if(btn) btn.disabled=false;
+    if(r&&r.ok){ if(msg){ msg.textContent='✓ Invite sent to '+w.email; msg.style.color='var(--green)'; } }
+    else { if(msg){ msg.textContent='Could not send: '+((r&&r.error)||'unknown'); msg.style.color='var(--red)'; } }
+  }catch(_){ if(btn) btn.disabled=false; if(msg){ msg.textContent='Could not reach the server.'; msg.style.color='var(--red)'; } }
 }
 
 /* ---------- payments to collect ---------- */
@@ -428,7 +564,7 @@ function renderCollect(){
             <button class="btn" data-rec-go="${esc(j.id)}">Record payment</button>
             <span class="recmsg muted" style="font-size:12px"></span>
           </div></div>
-        <div><a href="dashboard.html#booking=${encodeURIComponent(j.id)}">Open →</a></div>
+        <div><a href="#" data-job-open="${esc(j.id)}">Open →</a></div>
       </div>`;
     }).join(''):(loadFailed?'':`<div class="empty">✓ Nothing to collect. Every filed job is paid.</div>`))
     +`</div>`;
@@ -518,7 +654,8 @@ function drawSched(){
   $('#schedNote').innerHTML=`Showing <b>${vis.length}</b> job${vis.length===1?'':'s'}${schedMarket?` in ${esc(schedMarket)}`:''}${wf?` for ${esc(workerName(wf))}`:''}`
     +`${un?` · <b style="color:var(--red)">${un} unassigned</b>`:''}${attn?` · <b style="color:var(--orange)">${attn} need attention</b>`:''}.`;
 }
-function jobHref(j){ return `dashboard.html#booking=${encodeURIComponent(j.id)}`; }
+function jobHref(j){ return `#`; }
+function jobOpenAttr(j){ return `href="#" data-job-open="${esc(j.id)}"`; }
 function schedShift(dir){
   if(schedView==='month') schedCursor.setMonth(schedCursor.getMonth()+dir);
   else if(schedView==='week') schedCursor.setDate(schedCursor.getDate()+7*dir);
@@ -537,7 +674,7 @@ function schedMonth(){
     const key=ymd(new Date(y,m,d));
     const jobs=(byDay[key]||[]).sort((a,b)=>(a.time_slot||'').localeCompare(b.time_slot||''));
     html+=`<div class="mcell ${key===todayS?'today':''}"><div class="dn">${d}</div>`;
-    jobs.slice(0,3).forEach(j=>html+=`<a class="mjob ${jobChipClass(j)}" href="${jobHref(j)}">${esc(tlabel(j.time_slot))} ${esc(j.customer_name||'')}</a>`);
+    jobs.slice(0,3).forEach(j=>html+=`<a class="mjob ${jobChipClass(j)}" ${jobOpenAttr(j)}>${esc(tlabel(j.time_slot))} ${esc(j.customer_name||'')}</a>`);
     if(jobs.length>3) html+=`<div class="mmore" data-schedday="${key}">+${jobs.length-3} more</div>`;
     html+='</div>';
   }
@@ -557,7 +694,7 @@ function schedWeek(){
     html+=`<div class="whour">${tlabel(pad2(h)+':00')}</div>`;
     days.forEach(d=>{
       const jobs=(byCell[`${ymd(d)}_${pad2(h)}`]||[]);
-      html+='<div class="wslot">'+jobs.map(j=>`<a class="wjob ${jobChipClass(j)}" href="${jobHref(j)}">${esc(j.customer_name||'')}</a>`).join('')+'</div>';
+      html+='<div class="wslot">'+jobs.map(j=>`<a class="wjob ${jobChipClass(j)}" ${jobOpenAttr(j)}>${esc(j.customer_name||'')}</a>`).join('')+'</div>';
     });
   }
   html+='</div>';
@@ -574,7 +711,7 @@ function schedDay(){
     const list=byHour[pad2(h)]||[]; if(!list.length) continue;
     html+=`<div class="dayrow"><div class="dhour">${tlabel(pad2(h)+':00')}</div><div class="dslot">`;
     list.forEach(j=>{ const st=jobStatus(j);
-      html+=`<a class="djob ${STATUS_CLASS[st]}" href="${jobHref(j)}">
+      html+=`<a class="djob ${STATUS_CLASS[st]}" ${jobOpenAttr(j)}>
         <div><div class="jt">${esc(tlabel(j.time_slot))} · ${j.job_number?`#${esc(j.job_number)} `:''}${esc(j.customer_name||'')}</div>
         <div class="jm">${esc(jobArea(j))} · ${esc(svc(j))}${j.assigned_worker_id?` · ${esc(workerName(j.assigned_worker_id))}`:''}</div></div>
         <div class="jright"><span class="sbadge ${STATUS_CLASS[st]}">${STATUS_LABEL[st]}</span></div></a>`;
@@ -604,7 +741,7 @@ function renderFiled(){
           <div class="muted" style="font-size:12.5px">${esc(jobArea(j))}${w?` · ${esc(w.name)}`:''}</div>
           ${j.fix_request?`<div class="muted" style="font-size:12.5px;color:var(--orange);margin-top:3px">⚑ Fix requested: “${esc(j.fix_request)}”</div>`:''}</div>
         <div>${esc(svc(j))}<div class="muted" style="font-size:12.5px">paid by: ${esc(PAYN[j.payment_method]||j.payment_method||'—')}${j.pay_total!=null?` · pay ${usd(j.pay_total)}`:''}</div></div>
-        <div><a href="dashboard.html#booking=${encodeURIComponent(j.id)}">Open →</a>${j.fix_request?`<div style="margin-top:6px"><button class="btn" data-clearfix="${esc(j.id)}">Mark handled</button></div>`:''}</div>
+        <div><a href="#" data-job-open="${esc(j.id)}">Open →</a>${j.fix_request?`<div style="margin-top:6px"><button class="btn" data-clearfix="${esc(j.id)}">Mark handled</button></div>`:''}</div>
       </div>`;
     }).join(''):(loadFailed?'':`<div class="empty">No filed jobs${q||wf?' match this search.':' yet.'}</div>`))
     +`</div>`;
@@ -918,15 +1055,302 @@ async function toggleCustomerOrders(id){
 }
 
 /* ---------- shell ---------- */
+function renderToday(){
+  const t=todayStr();
+  // (a) today's schedule
+  const today=(openJobs||[]).filter(j=>j.service_date===t)
+    .sort((a,b)=>(a.time_slot||'').localeCompare(b.time_slot||''));
+  const schedRows = today.length ? today.map(j=>{
+    const w=j.assigned_worker_id?esc(workerName(j.assigned_worker_id)):'<span style="color:var(--orange)">Unassigned</span>';
+    return `<div class="a2row" data-job="${esc(j.id)}">
+      <div class="when" style="width:62px">${j.time_slot?esc(tlabel(j.time_slot)):'—'}</div>
+      <div class="main"><div class="t">${j.job_number?`#${esc(j.job_number)} `:''}${esc(j.customer_name||'')}</div>
+        <div class="s">${esc(svc(j))} · ${w}</div></div>
+      <div class="r">$${jobTotal(j)}</div></div>`;
+  }).join('') : '<div class="empty">No jobs scheduled for today. 🎉</div>';
+
+  // (b) needs your attention
+  const newBookings=(openJobs||[]).filter(j=>!j.assigned_worker_id && (j.status==='new'||!j.status));
+  const pendingApps=(applications||[]).filter(a=>(a.status||'pending')==='pending');
+  const openRevs=(revisions||[]).filter(r=>!r.reviewed_at);
+  const toCollect=(collectJobs||[]);
+
+  const attnList=(items, empty, rowFn)=> items.length ? items.map(rowFn).join('') : `<div class="s" style="padding:6px 2px">${empty}</div>`;
+  const cnt=n=>`<span class="a2cnt ${n===0?'zero':''}">${n}</span>`;
+
+  const nbRows=attnList(newBookings,'None waiting.',j=>`<div class="a2row" data-job="${esc(j.id)}">
+    <div class="main"><div class="t">${esc(j.customer_name||'New booking')}</div>
+      <div class="s">${esc(dlabel(j.service_date))} · ${esc(svc(j))}</div></div>
+    <div class="r">$${jobTotal(j)}</div></div>`);
+  const apRows=attnList(pendingApps,'None waiting.',a=>`<div class="a2row" data-app="${esc(a.id)}">
+    <div class="main"><div class="t">${esc(a.full_name||'Applicant')}</div>
+      <div class="s">${esc(a.phone||'')} ${esc(a.email||'')}</div></div>
+    <div class="r">Review →</div></div>`);
+  // combined "To review" = payments to collect (💰) + revisions to approve (📝)
+  const reviewItems=[
+    ...toCollect.map(j=>({kind:'pay',j})),
+    ...openRevs.map(r=>({kind:'rev',r}))
+  ];
+  const trRows=attnList(reviewItems,'Nothing to review.',it=>{
+    if(it.kind==='pay'){ const j=it.j;
+      return `<div class="a2row" data-job="${esc(j.id)}">
+        <div class="main"><div class="t"><span class="a2tag pay">💰 Collect</span> ${esc(j.customer_name||'')}</div>
+          <div class="s">${esc(dlabel(j.service_date))}</div></div>
+        <div class="r">${d0(owedOf(j))}</div></div>`; }
+    const r=it.r, b=revBooking[r.booking_id]||{};
+    return `<div class="a2row" data-job="${esc(r.booking_id)}">
+      <div class="main"><div class="t"><span class="a2tag rev">📝 Revision</span> ${esc(b.customer_name||'Job')}</div>
+        <div class="s">${esc(r.kind||'change')}: ${esc(r.item_label||r.item_key||'')}</div></div>
+      <div class="r">Review →</div></div>`; });
+
+  $('#view').innerHTML=`<div class="a2grid">
+    <div class="a2sec panel">
+      <h3>Today — ${esc(dlabel(t))}</h3>
+      <div class="sub">${today.length} job${today.length===1?'':'s'} scheduled</div>
+      ${schedRows}
+    </div>
+    <div class="a2sec panel a2attn">
+      <h3>Needs your attention</h3>
+      <div class="sub">Tap any item to open it</div>
+      <h4>New bookings ${cnt(newBookings.length)}</h4>${nbRows}
+      <h4>Worker applications ${cnt(pendingApps.length)}</h4>${apRows}
+      <h4>To review ${cnt(reviewItems.length)}</h4>${trRows}
+    </div>
+  </div>`;
+}
+// Clickable rows (divs, not buttons) → open the right drawer. Job + worker drawers
+// arrive in Tasks 4–5; these are safe stubs until then.
+function openJob(id){ openJobDrawer(id); }
+let curAppId=null;
+function openApp(id){
+  const a=(applications||[]).find(x=>x.id===id); if(!a){ alert('Application not found.'); return; }
+  curAppId=id;
+  const avail=[a.full_days?`${a.full_days} full days`:'',a.part_days?`${a.part_days} part days`:'',a.est_hours?`~${a.est_hours} hrs`:''].filter(Boolean).join(' · ')||'—';
+  const resolved=(a.status||'pending')!=='pending';
+  const rowk=(k,v)=>`<div class="drow" style="display:flex;justify-content:space-between;padding:9px 0;border-bottom:1px solid var(--line);font-size:14px"><span class="muted">${k}</span><span style="font-weight:600;text-align:right">${esc(v)}</span></div>`;
+  $('#drawer').innerHTML=`
+    <div class="dhead"><div class="ravatar">${esc(cap((a.full_name||'?').trim()[0]||'?'))}</div>
+      <div><h2>${esc(a.full_name||'Applicant')}</h2><div class="sub">Applying${a.market?' · '+esc(a.market):''}</div></div>
+      <button class="x" onclick="closeDrawer()">✕</button></div>
+    <div class="dbody">
+      <div class="dsec">Availability</div>
+      ${rowk('When', avail)}
+      <div class="dsec">Details</div>
+      ${rowk('Phone', a.phone||'—')}${rowk('Email', a.email||'—')}${rowk('Address', a.address||'—')}
+      ${rowk('Has car', a.has_car?'Yes':'No')}${a.is_returning?rowk('Returning', 'Yes'+(a.prior_years?` (${a.prior_years})`:'')):''}${a.yeshiva?rowk('Yeshiva', a.yeshiva):''}
+      <div class="dmsg" id="appMsg" style="margin-top:12px"></div>
+      ${resolved?`<div style="margin-top:12px;font-weight:700;color:${a.status==='approved'?'var(--green)':'var(--red)'}">${a.status==='approved'?'✓ Approved — added as a worker':'Declined'}</div>`
+        :`<div style="display:flex;gap:10px;margin-top:14px"><button class="dbtn danger" id="appDecline">Decline</button><button class="dbtn" id="appApprove">Approve worker</button></div>`}
+    </div>`;
+  openDrawer();
+}
+async function setApp(id, status){
+  const a=(applications||[]).find(x=>x.id===id); if(!a) return;
+  const msg=$('#appMsg'); if(msg){ msg.textContent=status==='approved'?'Approving…':'Declining…'; msg.style.color='var(--muted)'; }
+  try{
+    const up=await fetch(`${SUPABASE_URL}/rest/v1/applications?id=eq.${id}`,{method:'PATCH',headers:H({'Content-Type':'application/json',Prefer:'return=minimal'}),body:JSON.stringify({status})});
+    if(!up.ok) throw new Error('status '+up.status);
+    a.status=status;
+    if(status==='approved'){
+      const worker={name:a.full_name,phone:a.phone,email:a.email,home_base:a.address||a.market,hourly_rate:30,has_car:a.has_car,status:'active',application_id:a.id};
+      const res=await fetch(`${SUPABASE_URL}/rest/v1/workers`,{method:'POST',headers:H({'Content-Type':'application/json',Prefer:'return=representation'}),body:JSON.stringify(worker)});
+      if(res.ok){ const [created]=await res.json();
+        if(created&&a.market){ const m=(markets||[]).find(x=>x.name===a.market); if(m){ await fetch(`${SUPABASE_URL}/rest/v1/worker_markets`,{method:'POST',headers:H({'Content-Type':'application/json',Prefer:'return=minimal'}),body:JSON.stringify({worker_id:created.id,market_id:m.id})}); } }
+        if(created&&a.email){ await fetch(`${SUPABASE_URL}/functions/v1/create-worker-login`,{method:'POST',headers:H({'Content-Type':'application/json'}),body:JSON.stringify({worker_id:created.id,email:a.email})}).catch(()=>{}); }
+      }
+      await loadAll(); loadLoginStatuses();
+    }
+    closeDrawer(); render();
+  }catch(e){ if(msg){ msg.textContent='Could not save — '+e.message; msg.style.color='var(--red)'; } }
+}
+async function openWorker(id){ selWorker=id; wData=null; tab='workers'; render(); await loadWorkerData(); render(); }
+function openDrawer(){ $('#scrim').classList.add('open'); $('#drawer').classList.add('open'); }
+function closeDrawer(){ $('#scrim').classList.remove('open'); $('#drawer').classList.remove('open'); }
+window.closeDrawer=closeDrawer;
+$('#view').addEventListener('click',e=>{
+  const row=e.target.closest('.a2row'); if(!row) return;
+  if(row.dataset.job) openJob(row.dataset.job);
+  else if(row.dataset.app) openApp(row.dataset.app);
+  else if(row.dataset.worker) openWorker(row.dataset.worker);
+});
+// Combined "To Review" tab = payments to collect (💰) + revisions to approve (📝),
+// one list, each row tagged. Reuses the existing payment-record + revision-review UI.
+function renderReview(){
+  const inLens=id=>!wf||id===wf;
+  const pays=(collectJobs||[]).filter(j=>inLens(j.assigned_worker_id));
+  const revs=(revisions||[]).filter(r=>!r.reviewed_at&&inLens(r.worker_id));
+  const totalOwed=pays.reduce((s,j)=>s+owedOf(j),0);
+  const payHtml=pays.map(j=>{
+    const owed=owedOf(j), w=workers.find(x=>x.id===j.assigned_worker_id);
+    return `<div class="collectrow" data-pay-row="${esc(j.id)}">
+      <div class="when"><span class="a2tag pay">💰 Collect payment</span><small style="display:block;color:var(--muted);margin-top:4px">${esc(dlabel(j.service_date))}</small></div>
+      <div><b>${j.job_number?`#${esc(j.job_number)} `:''}${esc(j.customer_name)}</b>
+        <div class="muted" style="font-size:12.5px">${esc(jobArea(j))}${w?` · ${esc(w.name)}`:''}</div></div>
+      <div><span class="owed">${d0(owed)} owed</span>
+        <div class="recbox" style="margin-top:6px">
+          <select data-rec-method><option value="zelle">Zelle</option><option value="cash">Cash</option><option value="check">Check</option><option value="card">Card charged</option></select>
+          <input type="number" data-rec-amount min="0" step="1" value="${owed}" aria-label="Amount">
+          <button class="btn" data-rec-go="${esc(j.id)}">Record</button>
+          <span class="recmsg muted" style="font-size:12px"></span>
+        </div></div>
+      <div><a href="#" data-job-open="${esc(j.id)}">Open →</a></div>
+    </div>`;
+  }).join('');
+  const revHtml=revs.map(r=>{ const b=revBooking[r.booking_id]||{}, eff=Number(r.price_effect||0);
+    const kind={removed:'Not done',added:'Added',repriced:'Price changed'}[r.kind]||r.kind;
+    return `<div class="collectrow">
+      <div class="when"><span class="a2tag rev">📝 Approve revision</span><small style="display:block;color:var(--muted);margin-top:4px">${b.service_date?esc(dlabel(b.service_date)):''}</small></div>
+      <div><b>${b.job_number?`#${esc(b.job_number)} `:''}${esc(b.customer_name||'')}</b>
+        <div class="muted" style="font-size:12.5px">${esc(kind)}: ${esc(r.item_label||r.item_key||'')} ${eff?`(${eff<0?'−':'+'}${d0(Math.abs(eff))})`:''}</div>
+        ${r.note?`<div class="muted" style="font-size:12px;margin-top:2px">“${esc(r.note)}”</div>`:''}</div>
+      <div>${r.flagged?'<span class="pill" style="background:var(--red);color:#fff">⚑ differs from standard</span>':''}</div>
+      <div><button class="btn" data-reviewed="${esc(r.id)}">Mark reviewed</button></div>
+    </div>`;
+  }).join('');
+  const count=pays.length+revs.length;
+  $('#view').innerHTML=`<div class="panel" style="padding:0">
+    <div style="display:flex;align-items:center;gap:10px;padding:13px 16px;border-bottom:1px solid var(--line);flex-wrap:wrap">
+      <h3 style="margin:0;font-size:16px">To Review</h3>
+      <span class="muted" style="font-size:13px;margin-left:auto">${count} item${count===1?'':'s'}${totalOwed>0?` · <b style="color:var(--blue)">${d0(totalOwed)} to collect</b>`:''}</span>
+    </div>
+    ${count? payHtml+revHtml : (loadFailed?'':'<div class="empty">✓ Nothing to review. All caught up.</div>')}
+  </div>`;
+}
+
+/* ---------------- Job editor drawer (edit in place) ---------------- */
+let je=null;  // the job being edited: a working copy of the booking row
+function jeFindJob(id){ return (openJobs||[]).find(j=>j.id===id) || (filedJobs||[]).find(j=>j.id===id) || (collectJobs||[]).find(j=>j.id===id); }
+// Base price for the job being edited: use the live item calculation when it
+// yields a real number, otherwise fall back to the price saved on the job
+// (e.g. imported Workiz jobs whose items don't map onto our pickers).
+function jeBasePrice(){ if(!je) return 0; const calc=pbPrice(je, je.service_date); return calc>0 ? calc : (Number(je.estimate)||0); }
+function jeTotal(){ if(!je) return 0; return Math.max(0, jeBasePrice() - (Number(je.discount_value)||0)); }
+function openJobDrawer(id){
+  const src=jeFindJob(id);
+  if(!src){ alert('Could not find that job. Try reloading.'); return; }
+  // working copy so edits are cancellable until saved
+  je=JSON.parse(JSON.stringify(src));
+  je.discount_value = je.discount_type==='amount' ? (je.discount_value||0) : 0;  // v1 supports $ off
+  je.addons = Array.isArray(je.addons)?je.addons : [];
+  renderJobDrawer();
+  openDrawer();
+}
+function jeAddonChip(k,l){ const n=je.addons.filter(x=>x===k).length;
+  return `<div style="display:flex;align-items:center;justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--line)">
+    <span style="font-size:13px">${l}${k==='stovetop'?' <span class="muted" style="font-size:11px">(1st $50, extra $25)</span>':''}</span>
+    <select data-jeaddon="${k}" style="padding:5px 8px;border:1.5px solid var(--line);border-radius:7px;font-family:inherit">
+      ${[0,1,2,3].map(i=>`<option value="${i}" ${n===i?'selected':''}>${i}</option>`).join('')}</select></div>`; }
+function renderJobDrawer(){
+  if(!je) return;
+  const pes=pbIsPesach(je.service_date);
+  const total=jeTotal();
+  const workerOpts=`<option value="">— Unassigned —</option>`+ (workers||[]).map(w=>`<option value="${esc(w.id)}" ${je.assigned_worker_id===w.id?'selected':''}>${esc(w.name)}</option>`).join('');
+  $('#drawer').innerHTML=`
+    <div class="dhead">
+      <div class="ravatar">${esc((cap((je.customer_name||'?').trim()[0]||'?')))}</div>
+      <div><h2>${je.job_number?`#${esc(je.job_number)} `:''}${esc(je.customer_name||'Job')}</h2>
+        <div class="sub">${esc(jobArea(je))} · ${esc(dlabel(je.service_date))}</div></div>
+      <button class="x" onclick="closeDrawer()" aria-label="Close">✕</button>
+    </div>
+    <div class="dbody">
+      <div class="dsec">Assigned worker</div>
+      <div class="dfield"><select data-jef="assigned_worker_id">${workerOpts}</select>
+        <div class="muted" style="font-size:11.5px;margin-top:4px">The worker is emailed automatically when assigned.</div>
+        <div class="dmsg muted" id="jeWorkerMsg"></div></div>
+
+      <div class="dsec">Date & time</div>
+      <div class="drow2">
+        <div class="dfield"><label>Date</label><input type="date" data-jef="service_date" value="${esc(je.service_date||'')}"></div>
+        <div class="dfield"><label>Time</label><input type="time" data-jef="time_slot" value="${esc((je.time_slot||'').slice(0,5))}"></div>
+      </div>
+      <div class="muted" style="font-size:12px;margin:-2px 0 6px">${pes?'📅 Pesach season — per-item pricing':'📅 Off-season — flat price by size'}</div>
+
+      <div class="dsec">Items</div>
+      <div class="dfield"><label>Kitchen</label>
+        <select data-jef="base"><option value="counters" ${je.base==='counters'?'selected':''}>Counters + sinks</option><option value="sinks" ${je.base==='sinks'?'selected':''}>Sinks only</option></select></div>
+      ${je.base==='counters'?`
+        <div class="dfield"><label>Size</label>
+          <select data-jef="size">${['small','medium','large'].map(s=>`<option value="${s}" ${je.size===s?'selected':''}>${s==='medium'?'Standard':cap(s)}</option>`).join('')}</select></div>`:`
+        <div class="dfield"><label>How many sinks</label>
+          <select data-jef="sink_count">${[1,2,3].map(n=>`<option value="${n}" ${Number(je.sink_count)===n?'selected':''}>${n}</option>`).join('')}</select></div>`}
+      ${(je.base==='counters'&&pes)?`
+        <div class="dfield"><label>Island</label>
+          <select data-jef="island"><option value="" ${!je.island?'selected':''}>None</option><option value="small" ${je.island==='small'?'selected':''}>Small</option><option value="large" ${je.island==='large'?'selected':''}>Large</option></select></div>`:''}
+      ${pes?`<div class="dfield"><label>Add-ons</label>${PB_ADDONS.map(([k,l])=>jeAddonChip(k,l)).join('')}</div>`:'<div class="muted" style="font-size:12px;margin-bottom:8px">Off-season is a flat price — no add-ons.</div>'}
+
+      <div class="dsec">Price</div>
+      <div style="padding:12px;background:var(--teal-soft);border-radius:10px;margin-bottom:6px">
+        <div style="display:flex;justify-content:space-between;margin-bottom:6px"><span>Price</span><span style="font-weight:600">$${jeBasePrice()}</span></div>
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px"><span>Discount ($ off)</span><span>$<input type="number" min="0" step="1" data-jef="discount_value" value="${je.discount_value?je.discount_value:''}" placeholder="0" style="width:70px;padding:5px 8px;border:1.5px solid var(--line);border-radius:7px;font-family:inherit;text-align:right"></span></div>
+        <div style="display:flex;justify-content:space-between;border-top:1px solid var(--line);padding-top:6px"><span style="font-weight:700">Final total</span><span id="jeFinal" style="font-size:20px;font-weight:800">$${total}</span></div>
+      </div>
+      <button class="dbtn" id="jeSaveItems">Save items & price</button>
+      <div class="dmsg muted" id="jeItemsMsg"></div>
+
+      <div class="dsec">Customer & address</div>
+      <div class="dfield"><label>Name</label><input data-jef="customer_name" value="${esc(je.customer_name||'')}"></div>
+      <div class="drow2">
+        <div class="dfield"><label>Phone</label><input data-jef="phone" value="${esc(je.phone||'')}"></div>
+        <div class="dfield"><label>Email</label><input data-jef="email" value="${esc(je.email||'')}"></div>
+      </div>
+      <div class="dfield"><label>Address</label><input data-jef="address" value="${esc(je.address||'')}"></div>
+      <button class="dbtn ghost" id="jeSaveBasics">Save date/time & customer</button>
+      <div class="dmsg muted" id="jeBasicsMsg"></div>
+
+      <div class="dsec">Danger zone</div>
+      <button class="dbtn danger" id="jeDelete">Delete this job</button>
+      <div class="dmsg muted" id="jeDelMsg"></div>
+    </div>`;
+}
+// Build the exact bookings columns to PATCH for date/time + customer, dropping undefined.
+function jobBasicsPayload(j){
+  const out={};
+  ['service_date','time_slot','customer_name','phone','email','address'].forEach(k=>{
+    let v=j[k]; if(v===''||v==null) v=null;
+    if(k==='time_slot'&&v) v=(''+v).length===5?v+':00':v;  // HH:MM -> HH:MM:SS
+    out[k]=v;
+  });
+  return out;
+}
+function jobItemsPayload(j){
+  return {
+    base:j.base,
+    size:j.base==='counters'?j.size:null,
+    sink_count:j.base==='sinks'?Number(j.sink_count)||1:null,
+    island:(j.base==='counters'&&pbIsPesach(j.service_date))?(j.island||null):null,
+    island_count:j.island?(Number(j.island_count)||1):null,
+    addons:pbIsPesach(j.service_date)?(j.addons||[]):[],
+    estimate:(pbPrice(j,j.service_date)>0 ? pbPrice(j,j.service_date) : (Number(j.estimate)||0)),
+    discount_type:(Number(j.discount_value)>0)?'amount':null,
+    discount_value:(Number(j.discount_value)>0)?Number(j.discount_value):null
+  };
+}
+async function jePatch(payload, msgEl){
+  if(msgEl){ msgEl.textContent='Saving…'; msgEl.style.color='var(--muted)'; }
+  try{
+    const r=await fetch(`${SUPABASE_URL}/rest/v1/bookings?id=eq.${je.id}`,{method:'PATCH',headers:H({'Content-Type':'application/json',Prefer:'return=minimal'}),body:JSON.stringify(payload)});
+    if(!r.ok){ const t=await r.text(); if(msgEl){ msgEl.textContent='Could not save — '+(r.status===401?'please sign out and back in.':('error '+r.status)); msgEl.style.color='var(--red)'; } return false; }
+    if(msgEl){ msgEl.textContent='✓ Saved'; msgEl.style.color='var(--green)'; }
+    // reflect into the live arrays so lists update without a full reload
+    const live=jeFindJob(je.id); if(live) Object.assign(live, payload);
+    return true;
+  }catch(e){ if(msgEl){ msgEl.textContent='Could not reach the server. Check your connection.'; msgEl.style.color='var(--red)'; } return false; }
+}
+
 function render(){
-  document.querySelectorAll('#tabs button').forEach(b=>b.classList.toggle('on',b.dataset.tab===tab));
-  if(tab==='sched') renderSched(); else if(tab==='open') renderOpen(); else if(tab==='pay') renderCollect(); else if(tab==='workers') renderWorkers(); else if(tab==='customers') renderCustomers(); else renderRevs();
+  document.querySelectorAll('#tabs .tabbtn').forEach(b=>b.classList.toggle('on',b.dataset.tab===tab));
+  if(tab==='today') renderToday(); else if(tab==='open') renderOpen(); else if(tab==='review') renderReview(); else if(tab==='workers') renderWorkers(); else if(tab==='customers') renderCustomers(); else renderToday();
   if(loadFailed) $('#view').insertAdjacentHTML('afterbegin',`<div id="loadWarn" class="panel" style="border-color:var(--red);color:var(--red)"><b>Some information could not be loaded.</b> What you see may be incomplete — please reload the page. If it keeps happening, sign out and back in.${loadDiag.length?`<div style="margin-top:10px;font-family:monospace;font-size:12px;white-space:pre-wrap">DIAG:\n${loadDiag.map(x=>esc(x)).join('\n')}</div>`:''}</div>`);
 }
-$('#tabs').addEventListener('click',async e=>{ const b=e.target.closest('button'); if(!b) return; tab=b.dataset.tab; if(tab==='workers'&&selWorker&&!wData) await loadWorkerData(); render(); });
+$('#tabs').addEventListener('click',async e=>{
+  const create=e.target.closest('#createBooking'); if(create){ openCreateBooking(); return; }
+  const b=e.target.closest('.tabbtn'); if(!b) return; tab=b.dataset.tab; if(tab==='workers'&&selWorker&&!wData) await loadWorkerData(); render();
+});
+function openCreateBooking(){ pb=pbBlank(); renderPhoneBooking(); }
 $('#view').addEventListener('click',async e=>{
   const t=e.target.closest('button,a'); if(!t) return;
-  if(t.dataset.chip){ chip=t.dataset.chip; render(); }
+  if(t.dataset.jobOpen!==undefined){ e.preventDefault(); openJob(t.dataset.jobOpen); }
+  else if(t.dataset.chip){ chip=t.dataset.chip; render(); }
   else if(t.dataset.asg){ asg=t.dataset.asg; wf=''; render(); }
   else if(t.dataset.rf){ revFilter=t.dataset.rf; render(); }
   else if(t.dataset.reviewed){ markReviewed(t.dataset.reviewed); }
@@ -949,6 +1373,10 @@ $('#view').addEventListener('click',async e=>{
   else if(t.dataset.pbsize){ pb.size=t.dataset.pbsize; renderPhoneBooking(); }
   else if(t.dataset.pbsink){ pb.sink_count=Number(t.dataset.pbsink); renderPhoneBooking(); }
   else if(t.dataset.pbisland!==undefined){ pb.island=t.dataset.pbisland; if(pb.island&&!pb.island_count)pb.island_count=1; renderPhoneBooking(); }
+  else if(t.id==='wBackRoster'){ selWorker=''; wData=null; render(); }
+  else if(t.dataset.wmkt){ toggleWorkerMarket(selWorker, t.dataset.wmkt); }
+  else if(t.id==='saveWEmail'){ saveWorkerEmail(selWorker); }
+  else if(t.id==='resendInvite'){ resendWorkerInvite(selWorker, t); }
   else if(t.id==='pbSubmit'){ pbSubmit(); }
   else if(t.id==='pbCopyLink'){ const f=$('#pbPayLink'); if(f){ f.select(); try{ navigator.clipboard.writeText(f.value); }catch(_){ document.execCommand('copy'); } t.textContent='Copied!'; setTimeout(()=>{t.textContent='Copy';},1500); } }
   else if(t.id==='saveRates'){
@@ -1014,6 +1442,70 @@ $('#view').addEventListener('change',async e=>{
   else if(e.target.dataset.pbaddon){ const k=e.target.dataset.pbaddon, n=Number(e.target.value); pb.addons=pb.addons.filter(x=>x!==k); for(let i=0;i<n;i++) pb.addons.push(k); renderPhoneBooking(); }
   else if(e.target.dataset.pbislandqty!==undefined){ pb.island_count=Number(e.target.value); renderPhoneBooking(); }
 });
+
+/* ---- Job drawer events ---- */
+$('#drawer').addEventListener('input',e=>{
+  if(!je) return; const k=e.target.dataset.jef; if(!k) return;
+  if(k==='discount_value'){ je.discount_value=Math.max(0,Number(e.target.value)||0); const f=$('#jeFinal'); if(f) f.textContent='$'+jeTotal(); }
+  else { je[k]=e.target.value; }   // text fields update state without re-render (keep focus)
+});
+$('#drawer').addEventListener('change',e=>{
+  if(!je) return; const t=e.target;
+  if(t.dataset.jeaddon){ const kk=t.dataset.jeaddon, n=Number(t.value); je.addons=je.addons.filter(x=>x!==kk); for(let i=0;i<n;i++) je.addons.push(kk); renderJobDrawer(); return; }
+  const k=t.dataset.jef; if(!k) return;
+  if(k==='assigned_worker_id'){ je.assigned_worker_id=t.value||null; jeSaveWorker(); return; }
+  je[k]=t.value;
+  // fields that change pricing or which inputs show → re-render the drawer
+  if(['base','size','sink_count','island','service_date'].includes(k)) renderJobDrawer();
+});
+$('#drawer').addEventListener('click',async e=>{
+  const t=e.target.closest('button'); if(!t||!je) return;
+  if(t.id==='jeSaveItems'){ t.disabled=true; await jePatch(jobItemsPayload(je), $('#jeItemsMsg')); t.disabled=false; refreshListsSilently(); }
+  else if(t.id==='jeSaveBasics'){ t.disabled=true; await jePatch(jobBasicsPayload(je), $('#jeBasicsMsg')); t.disabled=false; refreshListsSilently(); }
+  else if(t.id==='jeDelete'){ jeDelete(); }
+  else if(t.id==='appApprove'){ if(curAppId) setApp(curAppId,'approved'); }
+  else if(t.id==='appDecline'){ if(curAppId) setApp(curAppId,'declined'); }
+});
+async function jeSaveWorker(){
+  const live=jeFindJob(je.id);
+  const wid=je.assigned_worker_id;
+  const r=await fetch(`${SUPABASE_URL}/rest/v1/bookings?id=eq.${je.id}`,{method:'PATCH',headers:H({'Content-Type':'application/json',Prefer:'return=minimal'}),body:JSON.stringify({assigned_worker_id:wid})});
+  if(!r.ok){ alert('Could not change the worker'+(r.status===401?' — sign out and back in.':'.')); return; }
+  if(live) live.assigned_worker_id=wid; refreshListsSilently();
+  // Notify the worker (email + text) when one is actually assigned (not when cleared). Best-effort.
+  if(wid) notifyWorkerAssigned(wid, je.id);
+}
+// Email-only for now. Text is pre-built (send-sms 'assigned') and can be turned
+// on later by adding Twilio secrets + un-commenting the SMS call below.
+const NOTIFY_WORKER_SMS=false;
+function notifyWorkerAssigned(workerId, bookingId){
+  const msg=$('#jeWorkerMsg');
+  if(msg){ msg.textContent='Emailing the worker…'; msg.style.color='var(--muted)'; }
+  const call=(fn,action)=>fetch(`${SUPABASE_URL}/functions/v1/${fn}`,{method:'POST',headers:H({'Content-Type':'application/json'}),body:JSON.stringify({action,worker_id:workerId,booking_id:bookingId})}).then(r=>r.json()).catch(()=>({ok:false}));
+  const jobs=[call('send-email','worker_job_assigned')];
+  if(NOTIFY_WORKER_SMS) jobs.push(call('send-sms','assigned'));
+  Promise.all(jobs).then(([em])=>{
+    if(!msg) return;
+    if(em&&em.ok){ msg.textContent='✓ Worker notified by email'; msg.style.color='var(--green)'; }
+    else { msg.textContent='Assigned, but the email did not send'+(em&&em.error?(' ('+(em.error.message||em.error)+')'):' (worker may have no email on file)')+'.'; msg.style.color='var(--orange)'; }
+  });
+}
+async function jeDelete(){
+  if(!confirm('Delete this job? This cancels it in Workiz and removes the booking. This cannot be undone.')) return;
+  const msg=$('#jeDelMsg'); if(msg){ msg.textContent='Deleting…'; msg.style.color='var(--muted)'; }
+  try{
+    const r=await fetch(`${SUPABASE_URL}/functions/v1/delete-job`,{method:'POST',headers:H({'Content-Type':'application/json'}),body:JSON.stringify({booking_id:je.id})}).then(x=>x.json());
+    if(!r||r.ok===false){ if(msg){ msg.textContent='Could not delete: '+((r&&r.error)||'unknown'); msg.style.color='var(--red)'; } return; }
+    openJobs=(openJobs||[]).filter(x=>x.id!==je.id); filedJobs=(filedJobs||[]).filter(x=>x.id!==je.id); collectJobs=(collectJobs||[]).filter(x=>x.id!==je.id);
+    closeDrawer(); renderBadges(); render();
+  }catch(_){ if(msg){ msg.textContent='Could not reach the server.'; msg.style.color='var(--red)'; } }
+}
+// update the behind-the-scenes lists + badges so the open section reflects edits when the drawer closes
+function refreshListsSilently(){ try{ collectJobs=(filedJobs||[]).filter(j=>j.paid_in_full!==true && owedOf(j)>0); renderBadges(); }catch(_){} }
+
+$('#scrim').addEventListener('click',()=>{ closeDrawer(); render(); });
+document.addEventListener('keydown',e=>{ if(e.key==='Escape'&&$('#drawer').classList.contains('open')){ closeDrawer(); render(); } });
+
 $('#signout').addEventListener('click',e=>{ e.preventDefault(); PKAuth.logout(); });
 
 async function start(){
@@ -1023,6 +1515,7 @@ async function start(){
   try{ const u=await (await fetch(`${SUPABASE_URL}/auth/v1/user`,{headers:H()})).json(); staffEmail=u.email||''; }catch(e){}
   $('#app').style.display='block';
   await loadAll(); render();
+  loadLoginStatuses().then(()=>{ if(tab==='workers'&&!selWorker) render(); });  // badges fill in after
 }
 PKAuth.protect(start);
 </script>
