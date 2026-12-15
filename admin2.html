@@ -1220,7 +1220,11 @@ function renderReview(){
 /* ---------------- Job editor drawer (edit in place) ---------------- */
 let je=null;  // the job being edited: a working copy of the booking row
 function jeFindJob(id){ return (openJobs||[]).find(j=>j.id===id) || (filedJobs||[]).find(j=>j.id===id) || (collectJobs||[]).find(j=>j.id===id); }
-function jeTotal(){ if(!je) return 0; const base=pbPrice(je, je.service_date); return Math.max(0, base - (Number(je.discount_value)||0)); }
+// Base price for the job being edited: use the live item calculation when it
+// yields a real number, otherwise fall back to the price saved on the job
+// (e.g. imported Workiz jobs whose items don't map onto our pickers).
+function jeBasePrice(){ if(!je) return 0; const calc=pbPrice(je, je.service_date); return calc>0 ? calc : (Number(je.estimate)||0); }
+function jeTotal(){ if(!je) return 0; return Math.max(0, jeBasePrice() - (Number(je.discount_value)||0)); }
 function openJobDrawer(id){
   const src=jeFindJob(id);
   if(!src){ alert('Could not find that job. Try reloading.'); return; }
@@ -1276,7 +1280,7 @@ function renderJobDrawer(){
 
       <div class="dsec">Price</div>
       <div style="padding:12px;background:var(--teal-soft);border-radius:10px;margin-bottom:6px">
-        <div style="display:flex;justify-content:space-between;margin-bottom:6px"><span>Price</span><span style="font-weight:600">$${pbPrice(je,je.service_date)}</span></div>
+        <div style="display:flex;justify-content:space-between;margin-bottom:6px"><span>Price</span><span style="font-weight:600">$${jeBasePrice()}</span></div>
         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px"><span>Discount ($ off)</span><span>$<input type="number" min="0" step="1" data-jef="discount_value" value="${je.discount_value?je.discount_value:''}" placeholder="0" style="width:70px;padding:5px 8px;border:1.5px solid var(--line);border-radius:7px;font-family:inherit;text-align:right"></span></div>
         <div style="display:flex;justify-content:space-between;border-top:1px solid var(--line);padding-top:6px"><span style="font-weight:700">Final total</span><span id="jeFinal" style="font-size:20px;font-weight:800">$${total}</span></div>
       </div>
@@ -1316,7 +1320,7 @@ function jobItemsPayload(j){
     island:(j.base==='counters'&&pbIsPesach(j.service_date))?(j.island||null):null,
     island_count:j.island?(Number(j.island_count)||1):null,
     addons:pbIsPesach(j.service_date)?(j.addons||[]):[],
-    estimate:pbPrice(j,j.service_date),
+    estimate:(pbPrice(j,j.service_date)>0 ? pbPrice(j,j.service_date) : (Number(j.estimate)||0)),
     discount_type:(Number(j.discount_value)>0)?'amount':null,
     discount_value:(Number(j.discount_value)>0)?Number(j.discount_value):null
   };
