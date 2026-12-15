@@ -182,6 +182,9 @@
   .a2attn h4:first-child{margin-top:0}
   .a2cnt{display:inline-block;min-width:18px;text-align:center;padding:0 6px;border-radius:99px;background:var(--orange);color:#fff;font-size:11px;font-weight:800;margin-left:6px}
   .a2cnt.zero{background:var(--line);color:var(--muted)}
+  .a2tag{display:inline-block;font-size:11px;font-weight:800;padding:2px 9px;border-radius:99px;white-space:nowrap}
+  .a2tag.pay{background:#E7F0FF;color:#2563EB} .a2tag.rev{background:#FFF1E0;color:#B5650A}
+  @media(prefers-color-scheme:dark){ .a2tag.pay{background:#16233f;color:#7aa6f5} .a2tag.rev{background:#3a2a12;color:#f0b366} }
 </style>
 </head>
 <body>
@@ -204,7 +207,7 @@
       <div class="a2tabs" id="tabs">
         <button class="tabbtn on" data-tab="today">Today</button>
         <button class="tabbtn" data-tab="open">Jobs <span class="badge zero" id="bOpen">0</span></button>
-        <button class="tabbtn" data-tab="pay">Payments <span class="badge collect zero" id="bPay">0</span></button>
+        <button class="tabbtn" data-tab="review">To Review <span class="badge zero" id="bReview">0</span></button>
         <button class="tabbtn" data-tab="customers">Customers</button>
         <button class="tabbtn" data-tab="workers">Workers</button>
         <button class="a2create" id="createBooking">+ Create booking</button>
@@ -289,6 +292,7 @@ function renderBadges(){
   const bR=$('#bRevs'); if(bR){ bR.textContent=n; bR.classList.toggle('zero',n===0); }
   const nPay=collectJobs.filter(j=>inLens(j.assigned_worker_id)).length;
   const bP=$('#bPay'); if(bP){ bP.textContent=nPay; bP.classList.toggle('zero',nPay===0); }
+  const bRv=$('#bReview'); if(bRv){ const nr=nPay+n; bRv.textContent=nr; bRv.classList.toggle('zero',nr===0); }
   const overdue=visibleOpen().filter(j=>bucket(j)==='overdue'&&inLens(j.assigned_worker_id)).length;
   const bO=$('#bOpen'); if(bO){ bO.textContent=overdue; bO.classList.toggle('zero',overdue===0); }
   // Schedule badge counts filed jobs that need attention (fix request, money owed, or unreviewed change) within the lens.
@@ -955,6 +959,7 @@ function renderToday(){
   const newBookings=(openJobs||[]).filter(j=>!j.assigned_worker_id && (j.status==='new'||!j.status));
   const pendingApps=(applications||[]).filter(a=>(a.status||'pending')==='pending');
   const openRevs=(revisions||[]).filter(r=>!r.reviewed_at);
+  const toCollect=(collectJobs||[]);
 
   const attnList=(items, empty, rowFn)=> items.length ? items.map(rowFn).join('') : `<div class="s" style="padding:6px 2px">${empty}</div>`;
   const cnt=n=>`<span class="a2cnt ${n===0?'zero':''}">${n}</span>`;
@@ -967,9 +972,20 @@ function renderToday(){
     <div class="main"><div class="t">${esc(a.full_name||'Applicant')}</div>
       <div class="s">${esc(a.phone||'')} ${esc(a.email||'')}</div></div>
     <div class="r">Review →</div></div>`);
-  const rvRows=attnList(openRevs,'Nothing to review.',r=>{ const b=revBooking[r.booking_id]||{};
+  // combined "To review" = payments to collect (💰) + revisions to approve (📝)
+  const reviewItems=[
+    ...toCollect.map(j=>({kind:'pay',j})),
+    ...openRevs.map(r=>({kind:'rev',r}))
+  ];
+  const trRows=attnList(reviewItems,'Nothing to review.',it=>{
+    if(it.kind==='pay'){ const j=it.j;
+      return `<div class="a2row" data-job="${esc(j.id)}">
+        <div class="main"><div class="t"><span class="a2tag pay">💰 Collect</span> ${esc(j.customer_name||'')}</div>
+          <div class="s">${esc(dlabel(j.service_date))}</div></div>
+        <div class="r">${d0(owedOf(j))}</div></div>`; }
+    const r=it.r, b=revBooking[r.booking_id]||{};
     return `<div class="a2row" data-job="${esc(r.booking_id)}">
-      <div class="main"><div class="t">${esc(b.customer_name||'Job')} ${b.job_number?`#${esc(b.job_number)}`:''}</div>
+      <div class="main"><div class="t"><span class="a2tag rev">📝 Revision</span> ${esc(b.customer_name||'Job')}</div>
         <div class="s">${esc(r.kind||'change')}: ${esc(r.item_label||r.item_key||'')}</div></div>
       <div class="r">Review →</div></div>`; });
 
@@ -984,7 +1000,7 @@ function renderToday(){
       <div class="sub">Tap any item to open it</div>
       <h4>New bookings ${cnt(newBookings.length)}</h4>${nbRows}
       <h4>Worker applications ${cnt(pendingApps.length)}</h4>${apRows}
-      <h4>Revisions to review ${cnt(openRevs.length)}</h4>${rvRows}
+      <h4>To review ${cnt(reviewItems.length)}</h4>${trRows}
     </div>
   </div>`;
 }
@@ -999,9 +1015,52 @@ $('#view').addEventListener('click',e=>{
   else if(row.dataset.app) openApp(row.dataset.app);
   else if(row.dataset.worker) openWorker(row.dataset.worker);
 });
+// Combined "To Review" tab = payments to collect (💰) + revisions to approve (📝),
+// one list, each row tagged. Reuses the existing payment-record + revision-review UI.
+function renderReview(){
+  const inLens=id=>!wf||id===wf;
+  const pays=(collectJobs||[]).filter(j=>inLens(j.assigned_worker_id));
+  const revs=(revisions||[]).filter(r=>!r.reviewed_at&&inLens(r.worker_id));
+  const totalOwed=pays.reduce((s,j)=>s+owedOf(j),0);
+  const payHtml=pays.map(j=>{
+    const owed=owedOf(j), w=workers.find(x=>x.id===j.assigned_worker_id);
+    return `<div class="collectrow" data-pay-row="${esc(j.id)}">
+      <div class="when"><span class="a2tag pay">💰 Collect payment</span><small style="display:block;color:var(--muted);margin-top:4px">${esc(dlabel(j.service_date))}</small></div>
+      <div><b>${j.job_number?`#${esc(j.job_number)} `:''}${esc(j.customer_name)}</b>
+        <div class="muted" style="font-size:12.5px">${esc(jobArea(j))}${w?` · ${esc(w.name)}`:''}</div></div>
+      <div><span class="owed">${d0(owed)} owed</span>
+        <div class="recbox" style="margin-top:6px">
+          <select data-rec-method><option value="zelle">Zelle</option><option value="cash">Cash</option><option value="check">Check</option><option value="card">Card charged</option></select>
+          <input type="number" data-rec-amount min="0" step="1" value="${owed}" aria-label="Amount">
+          <button class="btn" data-rec-go="${esc(j.id)}">Record</button>
+          <span class="recmsg muted" style="font-size:12px"></span>
+        </div></div>
+      <div><a href="#" data-job-open="${esc(j.id)}">Open →</a></div>
+    </div>`;
+  }).join('');
+  const revHtml=revs.map(r=>{ const b=revBooking[r.booking_id]||{}, eff=Number(r.price_effect||0);
+    const kind={removed:'Not done',added:'Added',repriced:'Price changed'}[r.kind]||r.kind;
+    return `<div class="collectrow">
+      <div class="when"><span class="a2tag rev">📝 Approve revision</span><small style="display:block;color:var(--muted);margin-top:4px">${b.service_date?esc(dlabel(b.service_date)):''}</small></div>
+      <div><b>${b.job_number?`#${esc(b.job_number)} `:''}${esc(b.customer_name||'')}</b>
+        <div class="muted" style="font-size:12.5px">${esc(kind)}: ${esc(r.item_label||r.item_key||'')} ${eff?`(${eff<0?'−':'+'}${d0(Math.abs(eff))})`:''}</div>
+        ${r.note?`<div class="muted" style="font-size:12px;margin-top:2px">“${esc(r.note)}”</div>`:''}</div>
+      <div>${r.flagged?'<span class="pill" style="background:var(--red);color:#fff">⚑ differs from standard</span>':''}</div>
+      <div><button class="btn" data-reviewed="${esc(r.id)}">Mark reviewed</button></div>
+    </div>`;
+  }).join('');
+  const count=pays.length+revs.length;
+  $('#view').innerHTML=`<div class="panel" style="padding:0">
+    <div style="display:flex;align-items:center;gap:10px;padding:13px 16px;border-bottom:1px solid var(--line);flex-wrap:wrap">
+      <h3 style="margin:0;font-size:16px">To Review</h3>
+      <span class="muted" style="font-size:13px;margin-left:auto">${count} item${count===1?'':'s'}${totalOwed>0?` · <b style="color:var(--blue)">${d0(totalOwed)} to collect</b>`:''}</span>
+    </div>
+    ${count? payHtml+revHtml : (loadFailed?'':'<div class="empty">✓ Nothing to review. All caught up.</div>')}
+  </div>`;
+}
 function render(){
   document.querySelectorAll('#tabs .tabbtn').forEach(b=>b.classList.toggle('on',b.dataset.tab===tab));
-  if(tab==='today') renderToday(); else if(tab==='open') renderOpen(); else if(tab==='pay') renderCollect(); else if(tab==='workers') renderWorkers(); else if(tab==='customers') renderCustomers(); else renderToday();
+  if(tab==='today') renderToday(); else if(tab==='open') renderOpen(); else if(tab==='review') renderReview(); else if(tab==='workers') renderWorkers(); else if(tab==='customers') renderCustomers(); else renderToday();
   if(loadFailed) $('#view').insertAdjacentHTML('afterbegin',`<div id="loadWarn" class="panel" style="border-color:var(--red);color:var(--red)"><b>Some information could not be loaded.</b> What you see may be incomplete — please reload the page. If it keeps happening, sign out and back in.${loadDiag.length?`<div style="margin-top:10px;font-family:monospace;font-size:12px;white-space:pre-wrap">DIAG:\n${loadDiag.map(x=>esc(x)).join('\n')}</div>`:''}</div>`);
 }
 $('#tabs').addEventListener('click',async e=>{
