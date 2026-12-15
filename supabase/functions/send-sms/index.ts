@@ -67,6 +67,19 @@ Deno.serve(async (req) => {
     }
 
     // Dispatch a worker their day's schedule
+    if (b.action === "assigned") {
+      // b: { worker_id, booking_id } — tell a worker they've been assigned ONE job.
+      const { data: w } = await sb.from("workers").select("name,phone").eq("id", b.worker_id).single();
+      if (!w?.phone) return json({ error: "worker has no phone" }, 400);
+      const { data: j } = await sb.from("bookings")
+        .select("customer_name,address,service_date,time_slot").eq("id", b.booking_id).single();
+      if (!j) return json({ error: "job not found" }, 404);
+      const when = `${j.service_date || ""}${j.time_slot ? " " + fmt12(j.time_slot) : ""}`.trim();
+      const body = `Pristine Kosher — new job assigned to you:\n${when ? when + "\n" : ""}${j.customer_name || ""}${j.address ? "\n" + j.address : ""}\n\nSee your jobs: https://pristinekosher.com/worker.html`;
+      const r = await sendSms(w.phone, body, { name: w.name });
+      return json({ ok: r.ok, error: r.ok ? null : r.data });
+    }
+
     if (b.action === "dispatch") {
       // b: { worker_id, date }
       const { data: w } = await sb.from("workers").select("name,phone").eq("id", b.worker_id).single();

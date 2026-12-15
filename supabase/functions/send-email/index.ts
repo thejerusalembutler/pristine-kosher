@@ -160,6 +160,29 @@ Deno.serve(async (req) => {
       return json({ ok: r.ok, error: r.ok ? null : r.data });
     }
 
+    if (b.action === "worker_job_assigned") {
+      // b: { worker_id, booking_id } — tell a worker they've been assigned a job.
+      const { data: w } = await sb.from("workers").select("name,email").eq("id", b.worker_id).maybeSingle();
+      if (!w?.email) return json({ error: "worker has no email on file" }, 400);
+      const { data: j } = await sb.from("bookings")
+        .select("customer_name,address,service_date,time_slot").eq("id", b.booking_id).maybeSingle();
+      if (!j) return json({ error: "job not found" }, 404);
+      const first = w.name ? String(w.name).split(" ")[0] : "there";
+      const html = shell("You've been assigned a new job", `
+        <p style="font-size:15px;color:#333">Hi ${first},</p>
+        <p style="font-size:15px;color:#333">You've been assigned a new Pristine Kosher job.</p>
+        <table style="width:100%;border-collapse:collapse;margin:16px 0;border-top:1px solid #eee;border-bottom:1px solid #eee">
+          ${row("Date", j.service_date ? fmtDate(j.service_date) : "—")}
+          ${j.time_slot ? row("Time", j.time_slot) : ""}
+          ${row("Customer", j.customer_name || "—")}
+          ${row("Address", j.address || "—")}
+        </table>
+        <p style="text-align:center;margin:24px 0">
+          <a href="https://pristinekosher.com/worker.html" style="background:${BRAND_TEAL};color:#fff;text-decoration:none;font-weight:700;font-size:16px;padding:13px 28px;border-radius:10px;display:inline-block">See your jobs</a></p>`);
+      const r = await send(w.email, "New job assigned — Pristine Kosher", html);
+      return json({ ok: r.ok, error: r.ok ? null : r.data });
+    }
+
     if (b.action === "worker_alert") {
       // b: { app: {...application fields...} } — emails the office when someone
       // submits the worker application. Fields are passed in directly (the apply
