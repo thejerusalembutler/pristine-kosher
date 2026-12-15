@@ -1377,6 +1377,17 @@ function renderJobDrawer(){
       <button class="dbtn" id="jeSaveItems">Save items & price</button>
       <div class="dmsg muted" id="jeItemsMsg"></div>
 
+      <div class="dsec">Payments & invoice</div>
+      <div class="recbox" style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-bottom:8px">
+        <select id="jeRecMethod" style="padding:6px 8px;border:1.5px solid var(--line);border-radius:7px;font-family:inherit"><option value="zelle">Zelle</option><option value="cash">Cash</option><option value="check">Check</option><option value="card_elsewhere">Card (reader)</option></select>
+        <input id="jeRecAmt" type="number" min="0" step="1" placeholder="Amount" style="width:90px;padding:6px 8px;border:1.5px solid var(--line);border-radius:7px;font-family:inherit">
+        <button class="dbtn ghost" id="jeRecGo" style="width:auto;padding:7px 14px">Record payment</button>
+        <span class="dmsg muted" id="jeRecMsg" style="margin:0"></span>
+      </div>
+      <button class="dbtn ghost" id="jeInvoice">✉️ Email invoice</button>
+      <div class="dmsg muted" id="jeInvoiceMsg"></div>
+      <div id="jePayList" style="margin-top:8px"></div>
+
       <div class="dsec">Customer & address</div>
       <div class="dfield"><label>Name</label><input data-jef="customer_name" value="${esc(je.customer_name||'')}"></div>
       <div class="drow2">
@@ -1391,6 +1402,7 @@ function renderJobDrawer(){
       <button class="dbtn danger" id="jeDelete">Delete this job</button>
       <div class="dmsg muted" id="jeDelMsg"></div>
     </div>`;
+  jeLoadPayments();
 }
 // Build the exact bookings columns to PATCH for date/time + customer, dropping undefined.
 function jobBasicsPayload(j){
@@ -1555,9 +1567,80 @@ $('#drawer').addEventListener('click',async e=>{
   if(t.id==='jeSaveItems'){ t.disabled=true; await jePatch(jobItemsPayload(je), $('#jeItemsMsg')); t.disabled=false; refreshListsSilently(); }
   else if(t.id==='jeSaveBasics'){ t.disabled=true; await jePatch(jobBasicsPayload(je), $('#jeBasicsMsg')); t.disabled=false; refreshListsSilently(); }
   else if(t.id==='jeDelete'){ jeDelete(); }
+  else if(t.id==='jeRecGo'){ jeRecordPayment(t); }
+  else if(t.id==='jeInvoice'){ jeEmailInvoice(t); }
+  else if(t.dataset.jeRefund){ jeRefund(t); }
   else if(t.id==='appApprove'){ if(curAppId) setApp(curAppId,'approved'); }
   else if(t.id==='appDecline'){ if(curAppId) setApp(curAppId,'declined'); }
 });
+
+// Record a manual (non-Stripe) payment from the job editor.
+async function jeRecordPayment(btn){
+  const method=$('#jeRecMethod').value, amt=Number($('#jeRecAmt').value), msg=$('#jeRecMsg');
+  if(!(amt>0)){ if(msg){msg.textContent='Enter an amount.';msg.style.color='var(--orange)';} return; }
+  btn.disabled=true;
+  // update the booking's offline total (same rule as To-Review's recordCollect)
+  const live=jeFindJob(je.id)||je;
+  const newOffline=(+live.offline_paid||0)+amt;
+  const r=await fetch(`${SUPABASE_URL}/rest/v1/bookings?id=eq.${je.id}`,{method:'PATCH',headers:H({'Content-Type':'application/json',Prefer:'return=minimal'}),body:JSON.stringify({offline_paid:newOffline,offline_method:method})});
+  if(!r.ok){ btn.disabled=false; if(msg){msg.textContent='Could not save.';msg.style.color='var(--orange)';} return; }
+  live.offline_paid=newOffline; if(je!==live) je.offline_paid=newOffline;
+  await logPaymentAndReceipt({booking:live, amount:amt, method, msgEl:msg});
+  $('#jeRecAmt').value=''; btn.disabled=false;
+  jeLoadPayments(); refreshListsSilently();
+}
+
+// Email a branded invoice for this job.
+async function jeEmailInvoice(btn){
+  const msg=$('#jeInvoiceMsg'); btn.disabled=true; if(msg){msg.textContent='Sending invoice…';msg.style.color='var(--muted)';}
+  let ok=false;
+  try{ const r=await fetch(`${SUPABASE_URL}/functions/v1/send-email`,{method:'POST',headers:H({'Content-Type':'application/json'}),body:JSON.stringify({action:'invoice', booking_id:je.id})}).then(x=>x.json()); ok=!!r.ok; }catch(_){}
+  btn.disabled=false; if(msg){msg.textContent=ok?'Invoice sent ✓':'Could not send invoice';msg.style.color=ok?'var(--green)':'var(--orange)';}
+}
+
+// Load this job's logged payments + refund controls into the drawer.
+async function jeLoadPayments(){
+  const box=$('#jePayList'); if(!box||!je) return;
+  const pays=await fetch(`${SUPABASE_URL}/rest/v1/payments?booking_id=eq.${je.id}&select=id,kind,amount,method,is_stripe,created_at&order=created_at.desc`,{headers:H()}).then(r=>r.json()).catch(()=>[]);
+  const label={deposit:'Card (deposit)',card:'Card',card_elsewhere:'Card (reader)',zelle:'Zelle',cash:'Cash',check:'Check'};
+  if(!Array.isArray(pays)||!pays.length){ box.innerHTML='<div class="muted" style="font-size:12.5px">No logged payments yet.</div>'; return; }
+  // how much already refunded per payment (by matching negative rows is hard here;
+  // we just cap the refund input client-side at the payment amount — server re-checks).
+  box.innerHTML=pays.map(p=>{
+    const neg=Number(p.amount)<0, amt=Math.abs(Number(p.amount));
+    const dt=new Date(p.created_at).toLocaleDateString('en-US',{month:'short',day:'numeric'});
+    const refundBtn = neg ? '' :
+      `<button class="chip" style="padding:3px 9px;font-size:11px" data-je-refund="${esc(p.id)}" data-je-refamt="${amt}" data-je-stripe="${p.is_stripe?'1':'0'}" data-je-method="${esc(p.method)}">${p.is_stripe?'Refund to card':'Record refund'}</button>`;
+    return `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:5px 0;border-bottom:1px solid var(--line);font-size:13px">
+      <span>${dt} · ${esc(label[p.method]||p.method)}${neg?' <span class="pill" style="background:var(--orange);color:#fff">refund</span>':''}</span>
+      <span style="white-space:nowrap"><b style="color:${neg?'var(--orange)':'var(--teal)'}">${neg?'−':''}$${Math.round(amt)}</b> ${refundBtn}</span>
+    </div>`;
+  }).join('');
+}
+
+// Refund a logged payment — Stripe reversal if it was a real Stripe charge,
+// else a manually-recorded refund. Confirms first (real money).
+async function jeRefund(btn){
+  const paymentId=btn.dataset.jeRefund, maxAmt=Number(btn.dataset.jeRefamt), isStripe=btn.dataset.jeStripe==='1', method=btn.dataset.jeMethod;
+  const raw=prompt(`Refund how much? (up to $${maxAmt})`, String(maxAmt));
+  if(raw===null) return;
+  const amt=Number(raw);
+  if(!(amt>0)||amt>maxAmt){ alert('Enter an amount between $1 and $'+maxAmt+'.'); return; }
+  if(!confirm(isStripe?`This will refund $${amt} back to the customer's card through Stripe. Continue?`:`Record that you refunded $${amt} to the customer (no card is touched). Continue?`)) return;
+  btn.disabled=true; btn.textContent='Refunding…';
+  let ok=false, err='';
+  if(isStripe){
+    try{ const r=await fetch(`${SUPABASE_URL}/functions/v1/stripe-refund`,{method:'POST',headers:H({'Content-Type':'application/json'}),body:JSON.stringify({payment_id:paymentId, amount:amt})}).then(x=>x.json()); ok=!!r.ok; err=r.error||''; }catch(_){ err='network'; }
+  } else {
+    const live=jeFindJob(je.id)||je;
+    const newOffline=Math.max(0,(+live.offline_paid||0)-amt);
+    const pr=await fetch(`${SUPABASE_URL}/rest/v1/bookings?id=eq.${je.id}`,{method:'PATCH',headers:H({'Content-Type':'application/json',Prefer:'return=minimal'}),body:JSON.stringify({offline_paid:newOffline})});
+    if(pr.ok){ live.offline_paid=newOffline; ok=await logPaymentAndReceipt({booking:live, amount:amt, method, kind:'refund'}); }
+  }
+  btn.disabled=false;
+  if(!ok){ btn.textContent='Retry'; alert('Refund did not complete'+(err?': '+err:'.')); return; }
+  jeLoadPayments(); refreshListsSilently();
+}
 async function jeSaveWorker(){
   const live=jeFindJob(je.id);
   const wid=je.assigned_worker_id;
