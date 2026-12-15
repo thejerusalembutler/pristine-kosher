@@ -219,6 +219,15 @@
     </div>
   </div>
 
+  <!-- Worker roster + login status -->
+  <div class="panel" style="margin-top:20px">
+    <div class="phead">
+      <h2>Workers &amp; logins</h2><span class="count" id="wkCount">0</span>
+      <div style="margin-left:auto;font-size:12px;color:var(--muted)">Who can sign in to their jobs page</div>
+    </div>
+    <div class="rows" id="workerRoster"><div class="empty">Loading workers…</div></div>
+  </div>
+
   <!-- Worker roll-up: hours + cash on hand -->
   <div class="panel" style="margin-top:20px">
     <div class="phead">
@@ -925,6 +934,46 @@ $('#apFilters').querySelectorAll('button').forEach(b=>b.addEventListener('click'
   apFilter=b.dataset.f; $('#apFilters').querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b)); renderApplications();
 }));
 
+/* ---------------- Worker roster + login status ---------------- */
+let loginStatuses = {};   // worker_id -> { state:'active'|'invited'|'none', last_sign_in }
+async function loadLoginStatuses(){
+  try{
+    const res = await fetch(`${SUPABASE_URL}/functions/v1/worker-login-status`, {
+      method:'POST',
+      headers:{ 'Content-Type':'application/json', apikey:SUPABASE_KEY, Authorization:staffAuth() },
+      body:'{}'
+    });
+    if(!res.ok){ console.error('login-status failed:', res.status, await res.text()); return; }
+    const d = await res.json();
+    loginStatuses = d.statuses || {};
+  }catch(err){ console.error('login-status error:', err); }
+}
+function renderWorkerRoster(){
+  const box = $('#workerRoster'); if(!box) return;
+  const list = (workersData||[]).slice().sort((a,b)=> (a.name||'').localeCompare(b.name||''));
+  const cnt = $('#wkCount'); if(cnt) cnt.textContent = list.length;
+  if(!list.length){ box.innerHTML = '<div class="empty">No workers yet. Approve an application to add one.</div>'; return; }
+  box.innerHTML = list.map(w=>{
+    const st = loginStatuses[w.id];
+    let badge;
+    if(!w.user_id){ badge = `<span class="pill">No login yet</span>`; }
+    else if(st && st.state==='active'){
+      const d = st.last_sign_in ? new Date(st.last_sign_in).toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'}) : '';
+      badge = `<span class="pill confirmed">✓ Login active${d?` · last in ${d}`:''}</span>`;
+    }
+    else { badge = `<span class="pill review">⏳ Invited — not signed in yet</span>`; }
+    const mkts = (w.markets||[]).map(id=>marketsById[id]).filter(Boolean).join(', ');
+    return `<div class="row" style="cursor:default">
+      <div class="ravatar">${initials(w.name||'?')}</div>
+      <div class="rmain">
+        <div class="rtitle">${esc(w.name||'Unnamed worker')}</div>
+        <div class="rsub">${esc(w.phone||'')}${mkts?` · ${esc(mkts)}`:''}</div>
+      </div>
+      <div class="rright">${badge}</div>
+    </div>`;
+  }).join('');
+}
+
 /* ---------------- Worker roll-up: hours + cash on hand ---------------- */
 function renderRollup(){
   // group bookings by assigned worker; sum minutes worked + cash collected
@@ -987,12 +1036,13 @@ function renderReferrals(){
   }).join('') + `<div style="font-size:12px;color:var(--muted);margin-top:10px">Based on ${total} booking${total>1?'s':''} with a source.</div>`;
 }
 
-function renderAll(){ renderTiles(); renderBookings(); renderApplications(); renderRollup(); renderReferrals(); }
+function renderAll(){ renderTiles(); renderBookings(); renderApplications(); renderWorkerRoster(); renderRollup(); renderReferrals(); }
 
 // Dashboard data only loads AFTER a staff member is signed in (see auth gate below).
 function startDashboard(){
   renderAll();          // draw immediately
-  loadWorkers();        // load workers + market links (for the scheduler)
+  // load workers, then their login statuses, re-rendering the roster as each arrives
+  loadWorkers().then(()=>{ renderWorkerRoster(); return loadLoginStatuses(); }).then(()=>renderWorkerRoster());
   loadBookings();       // fetch real bookings
   loadApplications();   // fetch real worker applications
   loadRevBadge();       // count of unreviewed on-site changes
