@@ -262,7 +262,8 @@ const PAYN={zelle:'Zelle',cash:'Cash',check:'Check',unpaid:'Didn’t pay yet'};
 
 let workers=[], openJobs=[], revisions=[], revBooking={}, applications=[];   // revBooking: booking_id -> {customer_name, job_number, service_date}
 let markets=[], marketsById={}, workerMarkets={}, loginStatuses={};   // markets + which markets each worker serves + login status per worker
-let tab='today', chip='all', asg='all', wf='', showDoneNoWorker=false, revFilter='unreviewed';   // asg: all|assigned|unassigned; wf: the top-bar worker lens — a worker id, or '' for all workers; applies to every tab
+let tab='today', chip='all', asg='all', wf='', showDoneNoWorker=false, revFilter='unreviewed';
+let dateFrom='', dateTo='';   // Jobs-tab date range (service_date); empty = off   // asg: all|assigned|unassigned; wf: the top-bar worker lens — a worker id, or '' for all workers; applies to every tab
 let locQuery='';          // location search text (open jobs)
 let collectJobs=[];       // filed jobs that still owe the office money
 let filedJobs=[];         // ALL filed jobs, every worker, newest first (feeds Schedule status filters)
@@ -374,8 +375,48 @@ function renderOpen(){
   const asgBtn=(k,label,n)=>`<button class="chip ${asg===k?'on':''}" data-asg="${k}">${label}<span class="n">${n}</span></button>`;
   // When the top-bar lens has a worker, the Assignment row is meaningless (every job shown is theirs), so hide it.
   const assignmentRow = wf ? '' : `<div class="chiprow"><span class="lbl">Assignment</span>${asgBtn('all','All jobs',base.length)}${asgBtn('assigned','Assigned',nAssigned)}${asgBtn('unassigned','Not assigned',base.length-nAssigned)}</div>`;
+  const rangeOn = !!(dateFrom||dateTo);
+  const dateRow=`<div class="chiprow"><span class="lbl">Dates</span>
+    <input type="date" id="dateFrom" value="${esc(dateFrom)}" style="padding:6px 9px;border:1.5px solid var(--line);border-radius:8px;font-family:inherit;font-size:13px">
+    <span class="muted" style="font-size:13px">to</span>
+    <input type="date" id="dateTo" value="${esc(dateTo)}" style="padding:6px 9px;border:1.5px solid var(--line);border-radius:8px;font-family:inherit;font-size:13px">
+    ${rangeOn?`<button class="chip" id="clearRange" style="margin-left:4px">Clear</button>`:''}</div>`;
+
+  // When a date range is set, it takes over: show ALL jobs (active + finished) in
+  // the range, with a count + revenue total. Respects the worker lens.
+  if(rangeOn){
+    const seen={}, all=[];
+    for(const j of [...(openJobs||[]),...(filedJobs||[])]){
+      if(seen[j.id]) continue; seen[j.id]=1;
+      if(wf && j.assigned_worker_id!==wf) continue;
+      const d=j.service_date; if(!d) continue;
+      if(dateFrom && d<dateFrom) continue;
+      if(dateTo && d>dateTo) continue;
+      all.push(j);
+    }
+    all.sort((a,b)=>(a.service_date||'').localeCompare(b.service_date||'')|| (a.time_slot||'').localeCompare(b.time_slot||''));
+    const revenue=all.reduce((s,j)=>s+(Number(jobTotal(j))||0),0);
+    const label=(dateFrom?dlabel(dateFrom):'start')+' → '+(dateTo?dlabel(dateTo):'end');
+    $('#view').innerHTML=`<div class="filters">
+        <div class="chiprow"><span class="lbl">When</span>${chipBtn('all','All open')}${chipBtn('overdue','Overdue','danger')}${chipBtn('today','Today')}${chipBtn('upcoming','Upcoming')}</div>
+        ${dateRow}
+      </div>
+      <div class="panel" style="margin-bottom:10px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px">
+        <div><b>${all.length} job${all.length===1?'':'s'}</b> <span class="muted">· ${esc(label)}</span></div>
+        <div style="font-size:18px;font-weight:800;color:var(--teal)">$${Math.round(revenue)} <span class="muted" style="font-size:12px;font-weight:600">total</span></div>
+      </div>`
+      +(all.length?all.map(j=>`<div class="row" data-job="${esc(j.id)}">
+        <div class="when"><small>${esc(dlabel(j.service_date))}${j.time_slot?' · '+esc(tlabel(j.time_slot)):''}</small></div>
+        <div><b>${j.job_number?`#${esc(j.job_number)} `:''}${esc(j.customer_name)}</b><div class="muted" style="font-size:12.5px">${esc(jobArea(j))}${j.assigned_worker_id?' · '+esc(workerName(j.assigned_worker_id)):''}</div></div>
+        <div>${esc(svc(j))}<div class="muted" style="font-size:12.5px">${j.filed_at?'<span class="pill ok">Filed</span>':'<span class="pill">Open</span>'}</div></div>
+        <div style="text-align:right"><b>$${jobTotal(j)}</b><div><a href="#" data-job-open="${esc(j.id)}">Open →</a></div></div></div>`).join('')
+        :`<div class="empty">No jobs scheduled in that date range.</div>`);
+    return;
+  }
+
   $('#view').innerHTML=`<div class="filters">
       <div class="chiprow"><span class="lbl">When</span>${chipBtn('all','All open')}${chipBtn('overdue','Overdue','danger')}${chipBtn('today','Today')}${chipBtn('upcoming','Upcoming')}</div>
+      ${dateRow}
       ${assignmentRow}
       <div class="chiprow"><span class="lbl">Location</span><span class="locbox">🔎 <input id="locSearch" placeholder="Search city or address" value="${esc(locQuery)}"></span>
         <label class="opt" style="margin-left:0"><input type="checkbox" id="showDone" ${showDoneNoWorker?'checked':''}> Show Done jobs with no worker${hidden&&!showDoneNoWorker?` (${hidden} hidden)`:''}</label></div>
@@ -1453,6 +1494,7 @@ $('#view').addEventListener('click',async e=>{
   const t=e.target.closest('button,a'); if(!t) return;
   if(t.dataset.jobOpen!==undefined){ e.preventDefault(); openJob(t.dataset.jobOpen); }
   else if(t.dataset.chip){ chip=t.dataset.chip; render(); }
+  else if(t.id==='clearRange'){ dateFrom=''; dateTo=''; render(); }
   else if(t.dataset.asg){ asg=t.dataset.asg; wf=''; render(); }
   else if(t.dataset.rf){ revFilter=t.dataset.rf; render(); }
   else if(t.dataset.reviewed){ markReviewed(t.dataset.reviewed); }
@@ -1539,6 +1581,8 @@ $('#importWorkiz').addEventListener('click',async()=>{
 });
 $('#view').addEventListener('change',async e=>{
   if(e.target.id==='showDone'){ showDoneNoWorker=e.target.checked; renderBadges(); render(); }
+  else if(e.target.id==='dateFrom'){ dateFrom=e.target.value; render(); }
+  else if(e.target.id==='dateTo'){ dateTo=e.target.value; render(); }
   else if(e.target.id==='schedMarket'){ schedMarket=e.target.value; drawSched(); }
   else if(e.target.id==='wSel'){ selWorker=e.target.value; wData=null; await loadWorkerData(); render(); }
   else if(e.target.id==='wDate'){ wDate=e.target.value||todayStr(); await loadWorkerData(); render(); }
