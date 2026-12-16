@@ -387,6 +387,19 @@ function removedHtml(its){
   if(!its.removed.length) return '';
   return `<div class="removedlist">${its.removed.map(r=>`<div><s>${esc(r.label)}</s> — not done: “${esc(r.note||'')}”</div>`).join('')}</div>`;
 }
+// Read-only "work scope" reference. Shows the free-text to-do the office typed
+// (one item per non-blank line), IN ADDITION to the booked items above. This is
+// display only — there is NO tracking/checkbox here, so nothing implies a saved
+// completion. Empty / no scope -> renders nothing.
+function scopeHtml(j){
+  const lines=String(j.work_scope||'').split(/\r?\n/).map(s=>s.trim()).filter(Boolean);
+  if(!lines.length) return '';
+  return `<div class="scopebox" data-scope-readonly="1">
+    <div class="paylabel" style="margin-top:14px">Office asked for (reference)</div>
+    <div class="scopenote" style="font-size:12px;color:var(--muted,#667);margin:-2px 0 6px">Not yet tracked here — confirm with the office when done.</div>
+    <ul class="scopelist" style="margin:0;padding-left:18px">${lines.map(t=>`<li>${esc(t)}</li>`).join('')}</ul>
+  </div>`;
+}
 function addBoxHtml(j,its){
   const have=new Set(its.current.map(i=>i.key));
   const avail=CATALOG.filter(c=>!have.has(c.key));
@@ -432,6 +445,7 @@ function openCardHtml(j){
       <div class="paylabel">What did you do? (check off)</div>
       <div class="checklist">${its.current.map(it=>itemRowHtml(j,it,f)).join('')}</div>
       ${removedHtml(its)}${addBoxHtml(j,its)}
+      ${scopeHtml(j)}
       <textarea class="extra" data-f="extra" placeholder="Anything extra you did on-site…" rows="2">${esc(f.extra)}</textarea>
 
       <div class="paylabel" style="margin-top:14px">Time & money</div>
