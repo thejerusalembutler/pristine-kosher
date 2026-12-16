@@ -199,6 +199,13 @@ const WTOKEN='pk_worker_token';
 function wtoken(){ return localStorage.getItem(WTOKEN); }
 function H(){ return {apikey:SUPABASE_KEY, Authorization:`Bearer ${wtoken()||SUPABASE_KEY}`}; }
 let me=null;   // the logged-in worker's record {id,name}
+// FEATURE FLAG — the interactive scope checklist (per-line done/not-done saved to
+// scope_snapshot) is OFF until the race-safe, atomic stale-scope + storage path
+// (blocked file_job_tx RPC) ships and is tested on real PostgreSQL. While OFF we
+// must NOT imply that scope completion is saved: we show work_scope only as a
+// READ-ONLY reference ("what the office asked for"), with NO checkboxes, so the
+// worker can never think a tick was recorded when the backend ignores it.
+const SCOPE_CHECKLIST_ENABLED=false;
 const $=s=>document.querySelector(s);
 const esc=x=>(x||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/"/g,'&quot;');
 let jobs=[];            // this date's jobs
@@ -219,7 +226,7 @@ const CATALOG=[
   {key:'addon:stovetop',label:'Stovetop',price:50},{key:'addon:warming',label:'Warming drawer',price:40},{key:'addon:microwave',label:'Microwave',price:25},{key:'addon:oven',label:'Oven',price:10},{key:'addon:lomi',label:'Lomi cooktop mat',price:65}
 ];
 const CAT=Object.fromEntries(CATALOG.map(c=>[c.key,c]));
-const MISSING_TEXT={items_done:'tick every item',kitchen_min:'kitchen minutes',drive_min:'driving minutes',pay_method:'how they paid',cash_received:'money received covering the balance'};
+const MISSING_TEXT={items_done:'tick every item',kitchen_min:'kitchen minutes',drive_min:'driving minutes',pay_method:'how they paid',cash_received:'money received covering the balance',scope_review:'re-check the changed job scope'};
 
 const usd=n=>'$'+(Math.round((+n||0)*100)/100).toFixed(2);
 const d0=n=>'$'+Math.round(+n||0);
@@ -298,6 +305,9 @@ function formFor(j){
     forms[j.id]={ items:Array.isArray(j.items_done)?j.items_done.filter(k=>CAT[k]):[], extra:j.worker_notes||'',
       kitchen:j.work_minutes?String(j.work_minutes):'', drive:(j.drive_minutes||j.drive_minutes===0)&&j.work_minutes?String(j.drive_minutes):'',
       cash:+j.cash_collected?String(j.cash_collected):'',
+      scope:new Set(),          // ticked scope line indices; only used when SCOPE_CHECKLIST_ENABLED
+      scopeVer:(j.work_scope==null?'':String(j.work_scope)),  // the EXACT scope the ticks were made against
+      scopeReview:false,        // PERSISTENT: set when scope changed under the worker; blocks filing until explicit re-review
       pay:PAY[j.payment_method]&&j.payment_method!=='cc_office'?j.payment_method:null };
   }
   return forms[j.id];
@@ -305,6 +315,9 @@ function formFor(j){
 // what is still missing before the job can be filed (same rules the server enforces)
 function missingList(j,f){
   const m=[];
+  // Block filing while the scope needs re-review after an office change — even if
+  // every catalog item is ticked. Cleared only by the explicit "I've re-checked".
+  if(SCOPE_CHECKLIST_ENABLED&&f.scopeReview) m.push({field:'scope_review',text:'re-check the changed job scope'});
   const need=jobItems(j).current.map(i=>i.key);
   if(need.some(k=>!f.items.includes(k))) m.push({field:'items_done',text:'tick every item (or tap “Didn’t do this”)'});
   if(!(num(f.kitchen)>0)) m.push({field:'kitchen_min',text:'kitchen minutes'});
@@ -387,6 +400,68 @@ function removedHtml(its){
   if(!its.removed.length) return '';
   return `<div class="removedlist">${its.removed.map(r=>`<div><s>${esc(r.label)}</s> — not done: “${esc(r.note||'')}”</div>`).join('')}</div>`;
 }
+/* ---- work_scope (office-entered free-text to-do) ----
+   Mirrors supabase/functions/_shared/scope-checklist.ts parseScope: one entry per
+   non-blank line, idx = ORIGINAL line position (stable, duplicate-preserving). */
+function parseScopeLines(workScope){
+  if(!workScope) return [];
+  const out=[], lines=String(workScope).split('\n');
+  for(let i=0;i<lines.length;i++){ const t=lines[i].trim(); if(!t) continue; out.push({idx:i,text:t}); }
+  return out;
+}
+// Bind ticks to the EXACT scope they were made against. If the office edited
+// work_scope since the worker ticked, the old indices no longer mean the same
+// lines — so we RESET the ticks (clear them, never remap) AND raise a PERSISTENT
+// needs-review flag. The flag survives rerenders and is cleared ONLY by an
+// explicit worker action ("I've re-checked"); filing is blocked until then, so a
+// render that silently advances scopeVer can't let a stale file slip through.
+function reconcileScope(j,f){
+  const cur=(j.work_scope==null?'':String(j.work_scope));
+  if(f.scopeVer===cur) return false;
+  f.scope=new Set();      // stale -> clear, never remap
+  f.scopeVer=cur;
+  f.scopeReview=true;     // PERSISTENT: must be cleared by explicit re-review
+  return true;
+}
+// Scope section. While SCOPE_CHECKLIST_ENABLED is false we render a READ-ONLY
+// reference — NO checkboxes — so nothing implies a saved completion the backend
+// ignores. When enabled (after the race-safe path ships) it becomes a checklist.
+function scopeHtml(j,f){
+  const entries=parseScopeLines(j.work_scope);
+  if(!SCOPE_CHECKLIST_ENABLED){
+    // Read-only reference, no tracking. Nothing to review here; empty -> nothing.
+    if(!entries.length) return '';
+    return `<div class="scopebox" data-scope-readonly="1">
+      <div class="paylabel" style="margin-top:14px">Office asked for (reference)</div>
+      <div class="scopenote" style="font-size:12px;color:var(--muted,#667);margin:-2px 0 6px">Not yet tracked here — confirm with the office when done.</div>
+      <ul class="scopelist" style="margin:0;padding-left:18px">${entries.map(e=>`<li>${esc(e.text)}</li>`).join('')}</ul>
+    </div>`;
+  }
+  // ENABLED path (not reachable until the flag flips): interactive per-line checklist.
+  // Reconcile FIRST, before any empty early-return, so a change that EMPTIES or
+  // removes the scope still raises the persistent review flag and is shown.
+  reconcileScope(j,f);   // may raise the PERSISTENT f.scopeReview flag
+  const reviewBanner=f.scopeReview
+    ? `<div class="scopenote" style="font-size:13px;font-weight:700;color:var(--orange,#c60);margin:-2px 0 6px">⚠ The office changed this job's scope. Re-check what you actually did, then tap "I've re-checked" below. Filing is blocked until you do.</div>
+       <button class="scopereviewed" data-scopereviewed="${j.id}" style="margin:0 0 8px">I've re-checked the scope</button>`
+    : '';
+  // If the scope is now empty: with no pending review there's nothing to show;
+  // but if a change EMPTIED it, the worker must still see + acknowledge that.
+  if(!entries.length){
+    if(!f.scopeReview) return '';
+    return `<div class="scopebox" data-scope="1" data-scope-empty="1" data-scopever="${esc(f.scopeVer)}">
+      <div class="paylabel" style="margin-top:14px">Job scope</div>
+      <div class="scopenote" style="font-size:12px;color:var(--muted,#667);margin:-2px 0 6px">The office removed the scope items for this job.</div>
+      ${reviewBanner}
+    </div>`;
+  }
+  const done=(f.scope instanceof Set)?f.scope:new Set();
+  return `<div class="scopebox" data-scope="1" data-scopever="${esc(f.scopeVer)}">
+    <div class="paylabel" style="margin-top:14px">Job scope — check off what you did</div>
+    ${reviewBanner}
+    <div class="checklist">${entries.map(e=>`<label class="chkrow"><input type="checkbox" class="scopechk" data-scopeidx="${e.idx}" ${done.has(e.idx)?'checked':''}><span class="iname">${esc(e.text)}</span></label>`).join('')}</div>
+  </div>`;
+}
 function addBoxHtml(j,its){
   const have=new Set(its.current.map(i=>i.key));
   const avail=CATALOG.filter(c=>!have.has(c.key));
@@ -432,6 +507,7 @@ function openCardHtml(j){
       <div class="paylabel">What did you do? (check off)</div>
       <div class="checklist">${its.current.map(it=>itemRowHtml(j,it,f)).join('')}</div>
       ${removedHtml(its)}${addBoxHtml(j,its)}
+      ${scopeHtml(j,f)}
       <textarea class="extra" data-f="extra" placeholder="Anything extra you did on-site…" rows="2">${esc(f.extra)}</textarea>
 
       <div class="paylabel" style="margin-top:14px">Time & money</div>
@@ -529,6 +605,29 @@ async function fileJob(id,card){
   err.style.display='none'; btn.disabled=true; btn.textContent='Filing…';
   const form={items_done:f.items,kitchen_min:num(f.kitchen),drive_min:num(f.drive),
     cash_received:num(f.cash),pay_method:f.pay,worker_notes:f.extra.trim()};
+  // Scope snapshot is attached ONLY when the feature is enabled AND the race-safe
+  // backend accepts it. Until then nothing is added, so the UI makes no claim the
+  // backend doesn't honor. (freeze mirrors _shared/scope-checklist.ts freezeSnapshot.)
+  if(SCOPE_CHECKLIST_ENABLED){
+    // Submit-time stale guard: if the scope changed since these ticks were made
+    // (e.g. a change arrived with no intervening render), raise the PERSISTENT
+    // review flag and ABORT — do NOT silently clear and file. The flag keeps
+    // filing blocked (via missingList) until the worker explicitly re-reviews.
+    if(reconcileScope(j,f) || f.scopeReview){
+      f.scopeReview=true;
+      btn.disabled=false; btn.textContent='File this job';
+      err.textContent="The office changed this job's scope. Re-check what you did and tap \"I've re-checked\", then file again.";
+      err.style.display='block';
+      refreshCard(card);                        // re-render shows the review banner + button
+      return;                                   // ABORT — nothing filed
+    }
+    const cur=(j.work_scope==null?'':String(j.work_scope));
+    const entries=parseScopeLines(j.work_scope);
+    if(entries.length){
+      form.scope_snapshot={ lines:entries.map(e=>({idx:e.idx,text:e.text,done:f.scope.has(e.idx)})),
+        scope_hash_input:cur, submitted_at:new Date().toISOString() };
+    }
+  }
   let res;
   try{ res=await callFn('job-file',{booking_id:id,action:'file',form}); }
   catch(e){ res={status:0,data:{error:'No connection — try again.'}}; }
@@ -600,6 +699,13 @@ $('#jobs').addEventListener('change',e=>{
     sendRevision(card,{kind:'repriced',item_key:key,charged_price:newTotal,note:note.trim()},null);
     return;
   }
+  // scope checklist ticks (only when enabled; harmless no-op otherwise since the
+  // read-only reference renders no checkboxes)
+  if(card&&SCOPE_CHECKLIST_ENABLED&&el.classList.contains('scopechk')){
+    const j=jobs.find(x=>x.id===card.dataset.job), f=formFor(j), n=Number(el.dataset.scopeidx);
+    if(el.checked) f.scope.add(n); else f.scope.delete(n);
+    return;
+  }
   if(!card||!el.classList.contains('itemchk')) return;
   const j=jobs.find(x=>x.id===card.dataset.job), f=formFor(j), k=el.dataset.item;
   f.items=f.items.filter(x=>x!==k); if(el.checked) f.items.push(k);
@@ -608,6 +714,9 @@ $('#jobs').addEventListener('change',e=>{
 $('#jobs').addEventListener('click',e=>{
   const t=e.target.closest('button'); if(!t) return;
   const card=t.closest('.job[data-job]');
+  if(t.dataset.scopereviewed){ // worker explicitly acknowledges the changed scope
+    const j=jobs.find(x=>x.id===t.dataset.scopereviewed); if(j){ formFor(j).scopeReview=false; if(card) refreshCard(card); }
+    return; }
   if(t.dataset.rev){ // open the note box for this item
     const wrap=t.closest('.itemwrap'); wrap.querySelectorAll('.revpanel').forEach(p=>{ p.hidden=(p.dataset.panel===t.dataset.rev)?!p.hidden:true; });
     return; }

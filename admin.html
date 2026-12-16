@@ -289,7 +289,7 @@ async function get(path){
 }
 async function loadAll(){
   loadFailed=false;
-  const cols='id,job_number,customer_name,phone,email,secondary_email,address,market,service_area,base,size,sink_count,island,island_count,addons,service_date,time_slot,status,assigned_worker_id,estimate,adjustment,discount_type,discount_value,deposit_paid,balance_charged,cash_collected,offline_paid,customer_id,deposit_payment_intent,workiz_job_id';
+  const cols='id,job_number,customer_name,phone,email,secondary_email,address,market,service_area,base,size,sink_count,island,island_count,addons,work_scope,service_date,time_slot,status,assigned_worker_id,estimate,adjustment,discount_type,discount_value,deposit_paid,balance_charged,cash_collected,offline_paid,customer_id,deposit_payment_intent,workiz_job_id';
   const [w,o,r,f,ap,mk,wm]=await Promise.all([
     get('workers?select=id,name,phone,email,user_id,home_base,hourly_rate,drive_rate,status&order=name.asc'),
     get(`bookings?select=${cols}&filed_at=is.null&status=neq.declined&order=service_date.asc`),
@@ -1409,6 +1409,22 @@ function renderJobDrawer(){
           <select data-jef="island"><option value="" ${!je.island?'selected':''}>None</option><option value="small" ${je.island==='small'?'selected':''}>Small</option><option value="large" ${je.island==='large'?'selected':''}>Large</option></select></div>`:''}
       ${pes?`<div class="dfield"><label>Add-ons</label>${PB_ADDONS.map(([k,l])=>jeAddonChip(k,l)).join('')}</div>`:'<div class="muted" style="font-size:12px;margin-bottom:8px">Off-season is a flat price — no add-ons.</div>'}
 
+      ${(function(){
+        const imported = !!je.workiz_job_id && !je.base;
+        const label = imported
+          ? 'Work scope — enter the FULL item list (this job has no booked items)'
+          : 'Work scope — extra items for the worker (optional)';
+        const ph = imported
+          ? 'This job was imported and its items were not captured. Type the COMPLETE list of what needs doing — e.g. 2 ovens, kasher 4 sinks, 1 cooktop — one item per line.'
+          : 'Add anything NOT already in the booked items above — e.g. outdoor BBQ, extra oven. One item per line. This is added on top of the booked items; it does not replace them.';
+        const help = imported
+          ? '⚠ No booked items on file for this job, so the worker sees ONLY what you type here. Enter everything.'
+          : 'Shown to the worker as "To do", alongside the booked items. Leave blank if the booked items already cover everything.';
+        return `<div class="dfield"><label>${label}</label>
+        <textarea data-jef="work_scope" rows="3" placeholder="${ph.replace(/"/g,'&quot;')}" style="width:100%;padding:8px;border:1.5px solid var(--line);border-radius:7px;font-family:inherit;font-size:13px;resize:vertical">${je.work_scope?String(je.work_scope).replace(/&/g,'&amp;').replace(/</g,'&lt;'):''}</textarea>
+        <div class="muted" style="font-size:11px;margin-top:4px">${help}</div></div>`;
+      })()}
+
       <div class="dsec">Price</div>
       <div style="padding:12px;background:var(--teal-soft);border-radius:10px;margin-bottom:6px">
         <div style="display:flex;justify-content:space-between;margin-bottom:6px"><span>Price</span><span style="font-weight:600">$${jeBasePrice()}</span></div>
@@ -1463,6 +1479,7 @@ function jobItemsPayload(j){
     island:(j.base==='counters'&&pbIsPesach(j.service_date))?(j.island||null):null,
     island_count:j.island?(Number(j.island_count)||1):null,
     addons:pbIsPesach(j.service_date)?(j.addons||[]):[],
+    work_scope:(j.work_scope&&String(j.work_scope).trim())?String(j.work_scope).trim():null,
     estimate:(pbPrice(j,j.service_date)>0 ? pbPrice(j,j.service_date) : (Number(j.estimate)||0)),
     discount_type:(Number(j.discount_value)>0)?'amount':null,
     discount_value:(Number(j.discount_value)>0)?Number(j.discount_value):null
