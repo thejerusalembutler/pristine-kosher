@@ -62,6 +62,18 @@ Deno.serve(async (req) => {
     if (c?.full_name) name = c.full_name;
     await sb.from("messages").insert({ phone: from, direction: "in", body, customer_name: name, twilio_sid: sid });
 
+    // ---- opt-out keywords (compliance) ----
+    // Twilio already blocks STOP at the carrier level; we ALSO record it so our
+    // UI reflects it and the send paths refuse (server backstop). START re-opts-in.
+    const kw = body.trim().toUpperCase();
+    const STOP_KW = ["STOP", "STOPALL", "UNSUBSCRIBE", "CANCEL", "END", "QUIT"];
+    const START_KW = ["START", "UNSTOP", "YES"];
+    if (STOP_KW.includes(kw)) {
+      try { await sb.from("sms_opt_outs").upsert({ phone: from, source: "inbound_stop" }); } catch (_) {}
+    } else if (START_KW.includes(kw)) {
+      try { await sb.from("sms_opt_outs").delete().eq("phone", from); } catch (_) {}
+    }
+
     // ---- JOBS/TODAY reply (off by default, fail-closed) ----
     // Fast exit preserves the original empty reply unless EVERYTHING lines up.
     if (!JOBS_REPLY_ENABLED) return xml(EMPTY_TWIML);

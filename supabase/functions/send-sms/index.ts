@@ -27,6 +27,12 @@ function e164(phone: string) {
 async function sendSms(to: string, body: string, logCtx?: { name?: string; staff?: string }) {
   const dest = e164(to);
   if (!dest) return { ok: false, error: "no phone" };
+  // Compliance backstop: never text a number that opted out (replied STOP).
+  // The UI also guards this, but the server is the real gate.
+  try {
+    const { data: opt } = await sb.from("sms_opt_outs").select("phone").eq("phone", dest).maybeSingle();
+    if (opt) return { ok: false, error: "opted_out", reason: "opted_out" };
+  } catch (_) { /* if the lookup fails, fall through — Twilio still blocks STOP at carrier level */ }
   const auth = btoa(`${SID}:${TOKEN}`);
   // Prefer the approved Messaging Service (A2P 10DLC) for routing; fall back to
   // the From number only if no service SID is configured.

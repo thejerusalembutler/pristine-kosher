@@ -8,6 +8,8 @@
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
 <script src="auth-gate.js"></script>
+<!-- Twilio Voice JS SDK (browser calling). Loaded from Twilio's CDN. -->
+<script src="https://sdk.twilio.com/js/voice/releases/2.11.1/twilio.min.js"></script>
 <style>
   :root{
     --teal:#20A59F; --teal-dark:#178079; --teal-soft:#E3F4F2;
@@ -235,7 +237,21 @@
   .msgreply-input:disabled{opacity:.6;cursor:not-allowed}
   .msgreply-btn{font-family:inherit;font-weight:800;font-size:14px;padding:9px 18px;border:none;border-radius:9px;background:var(--teal);color:#fff;cursor:pointer;flex:0 0 auto}
   .msgreply-btn:disabled{opacity:.5;cursor:not-allowed}
+  .msgreply-status{font-size:12px;margin-top:6px;min-height:1em}
+  .msgnew-btn{display:block;width:100%;text-align:left;border:none;border-bottom:1px solid var(--line);background:var(--teal-soft);color:var(--teal-dark);padding:11px 14px;cursor:pointer;font-family:inherit;font-weight:700;font-size:13.5px}
+  .msgnew-btn:hover{filter:brightness(.97)}
+  .msgcall-btn{margin-left:10px;border:1px solid var(--teal);background:var(--card);color:var(--teal-dark);border-radius:999px;padding:4px 12px;font-size:12.5px;font-weight:700;cursor:pointer}
+  .msgcall-btn:hover{background:var(--teal-soft)}
   @media(max-width:640px){ .msglist{width:120px;flex-basis:120px} .msgbubble{max-width:85%} }
+  /* ---- calls ---- */
+  .callstbl{width:100%;border-collapse:collapse;font-size:13.5px}
+  .callstbl th{text-align:left;padding:8px 12px;border-bottom:1px solid var(--line);color:var(--muted);font-weight:700;font-size:12px}
+  .callstbl td{padding:9px 12px;border-bottom:1px solid var(--line);vertical-align:top}
+  .playrec{border:1px solid var(--teal);background:var(--card);color:var(--teal-dark);border-radius:8px;padding:4px 10px;font-size:12.5px;font-weight:700;cursor:pointer}
+  .playrec:hover{background:var(--teal-soft)}
+  .voicebar{position:fixed;left:50%;transform:translateX(-50%);bottom:18px;z-index:9999;background:var(--ink);color:#fff;border-radius:999px;padding:10px 16px;display:flex;gap:12px;align-items:center;box-shadow:0 8px 24px rgba(0,0,0,.25);font-weight:700;font-size:14px}
+  .vbtn-go{background:var(--green);color:#fff;border:none;border-radius:999px;padding:6px 16px;font-weight:800;cursor:pointer}
+  .vbtn-end{background:var(--red);color:#fff;border:none;border-radius:999px;padding:6px 16px;font-weight:800;cursor:pointer}
 </style>
 </head>
 <body>
@@ -262,6 +278,7 @@
         <button class="tabbtn" data-tab="customers">Customers</button>
         <button class="tabbtn" data-tab="workers">Workers</button>
         <button class="tabbtn" data-tab="messages">Messages</button>
+        <button class="tabbtn" data-tab="calls">Calls</button>
         <button class="a2create" id="createBooking">+ Create booking</button>
       </div>
     </div>
@@ -305,11 +322,10 @@ let schedStatus={unassigned:true,open:true,good:true,attn:true};  // which statu
 let schedMarket='';                    // location filter (market)
 let selWorker='', wDate=todayStr(), wData=null, staffEmail='';
 // Message center: all SMS in/out, grouped into conversations by phone.
-let msgs=[], msgSel=null, msgLoaded=false;
-// Texting is not deliverable until the Twilio A2P campaign is approved, so the
-// reply box is shown but disabled. Flip this to true once A2P clears AND the
-// send path is deployed — no other change needed to turn replying on.
-const SMS_SENDING_LIVE=false;
+let msgs=[], msgSel=null, msgLoaded=false, optOuts=new Set();
+// A2P approved 2026-12-18 and live verification SMS confirmed delivered, so
+// customer-care texting from the Message Center is ON.
+const SMS_SENDING_LIVE=true;
 
 /* ---------- data ---------- */
 let loadFailed=false;   // set when any read fails, so we never show a false "all clear"
@@ -1542,8 +1558,15 @@ async function loadMessages(){
     if(!r.ok){ msgs=[]; msgLoaded=true; loadFailed=true; loadDiag.push('messages read failed ('+r.status+')'); return; }
     msgs=await r.json();
   }catch(e){ msgs=[]; loadFailed=true; loadDiag.push('messages read: no connection'); }
+  // opt-outs: numbers that replied STOP (sending to them is disabled)
+  try{
+    const ro=await fetch(`${SUPABASE_URL}/rest/v1/sms_opt_outs?select=phone`,{headers:H()});
+    if(ro.ok){ optOuts=new Set((await ro.json()).map(x=>msgDigits(x.phone))); }
+  }catch(e){}
   msgLoaded=true;
 }
+// Is this conversation key opted out of texts?
+function isOptedOut(key){ return optOuts.has(msgDigits(key)); }
 // Canonical phone key for grouping: digits only, with a leading US country code
 // "1" dropped so "(301) 555-0001", "3015550001" and "+13015550001" all match.
 function msgDigits(p){
@@ -1583,7 +1606,8 @@ function renderMessages(){
   if(msgSel===null && convs.length) msgSel=convs[0].key;
   const sel=convs.find(c=>c.key===msgSel)||null;
 
-  const listHtml=convs.length
+  const newBtn=`<button class="msgnew-btn" id="msgNewBtn">＋ New message</button>`;
+  const listHtml=(newBtn)+(convs.length
     ? convs.map(c=>{
         const last=c.items[c.items.length-1]||{};
         const name=c.name||c.phone||c.key;
@@ -1593,7 +1617,7 @@ function renderMessages(){
           <div class="msgconv-prev">${esc(preview).slice(0,80)}</div>
         </button>`;
       }).join('')
-    : `<div class="muted" style="padding:16px">No messages yet.</div>`;
+    : `<div class="muted" style="padding:16px">No messages yet.</div>`);
 
   const threadHtml=sel
     ? sel.items.map(m=>{
@@ -1607,15 +1631,17 @@ function renderMessages(){
       }).join('')
     : `<div class="muted" style="padding:24px;text-align:center">Pick a conversation on the left.</div>`;
 
-  const header=sel?`<div class="msgthread-head"><b>${esc(sel.name||sel.phone||sel.key)}</b>${sel.name?`<span class="muted"> · ${esc(sel.phone||'')}</span>`:''}</div>`:'';
+  const header=sel?`<div class="msgthread-head"><b>${esc(sel.name||sel.phone||sel.key)}</b>${sel.name?`<span class="muted"> · ${esc(sel.phone||'')}</span>`:''}${sel&&isVerifiedVoiceReady()?`<button class="msgcall-btn" data-msgcall="${esc(sel.phone||sel.key)}" title="Call this number">📞 Call</button>`:''}</div>`:'';
 
-  const replyDisabled=!SMS_SENDING_LIVE;
+  const optedOut=sel&&isOptedOut(sel.key);
+  const replyDisabled=!SMS_SENDING_LIVE||optedOut;
   const replyBox=sel?`<div class="msgreply">
-      ${replyDisabled?`<div class="msgreply-note">✋ Texting isn't active yet — it turns on automatically once your phone carrier approves the number (Twilio A2P). Until then you can read messages but not send.</div>`:''}
+      ${optedOut?`<div class="msgreply-note">🚫 This customer opted out of texts (replied STOP). Sending is disabled. They can text START to opt back in.</div>`:''}
       <div class="msgreply-row">
-        <textarea id="msgReplyText" class="msgreply-input" rows="2" placeholder="${replyDisabled?'Replying is off until texting is approved':'Type a reply…'}" ${replyDisabled?'disabled':''}></textarea>
+        <textarea id="msgReplyText" class="msgreply-input" rows="2" placeholder="${optedOut?'This customer opted out':'Type a reply…'}" ${replyDisabled?'disabled':''}></textarea>
         <button id="msgReplySend" class="msgreply-btn" ${replyDisabled?'disabled':''} data-msgsend="${esc(sel.key)}">Send</button>
       </div>
+      <div class="msgreply-status" id="msgSendStatus"></div>
     </div>`:'';
 
   $('#view').innerHTML=`<div class="panel msgcenter" style="padding:0">
@@ -1632,20 +1658,153 @@ function renderMessages(){
   const sc=$('#msgThreadScroll'); if(sc) sc.scrollTop=sc.scrollHeight;
 }
 
+// Send a text via the live send-sms 'send' action. Logs server-side; we also
+// reload the thread so the sent message appears.
+async function sendText(phone,message){
+  const r=await fetch(`${SUPABASE_URL}/functions/v1/send-sms`,{method:'POST',headers:H({'Content-Type':'application/json'}),
+    body:JSON.stringify({action:'send',phone,message,staff:staffEmail||'office'})});
+  let d={}; try{ d=await r.json(); }catch(e){}
+  return {ok:r.ok&&d.ok,status:r.status,error:(d&&(d.error&&(d.error.message||d.error)))||null,reason:d&&d.reason};
+}
+async function sendReply(){
+  const ta=$('#msgReplyText'), btn=$('#msgReplySend'), st=$('#msgSendStatus');
+  if(!ta||!ta.value.trim()) return;
+  const convs=msgConversations(); const sel=convs.find(c=>c.key===msgSel); if(!sel) return;
+  const phone=sel.phone||sel.key, text=ta.value.trim();
+  btn.disabled=true; const old=btn.textContent; btn.textContent='Sending…'; if(st){st.textContent='';st.style.color='var(--muted)';}
+  const res=await sendText(phone,text);
+  btn.disabled=false; btn.textContent=old;
+  if(res.ok){ ta.value=''; await loadMessages(); renderMessages(); }
+  else if(st){ st.textContent=res.reason==='opted_out'?'This customer opted out — not sent.':('Could not send'+(res.error?': '+res.error:'. Try again.')); st.style.color='var(--red)'; }
+}
+async function newMessage(){
+  const phone=prompt('Text a new number. Enter the phone (e.g. 443-616-8562):'); if(!phone) return;
+  const text=prompt('Message to send:'); if(!text||!text.trim()) return;
+  const res=await sendText(phone.trim(),text.trim());
+  if(res.ok){ await loadMessages(); msgSel=msgDigits(phone); renderMessages(); }
+  else alert(res.reason==='opted_out'?'That number opted out of texts — not sent.':('Could not send'+(res.error?': '+res.error:'.')));
+}
+// Voice is only "ready" once the Twilio Voice SDK + a token are wired in. Until
+// then the Call button stays hidden. (Phase 2 — see setup doc.)
+/* ---------- Voice (browser calling via Twilio Voice SDK) ---------- */
+let voiceDevice=null, voiceConn=null, voiceState='idle', voiceInitTried=false;
+function isVerifiedVoiceReady(){ return !!(window.Twilio&&window.Twilio.Device&&voiceDevice&&voiceState!=='error'); }
+// Fetch a Voice access token (staff-gated) and set up the Device once.
+async function voiceInit(){
+  if(voiceInitTried) return; voiceInitTried=true;
+  if(!(window.Twilio&&window.Twilio.Device)){ voiceState='error'; return; }
+  try{
+    const r=await fetch(`${SUPABASE_URL}/functions/v1/voice-token`,{method:'POST',headers:H({'Content-Type':'application/json'}),body:'{}'});
+    if(!r.ok){ voiceState='error'; return; }
+    const {token}=await r.json();
+    voiceDevice=new Twilio.Device(token,{codecPreferences:['opus','pcmu']});
+    voiceDevice.on('incoming',c=>{ voiceConn=c; voiceState='incoming'; renderIfCalls();
+      // auto-accept not forced; staff clicks Answer in the call bar
+    });
+    voiceDevice.on('error',()=>{ voiceState='error'; renderIfCalls(); });
+    voiceDevice.on('registered',()=>{ if(voiceState==='idle') renderIfCalls(); });
+    await voiceDevice.register();
+  }catch(e){ voiceState='error'; }
+}
+function renderIfCalls(){ if(tab==='calls') renderCalls(); renderVoiceBar(); }
+async function startCall(number){
+  if(!isVerifiedVoiceReady()){ alert('Calling is still setting up — try again in a moment.'); return; }
+  if(voiceState==='oncall') return;
+  try{
+    voiceConn=await voiceDevice.connect({params:{To:number}});
+    voiceState='oncall';
+    voiceConn.on('disconnect',()=>{ voiceState='idle'; voiceConn=null; renderIfCalls(); setTimeout(loadCallsAndRefresh,1500); });
+    voiceConn.on('cancel',()=>{ voiceState='idle'; voiceConn=null; renderIfCalls(); });
+    renderVoiceBar();
+  }catch(e){ alert('Could not start the call.'); voiceState='idle'; }
+}
+function answerCall(){ if(voiceConn&&voiceState==='incoming'){ voiceConn.accept(); voiceState='oncall'; voiceConn.on('disconnect',()=>{ voiceState='idle'; voiceConn=null; renderIfCalls(); setTimeout(loadCallsAndRefresh,1500); }); renderVoiceBar(); } }
+function hangupCall(){ if(voiceConn){ voiceConn.disconnect(); } if(voiceDevice&&voiceState==='incoming'){ try{voiceDevice.disconnectAll();}catch(e){} } voiceState='idle'; voiceConn=null; renderVoiceBar(); }
+async function loadCallsAndRefresh(){ await loadCalls(); if(tab==='calls') renderCalls(); }
+// A persistent small call bar so staff can answer/hangup from any tab.
+function renderVoiceBar(){
+  let bar=$('#voicebar');
+  if(voiceState==='idle'||voiceState==='error'){ if(bar) bar.remove(); return; }
+  if(!bar){ bar=document.createElement('div'); bar.id='voicebar'; bar.className='voicebar'; document.body.appendChild(bar); }
+  if(voiceState==='incoming'){ bar.innerHTML=`<span>📞 Incoming call…</span><button id="vbAns" class="vbtn-go">Answer</button><button id="vbEnd" class="vbtn-end">Decline</button>`; }
+  else if(voiceState==='oncall'){ bar.innerHTML=`<span>🟢 On call</span><button id="vbEnd" class="vbtn-end">Hang up</button>`; }
+  const a=$('#vbAns'); if(a) a.onclick=answerCall;
+  const en=$('#vbEnd'); if(en) en.onclick=hangupCall;
+}
+
+/* ---------- Calls dashboard ---------- */
+let calls=[];
+async function loadCalls(){
+  try{
+    const r=await fetch(`${SUPABASE_URL}/rest/v1/calls?select=*&order=created_at.desc&limit=500`,{headers:H()});
+    calls=r.ok?await r.json():[];
+  }catch(e){ calls=[]; }
+}
+function callWhen(iso){ if(!iso) return ''; const d=new Date(iso); return d.toLocaleDateString(undefined,{month:'short',day:'numeric'})+' '+d.toLocaleTimeString(undefined,{hour:'numeric',minute:'2-digit'}); }
+function dur(s){ s=Number(s||0); if(!s) return '—'; const m=Math.floor(s/60), ss=s%60; return `${m}:${String(ss).padStart(2,'0')}`; }
+function renderCalls(){
+  const ready=isVerifiedVoiceReady();
+  const dialer=`<div class="panel" style="padding:14px;margin-bottom:12px">
+    <div class="h2" style="margin-top:0">Make a call</div>
+    ${ready?'':'<div class="muted" style="font-size:12.5px;margin-bottom:8px">Calling is still connecting… if this persists, reload the page and allow microphone access.</div>'}
+    <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+      <input id="dialNum" class="msgreply-input" style="max-width:220px" placeholder="Phone, e.g. 443-616-8562" inputmode="tel">
+      <button id="dialGo" class="msgreply-btn" ${ready?'':'disabled'}>📞 Call</button>
+      <span class="muted" style="font-size:12px">Both parties hear a recording notice; calls are recorded.</span>
+    </div>
+  </div>`;
+  const rows=calls.length?calls.map(c=>{
+    const dir=c.direction==='in'?'⬅︎ In':'➡︎ Out';
+    const who=c.customer_name||c.from_number||c.to_number||'—';
+    const other=c.direction==='in'?c.from_number:c.to_number;
+    const rec=c.recording_sid?`<button class="playrec" data-rec="${esc(c.recording_sid)}">▶ Play recording</button>`:'<span class="muted" style="font-size:12px">—</span>';
+    return `<tr>
+      <td>${esc(callWhen(c.created_at))}</td>
+      <td>${dir}</td>
+      <td>${esc(who)}${other&&who!==other?`<div class="muted" style="font-size:11.5px">${esc(other)}</div>`:''}</td>
+      <td>${esc(c.status||'')}</td>
+      <td>${esc(dur(c.duration_sec))}</td>
+      <td>${rec}</td>
+    </tr>`;
+  }).join(''):`<tr><td colspan="6" class="muted" style="padding:16px">No calls yet.</td></tr>`;
+  $('#view').innerHTML=dialer+`<div class="panel" style="padding:0">
+    <div class="h2" style="margin:14px">Recent calls</div>
+    <div style="overflow-x:auto"><table class="callstbl">
+      <thead><tr><th>When</th><th>Dir</th><th>Who</th><th>Status</th><th>Length</th><th>Recording</th></tr></thead>
+      <tbody>${rows}</tbody>
+    </table></div>
+    <div id="recPlayer" style="padding:12px"></div>
+  </div>`;
+}
+// Play a recording through the authenticated proxy (never a public Twilio link).
+async function playRecording(sid){
+  const box=$('#recPlayer'); if(box) box.innerHTML='<span class="muted">Loading recording…</span>';
+  try{
+    const r=await fetch(`${SUPABASE_URL}/functions/v1/voice-recording?sid=${encodeURIComponent(sid)}`,{headers:H()});
+    if(!r.ok){ if(box) box.innerHTML='<span style="color:var(--red)">Could not load recording.</span>'; return; }
+    const blob=await r.blob(); const url=URL.createObjectURL(blob);
+    if(box) box.innerHTML=`<audio controls autoplay src="${url}" style="width:100%"></audio>`;
+  }catch(e){ if(box) box.innerHTML='<span style="color:var(--red)">Could not load recording.</span>'; }
+}
+
 function render(){
   document.querySelectorAll('#tabs .tabbtn').forEach(b=>b.classList.toggle('on',b.dataset.tab===tab));
-  if(tab==='today') renderToday(); else if(tab==='open') renderOpen(); else if(tab==='review') renderReview(); else if(tab==='workers') renderWorkers(); else if(tab==='customers') renderCustomers(); else if(tab==='messages') renderMessages(); else renderToday();
+  if(tab==='today') renderToday(); else if(tab==='open') renderOpen(); else if(tab==='review') renderReview(); else if(tab==='workers') renderWorkers(); else if(tab==='customers') renderCustomers(); else if(tab==='messages') renderMessages(); else if(tab==='calls') renderCalls(); else renderToday();
   if(loadFailed) $('#view').insertAdjacentHTML('afterbegin',`<div id="loadWarn" class="panel" style="border-color:var(--red);color:var(--red)"><b>Some information could not be loaded.</b> What you see may be incomplete — please reload the page. If it keeps happening, sign out and back in.${loadDiag.length?`<div style="margin-top:10px;font-family:monospace;font-size:12px;white-space:pre-wrap">DIAG:\n${loadDiag.map(x=>esc(x)).join('\n')}</div>`:''}</div>`);
 }
 $('#tabs').addEventListener('click',async e=>{
   const create=e.target.closest('#createBooking'); if(create){ openCreateBooking(); return; }
-  const b=e.target.closest('.tabbtn'); if(!b) return; tab=b.dataset.tab; if(tab==='workers'&&selWorker&&!wData) await loadWorkerData(); if(tab==='messages'&&!msgLoaded) await loadMessages(); render();
+  const b=e.target.closest('.tabbtn'); if(!b) return; tab=b.dataset.tab; if(tab==='workers'&&selWorker&&!wData) await loadWorkerData(); if(tab==='messages'&&!msgLoaded) await loadMessages(); if(tab==='calls'){ await loadCalls(); voiceInit(); } render();
 });
 function openCreateBooking(){ pb=pbBlank(); renderPhoneBooking(); }
 $('#view').addEventListener('click',async e=>{
   const t=e.target.closest('button,a'); if(!t) return;
   if(t.dataset.msgconv!==undefined){ msgSel=t.dataset.msgconv; renderMessages(); return; }
-  if(t.dataset.msgsend!==undefined){ return; }  /* disabled until SMS_SENDING_LIVE; no-op for now */
+  if(t.dataset.msgsend!==undefined){ sendReply(); return; }
+  if(t.id==='msgNewBtn'){ newMessage(); return; }
+  if(t.dataset.msgcall!==undefined){ startCall(t.dataset.msgcall); return; }
+  if(t.id==='dialGo'){ const n=($('#dialNum')&&$('#dialNum').value||'').trim(); if(n) startCall(n); return; }
+  if(t.dataset.rec!==undefined){ playRecording(t.dataset.rec); return; }
   if(t.dataset.jobOpen!==undefined){ e.preventDefault(); openJob(t.dataset.jobOpen); }
   else if(t.dataset.chip){ chip=t.dataset.chip; render(); }
   else if(t.id==='clearRange'){ dateFrom=''; dateTo=''; render(); }
