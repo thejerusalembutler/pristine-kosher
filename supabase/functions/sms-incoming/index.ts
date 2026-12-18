@@ -16,12 +16,13 @@
 
 import { createClient } from "jsr:@supabase/supabase-js@2";
 import { scheduleKeyword, twiml, chunkMessage, localDateYMD, e164 } from "../_shared/sms-util.ts";
-import { twilioSignatureValid } from "../_shared/sms-util.ts";
+import { requireTwilioSignature, twilioWebhookUrl } from "../_shared/sms-util.ts";
 import { verifiedSendNumber } from "../_shared/verify-gate.ts";
 import { decideReply, ScheduleJob } from "../_shared/jobs-reply.ts";
 
 const sb = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
 const TWILIO_TOKEN = Deno.env.get("TWILIO_AUTH_TOKEN") || "";
+const FN_BASE = Deno.env.get("PUBLIC_FN_BASE") || "";
 // Feature flag — OFF until phone verification + rate limits are proven on real
 // PostgreSQL (see docs/superpowers specs). While false, the JOBS/TODAY branch is
 // never entered; inbound handling is exactly the original log + empty reply.
@@ -35,18 +36,6 @@ function formParams(form: FormData): Record<string, string> {
   const out: Record<string, string> = {};
   for (const [k, v] of form.entries()) out[k] = String(v);
   return out;
-}
-
-// The absolute URL Twilio used, needed for signature validation. Twilio signs
-// the URL it POSTed to; behind proxies this must be the public URL. We read the
-// forwarded host/proto when present so the computed signature matches.
-function requestUrl(req: Request): string {
-  const u = new URL(req.url);
-  const proto = req.headers.get("x-forwarded-proto");
-  const host = req.headers.get("x-forwarded-host") || req.headers.get("host");
-  if (proto) u.protocol = proto + ":";
-  if (host) u.host = host;
-  return u.toString();
 }
 
 Deno.serve(async (req) => {
@@ -79,10 +68,17 @@ Deno.serve(async (req) => {
     if (!JOBS_REPLY_ENABLED) return xml(EMPTY_TWIML);
     if (!scheduleKeyword(body)) return xml(EMPTY_TWIML);
 
-    // Signature: fail CLOSED. With no token configured we cannot verify origin,
-    // so we do NOT reveal anything — treat as unverified and stay silent.
-    const sig = req.headers.get("x-twilio-signature") || "";
-    const okSig = TWILIO_TOKEN ? await twilioSignatureValid(TWILIO_TOKEN, requestUrl(req), formParams(form), sig) : false;
+    // Signature: fail CLOSED (shared gate). Validate against the KNOWN public URL
+    // built from PUBLIC_FN_BASE — behind the Supabase proxy x-forwarded-host is
+    // null and the /functions/v1 path is stripped, so rebuilding from the request
+    // gave the wrong URL. Missing token / missing signature / bad signature ->
+    // stay silent (no job data to an unproven sender). Logging above is unaffected.
+    const okSig = await requireTwilioSignature({
+      authToken: TWILIO_TOKEN,
+      url: twilioWebhookUrl(req, "sms-incoming", FN_BASE),
+      params: formParams(form),
+      signature: req.headers.get("x-twilio-signature") || "",
+    });
     if (!okSig) return xml(EMPTY_TWIML);
 
     // Match the sender to a worker by stored phone. workers.phone is free-form,

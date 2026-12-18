@@ -125,3 +125,26 @@ export function publicUrl(req: Request): string {
   if (host) u.host = host;
   return u.toString();
 }
+
+// Build the exact PUBLIC URL Twilio hashed, from the KNOWN function base instead
+// of trusting the proxy. Behind the Supabase edge proxy, x-forwarded-host is null
+// and the /functions/v1 path prefix is stripped, so publicUrl(req) rebuilds the
+// wrong string and every signature fails. Twilio signs the URL it was configured
+// with: `<fnBase>/<fnName>` plus the original query string (which DOES survive in
+// req.url — only the host/path are rewritten). fnBase is PUBLIC_FN_BASE, e.g.
+// https://<ref>.supabase.co/functions/v1 (no trailing slash).
+export function twilioWebhookUrl(req: Request, fnName: string, fnBase: string): string {
+  const qs = new URL(req.url).search; // "" or "?To=..."; preserved exactly
+  return `${fnBase}/${fnName}${qs}`;
+}
+
+// Single gate for every public Twilio webhook. FAILS CLOSED: a missing auth token,
+// a missing signature header, or a signature that does not match all reject. There
+// is no "skip the check when unconfigured" path — an unconfigured webhook is a
+// closed webhook, not an open one.
+export async function requireTwilioSignature(
+  opts: { authToken: string; url: string; params: Record<string, string>; signature: string },
+): Promise<boolean> {
+  if (!opts.authToken || !opts.signature) return false;
+  return twilioSignatureValid(opts.authToken, opts.url, opts.params, opts.signature);
+}

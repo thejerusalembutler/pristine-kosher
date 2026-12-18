@@ -10,7 +10,7 @@
 // Required: TWILIO_FROM_NUMBER (caller ID shown to the customer). Optional:
 // TWILIO_AUTH_TOKEN (signature check), PUBLIC_FN_BASE (this functions base URL,
 // for the recording status callback).
-import { twilioSignatureValid, publicUrl } from "../_shared/sms-util.ts";
+import { requireTwilioSignature, twilioWebhookUrl } from "../_shared/sms-util.ts";
 
 const FROM = Deno.env.get("TWILIO_FROM_NUMBER") || "";
 const AUTH_TOKEN = Deno.env.get("TWILIO_AUTH_TOKEN") || "";
@@ -38,12 +38,16 @@ Deno.serve(async (req) => {
   if (req.method !== "POST") return xml(`<Response><Reject/></Response>`, 405);
   const form = await req.formData();
 
-  // Signature check: if we have the token, verify; if it fails, reject (fail closed).
-  if (AUTH_TOKEN) {
-    const sig = req.headers.get("x-twilio-signature") || "";
-    const ok = await twilioSignatureValid(AUTH_TOKEN, publicUrl(req), params(form), sig);
-    if (!ok) return xml(`<Response><Reject/></Response>`, 403);
-  }
+  // FAIL CLOSED: reject unless the auth token is set AND the signature matches the
+  // exact public URL Twilio hashed. The TwiML App / click-to-call call this with a
+  // "?To=..." query string, which twilioWebhookUrl preserves (Twilio signs it too).
+  const sigOk = await requireTwilioSignature({
+    authToken: AUTH_TOKEN,
+    url: twilioWebhookUrl(req, "voice-outbound", FN_BASE),
+    params: params(form),
+    signature: req.headers.get("x-twilio-signature") || "",
+  });
+  if (!sigOk) return xml(`<Response><Reject/></Response>`, 403);
 
   // Destination number: the browser SDK passes it as form param "To"; the
   // click-to-call (cell-first) flow passes it in the query string. Accept either.

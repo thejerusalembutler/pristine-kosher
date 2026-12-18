@@ -12,7 +12,7 @@
 //
 // Public webhook. Validates the Twilio signature when TWILIO_AUTH_TOKEN is set.
 import { createClient } from "jsr:@supabase/supabase-js@2";
-import { twilioSignatureValid, publicUrl, e164 } from "../_shared/sms-util.ts";
+import { requireTwilioSignature, twilioWebhookUrl, e164 } from "../_shared/sms-util.ts";
 
 const sb = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
 const AUTH_TOKEN = Deno.env.get("TWILIO_AUTH_TOKEN") || "";
@@ -37,11 +37,15 @@ function params(form: FormData): Record<string, string> {
 Deno.serve(async (req) => {
   if (req.method !== "POST") return xml(`<Response><Reject/></Response>`, 405);
   const form = await req.formData();
-  if (AUTH_TOKEN) {
-    const sig = req.headers.get("x-twilio-signature") || "";
-    const ok = await twilioSignatureValid(AUTH_TOKEN, publicUrl(req), params(form), sig);
-    if (!ok) return xml(`<Response><Reject/></Response>`, 403);
-  }
+  // FAIL CLOSED: reject unless the auth token is set AND the signature matches the
+  // exact public URL Twilio hashed (built from PUBLIC_FN_BASE, not the proxy host).
+  const sigOk = await requireTwilioSignature({
+    authToken: AUTH_TOKEN,
+    url: twilioWebhookUrl(req, "voice-inbound", FN_BASE),
+    params: params(form),
+    signature: req.headers.get("x-twilio-signature") || "",
+  });
+  if (!sigOk) return xml(`<Response><Reject/></Response>`, 403);
 
   // FAIL CLOSED: without FN_BASE we can't serve the notice to the answering leg or
   // log recordings — so we never bridge a recorded call; play unavailable + hang up.

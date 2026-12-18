@@ -5,9 +5,10 @@
 //
 // Public webhook (Twilio requests it). Validates the Twilio signature when
 // TWILIO_AUTH_TOKEN is set; fail closed if set and the signature is bad.
-import { twilioSignatureValid, publicUrl } from "../_shared/sms-util.ts";
+import { requireTwilioSignature, twilioWebhookUrl } from "../_shared/sms-util.ts";
 
 const AUTH_TOKEN = Deno.env.get("TWILIO_AUTH_TOKEN") || "";
+const FN_BASE = Deno.env.get("PUBLIC_FN_BASE") || "";
 const NOTICE = "This call is being recorded for quality and training.";
 
 function xml(body: string, status = 200) {
@@ -27,11 +28,15 @@ function params(form: FormData): Record<string, string> {
 Deno.serve(async (req) => {
   if (req.method !== "POST") return xml(`<Response/>`, 405);
   const form = await req.formData();
-  if (AUTH_TOKEN) {
-    const sig = req.headers.get("x-twilio-signature") || "";
-    const ok = await twilioSignatureValid(AUTH_TOKEN, publicUrl(req), params(form), sig);
-    if (!ok) return xml(`<Response/>`, 403);
-  }
+  // FAIL CLOSED: reject unless token set AND signature matches the exact public URL
+  // (built from PUBLIC_FN_BASE; any query string on this leg's url is preserved).
+  const sigOk = await requireTwilioSignature({
+    authToken: AUTH_TOKEN,
+    url: twilioWebhookUrl(req, "voice-notice", FN_BASE),
+    params: params(form),
+    signature: req.headers.get("x-twilio-signature") || "",
+  });
+  if (!sigOk) return xml(`<Response/>`, 403);
   // <Say> on this leg, then return — the parent <Dial> bridges the two legs after.
   return xml(`<Response><Say>${esc(NOTICE)}</Say></Response>`);
 });
