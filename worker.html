@@ -151,6 +151,18 @@
 
   .msg{text-align:center;color:var(--muted);padding:40px 20px;font-size:14.5px}
   .msg.err{color:var(--orange)}
+  .verifybox:empty{display:none}
+  .verifybox{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;margin-bottom:14px}
+  .vtitle{font-weight:700;font-size:15px;margin-bottom:4px}
+  .vsub{color:var(--muted);font-size:12.5px;margin-bottom:10px}
+  .vstep{display:flex;gap:8px;align-items:center;margin-bottom:6px}
+  .vinput{flex:1;padding:10px;border:1.5px solid var(--line);border-radius:9px;font-size:16px;letter-spacing:3px;text-align:center}
+  .vbtn{background:var(--teal);color:#fff;border:none;border-radius:9px;padding:10px 16px;font-weight:700;font-size:14px;cursor:pointer}
+  .vbtn:disabled{opacity:.6}
+  .verr{color:#c0392b;font-size:12.5px;min-height:1em;margin-top:4px}
+  .vrow{display:flex;justify-content:space-between;align-items:center}
+  .vok{color:var(--green);font-weight:700}
+  .vnote{color:var(--muted);font-size:12.5px}
 </style>
 </head>
 <body>
@@ -164,6 +176,7 @@
 </div>
 
 <div class="page">
+  <div id="verifybox" class="verifybox"></div>
   <div class="pick">
     <input type="date" id="date">
   </div>
@@ -336,16 +349,135 @@ async function callFn(name,body){
   let d={}; try{ d=await r.json(); }catch(e){}
   return {status:r.status,data:d};
 }
+// vfetch — verify-card-only wrapper around the same edge-function call, but with a
+// bounded timeout so a hung request settles (as an abort) and the UI can recover.
+// It NEVER throws: on abort/network error it returns {status:0,...}. callFn and all
+// other callers are deliberately left unchanged.
+async function vfetch(name,body){
+  const ctrl=new AbortController();
+  const t=setTimeout(()=>ctrl.abort(),12000); // 12s: enough for a real send, short enough to not freeze
+  try{
+    const r=await fetch(`${FN}/${name}`,{method:'POST',headers:{...H(),'Content-Type':'application/json'},body:JSON.stringify(body),signal:ctrl.signal});
+    let d={}; try{ d=await r.json(); }catch(e){}
+    return {status:r.status,data:d};
+  }catch(e){
+    // Could NOT confirm whether the request reached the server — do not claim it failed.
+    return {status:0,data:{timeout:e&&e.name==='AbortError'}};
+  }finally{ clearTimeout(t); }
+}
 async function identifyMe(){
   const uRes=await fetch(`${AUTH}/user`,{headers:{apikey:SUPABASE_KEY,Authorization:`Bearer ${wtoken()}`}});
   if(!uRes.ok) return false;
   const user=await uRes.json();
-  const wRes=await fetch(`${SUPABASE_URL}/rest/v1/workers?select=id,name&user_id=eq.${user.id}`,{headers:H()});
+  const wRes=await fetch(`${SUPABASE_URL}/rest/v1/workers?select=id,name,phone,phone_verified_at,phone_verified_e164&user_id=eq.${user.id}`,{headers:H()});
   const rows=wRes.ok?await wRes.json():[];
   if(!rows.length) return false;
   me=rows[0];
   $('#whoami').textContent=me.name;
+  renderVerify();
   return true;
+}
+// Re-read THIS worker's row (authoritative verify status). Returns:
+//   true  -> conclusively verified now
+//   false -> read succeeded but not verified yet (may be a race; NOT a failure)
+//   null  -> the read itself failed (proves nothing)
+async function reloadMe(){
+  if(!me||!me.id) return null;
+  let rows;
+  try{
+    const r=await vfetchRaw(`${SUPABASE_URL}/rest/v1/workers?select=id,name,phone,phone_verified_at,phone_verified_e164&id=eq.${me.id}`);
+    if(!r.ok) return null;
+    rows=await r.json();
+  }catch(e){ return null; }
+  if(!Array.isArray(rows)||!rows.length) return null;
+  me=rows[0];
+  return isVerified();
+}
+// A bounded GET that never hangs forever; throws on network/abort so callers decide.
+async function vfetchRaw(url){
+  const ctrl=new AbortController();
+  const t=setTimeout(()=>ctrl.abort(),12000);
+  try{ return await fetch(url,{headers:H(),signal:ctrl.signal}); }
+  finally{ clearTimeout(t); }
+}
+// --- Phone-control verification card ---
+// A number is verified-for-sending only when phone_verified_at is set AND
+// phone_verified_e164 matches the current phone (mirrors the server gate).
+function isVerified(){
+  if(!me||!me.phone_verified_at||!me.phone_verified_e164) return false;
+  const norm=s=>String(s||'').replace(/[^\d+]/g,'');
+  return norm(me.phone_verified_e164)===norm(me.phone);
+}
+function renderVerify(){
+  const el=$('#verifybox'); if(!el) return;
+  if(!me||!me.phone){ el.innerHTML=`<div class="vnote">No phone number on file. Ask the office to add yours.</div>`; return; }
+  const last4=String(me.phone).replace(/[^\d]/g,'').slice(-4);
+  if(isVerified()){
+    el.innerHTML=`<div class="vrow"><span class="vok">✓ Phone verified</span><span class="vsub">•••• ${esc(last4)}</span></div>`;
+    return;
+  }
+  el.innerHTML=`<div class="vtitle">Verify your phone</div>
+    <div class="vsub">We'll text a 6-digit code to the number ending •••• ${esc(last4)} so the office can send you job texts.</div>
+    <div class="vstep" id="vstep1"><button id="vsend" class="vbtn">Send code</button></div>
+    <div class="vstep" id="vstep2" hidden>
+      <input id="vcode" inputmode="numeric" maxlength="6" placeholder="Enter 6-digit code" class="vinput">
+      <button id="vcheck" class="vbtn">Verify</button>
+    </div>
+    <div class="vstep" id="vstep3" hidden><button id="vstatus" class="vbtn">Check status</button></div>
+    <div class="verr" id="verr"></div>`;
+  const err=m=>{const e=$('#verr'); if(e) e.textContent=m||'';};
+  $('#vsend').onclick=async()=>{
+    err(''); $('#vsend').disabled=true; $('#vsend').textContent='Sending…';
+    try{
+      const {status,data}=await vfetch('verify-phone',{action:'issue'});
+      if(status===200&&data.ok){ $('#vstep2').hidden=false; $('#vcode').focus(); err(''); }
+      else if(status===0){
+        // Send couldn't be confirmed — the text may well have arrived. Reveal the
+        // code box so a received code can be entered WITHOUT issuing a new one;
+        // keep Send visible (as "Resend code") in case nothing comes.
+        $('#vstep2').hidden=false; $('#vcode').focus();
+        err("We couldn't confirm the code was sent. If a code arrives, enter it below. Only tap Resend if nothing comes after a minute.");
+      }
+      else err(data.error||'Could not send the code.');
+    }
+    finally{ const b=$('#vsend'); if(b){ b.disabled=false; b.textContent=$('#vstep2').hidden?'Send code':'Resend code'; } }
+  };
+  // delegate for the (initially hidden) verify button
+  el.addEventListener('click',async e=>{
+    if(e.target&&e.target.id==='vcheck'){
+      err(''); const code=($('#vcode').value||'').replace(/\D/g,'');
+      if(code.length!==6){ err('Enter the 6-digit code.'); return; }
+      const btn=e.target;
+      btn.disabled=true; btn.textContent='Verifying…';
+      try{
+        const {status,data}=await vfetch('verify-phone',{action:'check',code});
+        if(status===200&&data.verified){ me.phone_verified_at=new Date().toISOString(); me.phone_verified_e164=me.phone; renderVerify(); return; }
+        if(status===0){
+          // Response lost — the server may already have verified & consumed the code.
+          // Re-read the authoritative row. Only a positive (verified AND number-matching)
+          // read counts; a race or a failed read must NOT be reported as failure or
+          // prompt a new code.
+          const v=await reloadMe();
+          if(v===true){ renderVerify(); return; }   // conclusively verified
+          const s3=$('#vstep3'); if(s3) s3.hidden=false;   // offer a later re-check
+          err("We couldn't confirm the result. Don't request a new code yet — tap “Check status” in a moment to see if it went through.");
+          return;
+        }
+        err(data.error||'Incorrect or expired code.');
+      }
+      finally{ if(btn&&document.body.contains(btn)){ btn.disabled=false; btn.textContent='Verify'; } }
+    }
+    if(e.target&&e.target.id==='vstatus'){
+      const btn=e.target; btn.disabled=true; btn.textContent='Checking…';
+      try{
+        const v=await reloadMe();
+        if(v===true){ renderVerify(); return; }   // verified now
+        if(v===false){ err("Not verified yet. If you entered the code, wait a moment and tap “Check status” again, or enter the code above."); }
+        else err("Couldn't reach the server. Check your connection and tap “Check status” again.");
+      }
+      finally{ if(btn&&document.body.contains(btn)){ btn.disabled=false; btn.textContent='Check status'; } }
+    }
+  });
 }
 async function loadEarned(){
   const r=await fetch(`${SUPABASE_URL}/rest/v1/bookings?select=pay_total&assigned_worker_id=eq.${me.id}&filed_at=not.is.null`,{headers:H()});

@@ -1,0 +1,146 @@
+-- ============================================================================
+-- BLOCKED — DO NOT RUN. NOT part of the migration chain.
+-- ============================================================================
+-- This file defines public.file_job_tx (atomic filing + outbox enqueue). It is
+-- parked here, with a .blocked extension and outside migrations/*.sql, so
+-- `supabase db push` will NOT create it. Reason: its transaction is NOT proven
+-- serializable against phantom inserts (new job_revisions rows) or concurrent
+-- worker-rate/payment updates under READ COMMITTED. See
+-- docs/superpowers/specs/2026-12-16-job-file-trace.md ("CARRIED-FORWARD GAP").
+--
+-- RESTORE ONLY after: (a) the serialization protocol (SERIALIZABLE + retry, or
+-- a version-bump lock enforced for every relevant writer) is implemented AND
+-- (b) it is tested against real PostgreSQL concurrent interleavings. To restore,
+-- move this content back into a NEW dated migration and rename off .blocked.
+-- ============================================================================
+
+-- 6) file_job_tx: the ATOMIC filing. Does, in ONE transaction under the booking
+--    row lock: (a) the scope-hash guard, (b) the single filed_at-IS-NULL filing
+--    UPDATE, (c) an append-only filing_events insert, (d) the pay_sms_outbox
+--    claim IF the worker's number is verified. All-or-nothing.
+--
+-- SAFETY:
+--  * SECURITY DEFINER with `set search_path = ''` and every object schema-
+--    qualified — prevents search_path hijacking.
+--  * Callable ONLY by the service role (revoke from public/authenticated below),
+--    so it is reachable only from the server edge function.
+--  * Takes p_worker_id derived SERVER-SIDE from the validated token; it re-
+--    asserts bookings.assigned_worker_id = p_worker_id inside. It NEVER trusts a
+--    client-supplied worker identity.
+--  * Pay is passed in PRE-COMPUTED (computePay stays the single source of pay
+--    math in the edge function); this function only locks the values + writes.
+--
+-- Returns a jsonb result:
+--   { ok:true, filing_event_id, enqueued:bool }              -- filed now
+--   { ok:true, already_filed:true }                          -- someone else filed
+--   { ok:false, reason:'scope_changed' | 'not_assigned' | 'not_found' }
+create or replace function public.file_job_tx(
+  p_booking_id       uuid,
+  p_worker_id        uuid,            -- SERVER-derived; never from the client body
+  p_scope_hash       text,           -- md5 of the exact work_scope the worker saw ('' if none)
+  p_items_done       jsonb,
+  p_kitchen_min      int,
+  p_drive_min        int,
+  p_pay_method       text,
+  p_cash             numeric,
+  p_worker_notes     text,
+  p_pay_kitchen      numeric,
+  p_pay_drive        numeric,
+  p_pay_total        numeric,
+  p_rate_kitchen     numeric,
+  p_rate_drive       numeric,
+  p_paid_in_full     boolean,
+  p_scope_snapshot   jsonb,
+  p_verified_e164    text             -- the worker's VERIFIED number, or NULL if unverified
+) returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_booking   public.bookings%rowtype;
+  v_fe_id     uuid;
+  v_enqueued  boolean := false;
+  v_now       timestamptz := now();
+begin
+  -- Lock the booking row for the whole decision (FOR UPDATE) so no office edit
+  -- or concurrent file can slip between the checks and the writes.
+  select * into v_booking from public.bookings where id = p_booking_id for update;
+  if not found then
+    return jsonb_build_object('ok', false, 'reason', 'not_found');
+  end if;
+
+  -- Authorization re-asserted inside the tx with the SERVER-supplied worker id.
+  if v_booking.assigned_worker_id is distinct from p_worker_id then
+    return jsonb_build_object('ok', false, 'reason', 'not_assigned');
+  end if;
+
+  -- Idempotency: already filed -> report, change nothing.
+  if v_booking.filed_at is not null then
+    return jsonb_build_object('ok', true, 'already_filed', true);
+  end if;
+
+  -- Scope guard: the exact work_scope the worker saw must still be current.
+  if md5(coalesce(v_booking.work_scope, '')) is distinct from p_scope_hash then
+    return jsonb_build_object('ok', false, 'reason', 'scope_changed');
+  end if;
+
+  -- (a) the filing UPDATE (mirrors job-file field-for-field; filed_at guard kept).
+  update public.bookings set
+    completed        = true,
+    completed_at     = v_now,
+    filed_at         = v_now,
+    payment_method   = p_pay_method,
+    work_minutes     = p_kitchen_min,
+    drive_minutes    = p_drive_min,
+    gas              = 0,
+    tolls            = 0,
+    cash_collected   = p_cash,
+    items_done       = p_items_done,
+    worker_notes     = p_worker_notes,
+    pay_kitchen      = p_pay_kitchen,
+    pay_drive        = p_pay_drive,
+    pay_total        = p_pay_total,
+    rate_kitchen_used= p_rate_kitchen,
+    rate_drive_used  = p_rate_drive,
+    paid_in_full     = p_paid_in_full,
+    scope_snapshot   = p_scope_snapshot
+  where id = p_booking_id and filed_at is null;
+
+  if not found then
+    -- lost the race between the lock release points (defensive); treat as filed.
+    return jsonb_build_object('ok', true, 'already_filed', true);
+  end if;
+
+  -- (b) append-only immutable filing event.
+  insert into public.filing_events (booking_id, worker_id, filed_at, pay_total, to_e164_at_filing)
+  values (p_booking_id, p_worker_id, v_now, p_pay_total, p_verified_e164)
+  returning id into v_fe_id;
+
+  -- (c) ALWAYS record the pay-notice intent, keyed to this filing event, so it is
+  --     never silently lost. If the number is verified now -> 'claimed' (sendable).
+  --     If not -> 'suppressed' (durable, recoverable, NEVER sent until the worker's
+  --     CURRENT number is verified; promotion happens via reconciliation).
+  if p_verified_e164 is not null and p_verified_e164 <> '' then
+    insert into public.pay_sms_outbox (filing_event_id, booking_id, worker_id, to_e164, amount, status)
+    values (v_fe_id, p_booking_id, p_worker_id, p_verified_e164, p_pay_total, 'claimed');
+    v_enqueued := true;
+  else
+    insert into public.pay_sms_outbox (filing_event_id, booking_id, worker_id, to_e164, amount, status)
+    values (v_fe_id, p_booking_id, p_worker_id, null, p_pay_total, 'suppressed');
+    v_enqueued := false;
+  end if;
+
+  return jsonb_build_object('ok', true, 'filing_event_id', v_fe_id, 'enqueued', v_enqueued);
+end;
+$$;
+
+-- Lock down who can call it: service role only (edge function). Revoke the
+-- default execute grant from public/anon/authenticated so no client can invoke it.
+revoke all on function public.file_job_tx(uuid,uuid,text,jsonb,int,int,text,numeric,text,numeric,numeric,numeric,numeric,numeric,boolean,jsonb,text) from public;
+revoke all on function public.file_job_tx(uuid,uuid,text,jsonb,int,int,text,numeric,text,numeric,numeric,numeric,numeric,numeric,boolean,jsonb,text) from anon;
+revoke all on function public.file_job_tx(uuid,uuid,text,jsonb,int,int,text,numeric,text,numeric,numeric,numeric,numeric,numeric,boolean,jsonb,text) from authenticated;
+-- The edge function calls this AS the service role, so service_role MUST have
+-- execute (the revokes above strip the default public grant that would include
+-- it). Without this grant the live call fails with "permission denied".
+grant execute on function public.file_job_tx(uuid,uuid,text,jsonb,int,int,text,numeric,text,numeric,numeric,numeric,numeric,numeric,boolean,jsonb,text) to service_role;

@@ -6,6 +6,10 @@ import { verifiedSendNumber } from "../_shared/verify-gate.ts";
 const SID = Deno.env.get("TWILIO_ACCOUNT_SID")!;
 const TOKEN = Deno.env.get("TWILIO_AUTH_TOKEN")!;
 const FROM = Deno.env.get("TWILIO_FROM_NUMBER")!;   // your Twilio number, e.g. +17325550100
+// A2P 10DLC: when set, send via the approved Messaging Service (recommended by
+// Twilio for registered traffic) instead of a bare From number. Falls back to
+// FROM if unset, so the function still works without it.
+const MESSAGING_SERVICE_SID = Deno.env.get("TWILIO_MESSAGING_SERVICE_SID") || "";
 const sb = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
 
 const cors = {
@@ -24,10 +28,15 @@ async function sendSms(to: string, body: string, logCtx?: { name?: string; staff
   const dest = e164(to);
   if (!dest) return { ok: false, error: "no phone" };
   const auth = btoa(`${SID}:${TOKEN}`);
+  // Prefer the approved Messaging Service (A2P 10DLC) for routing; fall back to
+  // the From number only if no service SID is configured.
+  const params: Record<string, string> = { To: dest, Body: body };
+  if (MESSAGING_SERVICE_SID) params.MessagingServiceSid = MESSAGING_SERVICE_SID;
+  else params.From = FROM;
   const res = await fetch(`https://api.twilio.com/2010-04-01/Accounts/${SID}/Messages.json`, {
     method: "POST",
     headers: { Authorization: `Basic ${auth}`, "Content-Type": "application/x-www-form-urlencoded" },
-    body: new URLSearchParams({ To: dest, From: FROM, Body: body }).toString(),
+    body: new URLSearchParams(params).toString(),
   });
   const data = await res.json();
   // log the outgoing message to the inbox
@@ -118,6 +127,9 @@ Deno.serve(async (req) => {
         .select("name,phone,phone_verified_at,phone_verified_e164")
         .eq("id", b.worker_id).single();
       if (!w) return json({ error: "worker not found" }, 404);
+      // GO-LIVE: assignment SMS is enabled for all workers. The ONLY gate that
+      // remains is phone-control verification below — an unverified worker is
+      // silently skipped so we never text an unconfirmed number.
       const verifiedTo = verifiedSendNumber(w);
       if (!verifiedTo) {
         return json({
