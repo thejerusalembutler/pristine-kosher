@@ -8,8 +8,9 @@
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
 <script src="auth-gate.js"></script>
-<!-- Twilio Voice JS SDK (browser calling). Loaded from Twilio's CDN. -->
-<script src="https://sdk.twilio.com/js/voice/releases/2.11.1/twilio.min.js"></script>
+<!-- Twilio Voice JS SDK (browser calling), SELF-HOSTED: Twilio removed the SDK
+     from any CDN as of v2.0, so we serve the official release file ourselves. -->
+<script src="twilio-voice.min.js"></script>
 <style>
   :root{
     --teal:#20A59F; --teal-dark:#178079; --teal-soft:#E3F4F2;
