@@ -1,17 +1,22 @@
 // TwiML for INBOUND calls to the business number. Point the Twilio number's
-// Voice "A CALL COMES IN" webhook here. We announce recording, then ring the
-// signed-in staff browser client(s); record the call. If no client answers,
-// optionally fall back to a voicemail (left simple here).
+// Voice "A CALL COMES IN" webhook here.
+//
+// Routing: ring EVERY staff member whose staff_phones.ring_on = true — both their
+// browser client (identity staff_<uuid>) AND their cell number — simultaneously.
+// First to answer takes the call; the rest stop ringing. All legs hear the
+// recording notice (both-party consent) and the call is recorded.
+//
+// FAIL CLOSED: without PUBLIC_FN_BASE we cannot give the answering leg the notice
+// nor log recordings, so we never bridge a recorded call. If no staff are "on",
+// we take a tracked voicemail (caller heard the notice).
 //
 // Public webhook. Validates the Twilio signature when TWILIO_AUTH_TOKEN is set.
-// STAFF_VOICE_IDENTITY: the client identity to ring (defaults to a single shared
-// "staff" client; the token function issues staff_<uuid> identities — set this to
-// the identity you want inbound calls to ring, or wire a dial-all later).
-import { twilioSignatureValid, publicUrl } from "../_shared/sms-util.ts";
+import { createClient } from "jsr:@supabase/supabase-js@2";
+import { twilioSignatureValid, publicUrl, e164 } from "../_shared/sms-util.ts";
 
+const sb = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
 const AUTH_TOKEN = Deno.env.get("TWILIO_AUTH_TOKEN") || "";
 const FN_BASE = Deno.env.get("PUBLIC_FN_BASE") || "";
-const RING_IDENTITY = Deno.env.get("STAFF_VOICE_IDENTITY") || ""; // e.g. staff_<uuid>
 
 const NOTICE = "Thank you for calling Pristine Kosher. This call may be recorded for quality. Please hold.";
 
@@ -38,15 +43,8 @@ Deno.serve(async (req) => {
     if (!ok) return xml(`<Response><Reject/></Response>`, 403);
   }
 
-  // FAIL CLOSED: bridging the customer to a staff client while recording requires
-  // the staff leg to hear the notice (served from FN_BASE/voice-notice). Without
-  // FN_BASE we cannot guarantee both-party notice, so we never bridge a recorded
-  // call — we fall through to the caller-only voicemail path (caller already
-  // heard the notice and is recording only their own voice).
-  // FAIL CLOSED: with no FN_BASE we can neither (a) give the staff leg the notice
-  // for a bridge, nor (b) post a voicemail's status to the dashboard. An untracked
-  // recording that nobody can find is worse than no message — so play an
-  // unavailable notice and hang up. No recording is taken.
+  // FAIL CLOSED: without FN_BASE we can't serve the notice to the answering leg or
+  // log recordings — so we never bridge a recorded call; play unavailable + hang up.
   if (!FN_BASE) {
     return xml(
       `<Response><Say>Thank you for calling Pristine Kosher. ` +
@@ -54,22 +52,39 @@ Deno.serve(async (req) => {
     );
   }
   const statusCb = ` recordingStatusCallback="${esc(FN_BASE)}/voice-status"`;
-  if (!RING_IDENTITY) {
-    // Tracked voicemail: caller heard the notice; recording is caller-only and its
-    // status is logged to the dashboard via the callback.
+  const noticeUrl = ` url="${esc(FN_BASE)}/voice-notice"`;
+
+  // Who is taking calls right now?
+  let roster: Array<{ user_id: string; cell: string | null }> = [];
+  try {
+    const { data } = await sb.from("staff_phones").select("user_id,cell").eq("ring_on", true);
+    roster = data || [];
+  } catch (_) { /* fall through to voicemail */ }
+
+  // Build the ring targets: each "on" staff member's browser client, plus their
+  // cell if they set one. The leg url plays the notice to whichever party answers.
+  const legs: string[] = [];
+  for (const s of roster) {
+    legs.push(`<Client${noticeUrl}>staff_${esc(s.user_id)}</Client>`);
+    const cell = e164(s.cell || "");
+    if (cell) legs.push(`<Number${noticeUrl}>${esc(cell)}</Number>`);
+  }
+
+  if (!legs.length) {
+    // No one is on: tracked voicemail (caller heard the notice; status is logged).
     return xml(
       `<Response><Say>${esc(NOTICE)}</Say>` +
         `<Say>Our office is not available to take the call. Please leave a message after the tone.</Say>` +
         `<Record maxLength="120" playBeep="true"${statusCb}/></Response>`,
     );
   }
-  // Bridge: customer hears top-level <Say>; staff client hears it via the leg url,
-  // so BOTH parties get the recording notice.
-  const noticeUrl = ` url="${esc(FN_BASE)}/voice-notice"`;
+
+  // Ring everyone on, simultaneously; first answer wins. Customer hears the
+  // top-level <Say>; each answering leg hears the notice via its url.
   return xml(
     `<Response><Say>${esc(NOTICE)}</Say>` +
-      `<Dial record="record-from-answer-dual"${statusCb}>` +
-        `<Client${noticeUrl}>${esc(RING_IDENTITY)}</Client>` +
+      `<Dial timeout="25" record="record-from-answer-dual"${statusCb}>` +
+        legs.join("") +
       `</Dial></Response>`,
   );
 });

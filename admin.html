@@ -253,6 +253,9 @@
   .voicebar{position:fixed;left:50%;transform:translateX(-50%);bottom:18px;z-index:9999;background:var(--ink);color:#fff;border-radius:999px;padding:10px 16px;display:flex;gap:12px;align-items:center;box-shadow:0 8px 24px rgba(0,0,0,.25);font-weight:700;font-size:14px}
   .vbtn-go{background:var(--green);color:#fff;border:none;border-radius:999px;padding:6px 16px;font-weight:800;cursor:pointer}
   .vbtn-end{background:var(--red);color:#fff;border:none;border-radius:999px;padding:6px 16px;font-weight:800;cursor:pointer}
+  .dialpad{display:grid;grid-template-columns:repeat(3,64px);gap:8px;margin-top:10px}
+  .dpad{width:64px;height:48px;border:1.5px solid var(--line);background:var(--card);color:var(--ink);border-radius:10px;font-size:18px;font-weight:700;cursor:pointer;font-family:inherit}
+  .dpad:hover{background:var(--teal-soft);border-color:var(--teal)}
 </style>
 </head>
 <body>
@@ -321,7 +324,8 @@ let schedView='month';                 // day | week | month
 let schedCursor=new Date();            // the date the calendar is centered on
 let schedStatus={unassigned:true,open:true,good:true,attn:true};  // which status chips are on
 let schedMarket='';                    // location filter (market)
-let selWorker='', wDate=todayStr(), wData=null, staffEmail='';
+let selWorker='', wDate=todayStr(), wData=null, staffEmail='', staffUserId='';
+let staffPhones=[];   // roster of staff phone settings (who's on + their cells)
 // Message center: all SMS in/out, grouped into conversations by phone.
 let msgs=[], msgSel=null, msgLoaded=false, optOuts=new Set();
 // A2P approved 2026-12-18 and live verification SMS confirmed delivered, so
@@ -1740,19 +1744,60 @@ async function loadCalls(){
     const r=await fetch(`${SUPABASE_URL}/rest/v1/calls?select=*&order=created_at.desc&limit=500`,{headers:H()});
     calls=r.ok?await r.json():[];
   }catch(e){ calls=[]; }
+  await loadStaffPhones();
+}
+async function loadStaffPhones(){
+  try{
+    const r=await fetch(`${SUPABASE_URL}/rest/v1/staff_phones?select=user_id,email,cell,ring_on&order=email.asc`,{headers:H()});
+    staffPhones=r.ok?await r.json():[];
+  }catch(e){ staffPhones=[]; }
+}
+function myPhone(){ return staffPhones.find(p=>p.user_id===staffUserId)||null; }
+// Save/toggle MY phone row (RLS lets each staff edit only their own).
+async function saveMyPhone(cell, ringOn){
+  const body={user_id:staffUserId, email:staffEmail, cell:cell??(myPhone()?.cell||null), ring_on: ringOn??(myPhone()?.ring_on||false), updated_at:new Date().toISOString()};
+  const r=await fetch(`${SUPABASE_URL}/rest/v1/staff_phones?on_conflict=user_id`,{method:'POST',
+    headers:H({'Content-Type':'application/json',Prefer:'resolution=merge-duplicates,return=representation'}),
+    body:JSON.stringify(body)});
+  await loadStaffPhones();
+  if(tab==='calls') renderCalls();
+  return r.ok;
 }
 function callWhen(iso){ if(!iso) return ''; const d=new Date(iso); return d.toLocaleDateString(undefined,{month:'short',day:'numeric'})+' '+d.toLocaleTimeString(undefined,{hour:'numeric',minute:'2-digit'}); }
 function dur(s){ s=Number(s||0); if(!s) return '—'; const m=Math.floor(s/60), ss=s%60; return `${m}:${String(ss).padStart(2,'0')}`; }
 function renderCalls(){
   const ready=isVerifiedVoiceReady();
+  const mine=myPhone();
+  const onCount=staffPhones.filter(p=>p.ring_on).length;
+  // --- my phone settings: cell + on/off toggle ---
+  const settings=`<div class="panel" style="padding:14px;margin-bottom:12px">
+    <div class="h2" style="margin-top:0">My phone</div>
+    <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+      <label style="display:flex;align-items:center;gap:7px;font-weight:700;font-size:14px">
+        <input type="checkbox" id="myRingOn" ${mine&&mine.ring_on?'checked':''}> I'm taking calls
+      </label>
+      <input id="myCell" class="msgreply-input" style="max-width:200px" placeholder="My cell, e.g. 443-616-8562" inputmode="tel" value="${esc(mine?.cell||'')}">
+      <button id="myCellSave" class="msgreply-btn" style="padding:9px 14px">Save</button>
+      <span id="myPhoneMsg" class="muted" style="font-size:12px"></span>
+    </div>
+    <div class="muted" style="font-size:12px;margin-top:8px">
+      When "taking calls" is on, incoming calls ring your browser${mine&&mine.cell?' and your cell':''}.
+      ${onCount?`${onCount} staff currently taking calls.`:'No staff are taking calls right now — callers get voicemail.'}
+    </div>
+  </div>`;
+  // --- dial pad ---
+  const pad=['1','2','3','4','5','6','7','8','9','*','0','#'].map(d=>`<button class="dpad" data-dpad="${d}">${d}</button>`).join('');
   const dialer=`<div class="panel" style="padding:14px;margin-bottom:12px">
     <div class="h2" style="margin-top:0">Make a call</div>
     ${ready?'':'<div class="muted" style="font-size:12.5px;margin-bottom:8px">Calling is still connecting… if this persists, reload the page and allow microphone access.</div>'}
-    <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
-      <input id="dialNum" class="msgreply-input" style="max-width:220px" placeholder="Phone, e.g. 443-616-8562" inputmode="tel">
-      <button id="dialGo" class="msgreply-btn" ${ready?'':'disabled'}>📞 Call</button>
-      <span class="muted" style="font-size:12px">Both parties hear a recording notice; calls are recorded.</span>
+    <input id="dialNum" class="msgreply-input" style="max-width:260px;font-size:18px;letter-spacing:1px" placeholder="Enter a number" inputmode="tel">
+    <div class="dialpad">${pad}</div>
+    <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:10px">
+      <button id="dialGo" class="msgreply-btn" ${ready?'':'disabled'}>📞 Call from browser</button>
+      <button id="dialCell" class="msgreply-btn" style="background:var(--card);color:var(--teal-dark);border:1.5px solid var(--teal)" ${mine&&mine.cell?'':'disabled'} title="${mine&&mine.cell?'Rings your cell first, then connects the customer':'Set your cell above first'}">📲 Ring my cell first</button>
+      <button class="dpad" data-dpad="back" style="width:auto;padding:0 14px">⌫</button>
     </div>
+    <div class="muted" style="font-size:12px;margin-top:8px">Both parties hear a recording notice; calls are recorded.</div>
   </div>`;
   const rows=calls.length?calls.map(c=>{
     const dir=c.direction==='in'?'⬅︎ In':'➡︎ Out';
@@ -1768,7 +1813,7 @@ function renderCalls(){
       <td>${rec}</td>
     </tr>`;
   }).join(''):`<tr><td colspan="6" class="muted" style="padding:16px">No calls yet.</td></tr>`;
-  $('#view').innerHTML=dialer+`<div class="panel" style="padding:0">
+  $('#view').innerHTML=settings+dialer+`<div class="panel" style="padding:0">
     <div class="h2" style="margin:14px">Recent calls</div>
     <div style="overflow-x:auto"><table class="callstbl">
       <thead><tr><th>When</th><th>Dir</th><th>Who</th><th>Status</th><th>Length</th><th>Recording</th></tr></thead>
@@ -1776,6 +1821,19 @@ function renderCalls(){
     </table></div>
     <div id="recPlayer" style="padding:12px"></div>
   </div>`;
+}
+// "Ring my cell first, then connect the customer" — originates via the server.
+async function callViaCell(){
+  const n=($('#dialNum')&&$('#dialNum').value||'').trim();
+  if(!n){ return; }
+  const btn=$('#dialCell'); if(btn){ btn.disabled=true; btn.textContent='Ringing your cell…'; }
+  try{
+    const r=await fetch(`${SUPABASE_URL}/functions/v1/voice-click2call`,{method:'POST',headers:H({'Content-Type':'application/json'}),body:JSON.stringify({to:n})});
+    const d=await r.json().catch(()=>({}));
+    if(r.ok&&d.ok){ alert('Your cell is ringing — answer it and you’ll be connected to the customer.'); }
+    else alert(d.error||'Could not start the call.');
+  }catch(e){ alert('Could not reach the server.'); }
+  if(btn){ btn.disabled=false; btn.textContent='📲 Ring my cell first'; }
 }
 // Play a recording through the authenticated proxy (never a public Twilio link).
 async function playRecording(sid){
@@ -1805,6 +1863,9 @@ $('#view').addEventListener('click',async e=>{
   if(t.id==='msgNewBtn'){ newMessage(); return; }
   if(t.dataset.msgcall!==undefined){ startCall(t.dataset.msgcall); return; }
   if(t.id==='dialGo'){ const n=($('#dialNum')&&$('#dialNum').value||'').trim(); if(n) startCall(n); return; }
+  if(t.id==='dialCell'){ callViaCell(); return; }
+  if(t.dataset.dpad!==undefined){ const inp=$('#dialNum'); if(inp){ if(t.dataset.dpad==='back') inp.value=inp.value.slice(0,-1); else inp.value+=t.dataset.dpad; } return; }
+  if(t.id==='myCellSave'){ const c=($('#myCell')&&$('#myCell').value||'').trim(); const msg=$('#myPhoneMsg'); if(msg)msg.textContent='Saving…'; const ok=await saveMyPhone(c,undefined); if(msg)msg.textContent=ok?'✓ Saved':'Could not save'; return; }
   if(t.dataset.rec!==undefined){ playRecording(t.dataset.rec); return; }
   if(t.dataset.jobOpen!==undefined){ e.preventDefault(); openJob(t.dataset.jobOpen); }
   else if(t.dataset.chip){ chip=t.dataset.chip; render(); }
@@ -1894,6 +1955,7 @@ $('#importWorkiz').addEventListener('click',async()=>{
   alert(`Import complete.\n\nCustomers: ${totalCust}\nOrders: ${totalOrders}`);
 });
 $('#view').addEventListener('change',async e=>{
+  if(e.target.id==='myRingOn'){ const cell=($('#myCell')&&$('#myCell').value||'').trim(); await saveMyPhone(cell, e.target.checked); return; }
   if(e.target.id==='showDone'){ showDoneNoWorker=e.target.checked; renderBadges(); render(); }
   else if(e.target.id==='dateFrom'){ dateFrom=e.target.value; render(); }
   else if(e.target.id==='dateTo'){ dateTo=e.target.value; render(); }
@@ -2054,7 +2116,7 @@ async function start(){
   // Staff only: a logged-in WORKER must not use this page (the database also refuses them the data).
   const isW=await fetch(`${SUPABASE_URL}/rest/v1/rpc/is_worker`,{method:'POST',headers:H({'Content-Type':'application/json'}),body:'{}'});
   if(!isW.ok||(await isW.json())===true){ $('#blocked').style.display='block'; return; }
-  try{ const u=await (await fetch(`${SUPABASE_URL}/auth/v1/user`,{headers:H()})).json(); staffEmail=u.email||''; }catch(e){}
+  try{ const u=await (await fetch(`${SUPABASE_URL}/auth/v1/user`,{headers:H()})).json(); staffEmail=u.email||''; staffUserId=u.id||''; }catch(e){}
   $('#app').style.display='block';
   await loadAll(); render();
   loadLoginStatuses().then(()=>{ if(tab==='workers'&&!selWorker) render(); });  // badges fill in after

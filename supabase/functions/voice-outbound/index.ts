@@ -45,8 +45,9 @@ Deno.serve(async (req) => {
     if (!ok) return xml(`<Response><Reject/></Response>`, 403);
   }
 
-  // The SDK passes the destination number as a custom param "To".
-  const to = String(form.get("To") || "").trim();
+  // Destination number: the browser SDK passes it as form param "To"; the
+  // click-to-call (cell-first) flow passes it in the query string. Accept either.
+  const to = String(form.get("To") || new URL(req.url).searchParams.get("To") || "").trim();
   if (!to || !FROM) return xml(`<Response><Say>Call cannot be completed.</Say></Response>`);
 
   // FAIL CLOSED: a recorded call must not bridge unless BOTH parties can be given
