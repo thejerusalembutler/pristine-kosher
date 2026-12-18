@@ -112,3 +112,16 @@ export function timingSafeEqual(a: string, b: string): boolean {
   for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
   return diff === 0;
 }
+
+// Reconstruct the PUBLIC URL Twilio signed against. Behind the Supabase edge
+// proxy, req.url can carry an internal host; Twilio signs the external URL, so
+// signature validation must use the forwarded scheme/host. Used by every public
+// Twilio webhook (sms-incoming, voice-*).
+export function publicUrl(req: Request): string {
+  const u = new URL(req.url);
+  const proto = req.headers.get("x-forwarded-proto");
+  const host = req.headers.get("x-forwarded-host") || req.headers.get("host");
+  if (proto) u.protocol = proto + ":";
+  if (host) u.host = host;
+  return u.toString();
+}
