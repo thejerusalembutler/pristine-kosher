@@ -1,30 +1,118 @@
-// Twilio webhook: receives incoming SMS from customers and logs them.
+// Twilio webhook: receives incoming SMS and logs them.
 // Configure your Twilio number's "A MESSAGE COMES IN" webhook to POST here.
+//
+// Existing behavior (UNCHANGED, always): log the inbound message to `messages`
+// and reply with empty TwiML (no auto-reply).
+//
+// Added, OFF BY DEFAULT: a JOBS/TODAY schedule reply for a worker. This is
+// gated three ways and does nothing until ALL are satisfied:
+//   1. JOBS_REPLY_ENABLED flag is true (default FALSE — the feature is off), AND
+//   2. the Twilio request signature validates (fail-closed), AND
+//   3. the sender's number is a single known worker who is VERIFIED-for-sending
+//      (phone control proven). Unknown / ambiguous / unverified => NO job data.
+// Because phone verification isn't live yet, the gate denies everyone, so even
+// flipping the flag reveals nothing until verification ships. Customer details
+// are never returned to an unproven number.
+
 import { createClient } from "jsr:@supabase/supabase-js@2";
+import { scheduleKeyword, twiml, chunkMessage, localDateYMD, e164 } from "../_shared/sms-util.ts";
+import { twilioSignatureValid } from "../_shared/sms-util.ts";
+import { verifiedSendNumber } from "../_shared/verify-gate.ts";
+import { decideReply, ScheduleJob } from "../_shared/jobs-reply.ts";
+
 const sb = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
+const TWILIO_TOKEN = Deno.env.get("TWILIO_AUTH_TOKEN") || "";
+// Feature flag — OFF until phone verification + rate limits are proven on real
+// PostgreSQL (see docs/superpowers specs). While false, the JOBS/TODAY branch is
+// never entered; inbound handling is exactly the original log + empty reply.
+const JOBS_REPLY_ENABLED = false;
+const EMPTY_TWIML = '<?xml version="1.0" encoding="UTF-8"?><Response></Response>';
 
 function norm(p: string){ const d=(p||"").replace(/[^0-9]/g,""); return d.length===11&&d.startsWith("1")?"+"+d:(d.length===10?"+1"+d:"+"+d); }
 
+// Build the exact param map Twilio signs: every POSTed form field.
+function formParams(form: FormData): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const [k, v] of form.entries()) out[k] = String(v);
+  return out;
+}
+
+// The absolute URL Twilio used, needed for signature validation. Twilio signs
+// the URL it POSTed to; behind proxies this must be the public URL. We read the
+// forwarded host/proto when present so the computed signature matches.
+function requestUrl(req: Request): string {
+  const u = new URL(req.url);
+  const proto = req.headers.get("x-forwarded-proto");
+  const host = req.headers.get("x-forwarded-host") || req.headers.get("host");
+  if (proto) u.protocol = proto + ":";
+  if (host) u.host = host;
+  return u.toString();
+}
+
 Deno.serve(async (req) => {
   try {
-    // Twilio posts form-encoded
     const form = await req.formData();
     const from = norm(String(form.get("From") || ""));
     const body = String(form.get("Body") || "");
     const sid = String(form.get("MessageSid") || "");
 
-    // best-known name for this phone (from customers or bookings)
-    let name = null;
+    // ---- existing behavior: log every inbound, best-known name ----
+    let name: string | null = null;
     const { data: c } = await sb.from("customers").select("full_name").eq("phone", from).limit(1).maybeSingle();
     if (c?.full_name) name = c.full_name;
-
     await sb.from("messages").insert({ phone: from, direction: "in", body, customer_name: name, twilio_sid: sid });
 
-    // respond with empty TwiML (no auto-reply)
-    return new Response('<?xml version="1.0" encoding="UTF-8"?><Response></Response>', {
-      headers: { "Content-Type": "text/xml" },
+    // ---- JOBS/TODAY reply (off by default, fail-closed) ----
+    // Fast exit preserves the original empty reply unless EVERYTHING lines up.
+    if (!JOBS_REPLY_ENABLED) return xml(EMPTY_TWIML);
+    if (!scheduleKeyword(body)) return xml(EMPTY_TWIML);
+
+    // Signature: fail CLOSED. With no token configured we cannot verify origin,
+    // so we do NOT reveal anything — treat as unverified and stay silent.
+    const sig = req.headers.get("x-twilio-signature") || "";
+    const okSig = TWILIO_TOKEN ? await twilioSignatureValid(TWILIO_TOKEN, requestUrl(req), formParams(form), sig) : false;
+    if (!okSig) return xml(EMPTY_TWIML);
+
+    // Match the sender to a worker by stored phone. workers.phone is free-form,
+    // so we normalize both sides in code (the workers table is small). 0 matches
+    // => unknown; >1 => ambiguous. Both yield NO job data.
+    const fromE = e164(from);
+    const { data: ws } = await sb.from("workers")
+      .select("id,phone,phone_verified_at,phone_verified_e164");
+    const matched = (ws || []).filter((w: any) => w.phone && e164(w.phone) === fromE);
+
+    // Only a verified, single, known worker gets data.
+    const verified = matched.length === 1 ? verifiedSendNumber(matched[0]) : null;
+    let jobs: ScheduleJob[] = [];
+    if (verified) {
+      const today = localDateYMD(new Date()); // America/New_York
+      const { data: js } = await sb.from("bookings")
+        .select("time_slot,customer_name,address,base,size,sink_count,island,island_count,addons,work_scope")
+        .eq("assigned_worker_id", matched[0].id).eq("service_date", today).order("time_slot");
+      jobs = (js || []) as ScheduleJob[];
+    }
+
+    const decision = decideReply({
+      body,
+      matchedWorkers: matched as any,
+      recentReplies: 0,          // rate limit enforced by DB quota once verification ships; off now
+      rateLimit: 0,
+      jobs,
+      fmtTime: (t) => t ? t.slice(0, 5) : "",
+      itemsFor: () => "",        // scope/items formatting added when the feature is enabled
     });
-  } catch (e) {
-    return new Response('<?xml version="1.0" encoding="UTF-8"?><Response></Response>', { headers: { "Content-Type": "text/xml" } });
+
+    if (decision.kind === "schedule") {
+      const msgs = chunkMessage(decision.text);
+      return xml(twiml(msgs));
+    }
+    // unknown / ambiguous / unverified / rate_limited / ignore -> no customer data
+    return xml(EMPTY_TWIML);
+  } catch (_e) {
+    return xml(EMPTY_TWIML);
   }
 });
+
+function xml(s: string): Response {
+  return new Response(s, { headers: { "Content-Type": "text/xml" } });
+}

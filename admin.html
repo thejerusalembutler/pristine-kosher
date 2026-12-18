@@ -207,6 +207,35 @@
   .dbtn{width:100%;font-family:inherit;font-weight:800;font-size:14px;padding:11px;border:none;border-radius:9px;background:var(--teal);color:#fff;cursor:pointer;margin-top:4px}
   .dbtn.ghost{background:var(--card);color:var(--ink);border:1.5px solid var(--line)}
   .dbtn.danger{background:var(--card);color:var(--red);border:1.5px solid var(--red)}
+  /* ---- message center ---- */
+  .msgcenter{overflow:hidden}
+  .msgcols{display:flex;min-height:460px;max-height:70vh}
+  .msglist{width:270px;flex:0 0 270px;border-right:1px solid var(--line);overflow-y:auto;background:var(--card)}
+  .msgconv{display:block;width:100%;text-align:left;border:none;border-bottom:1px solid var(--line);background:none;padding:11px 14px;cursor:pointer;font-family:inherit}
+  .msgconv:hover{background:var(--teal-soft)}
+  .msgconv.on{background:var(--teal-soft);box-shadow:inset 3px 0 0 var(--teal)}
+  .msgconv-top{display:flex;justify-content:space-between;gap:8px;align-items:baseline}
+  .msgconv-name{font-weight:700;font-size:14px;color:var(--ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .msgconv-when{font-size:11px;color:var(--muted);flex:0 0 auto}
+  .msgconv-prev{font-size:12.5px;color:var(--muted);margin-top:3px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .msgthread{flex:1 1 auto;display:flex;flex-direction:column;min-width:0}
+  .msgthread-head{padding:12px 16px;border-bottom:1px solid var(--line);font-size:15px}
+  .msgthread-scroll{flex:1 1 auto;overflow-y:auto;padding:14px 16px;display:flex;flex-direction:column;gap:8px;background:var(--mist,var(--bg))}
+  .msgbubble-row{display:flex}
+  .msgbubble-row.out{justify-content:flex-end}
+  .msgbubble{max-width:74%;padding:9px 12px;border-radius:14px;font-size:14px;line-height:1.35}
+  .msgbubble.in{background:var(--card);border:1px solid var(--line);border-bottom-left-radius:4px}
+  .msgbubble.out{background:var(--teal);color:#fff;border-bottom-right-radius:4px}
+  .msgbubble-body{white-space:pre-wrap;word-break:break-word}
+  .msgbubble-meta{font-size:10.5px;opacity:.7;margin-top:4px}
+  .msgreply{border-top:1px solid var(--line);padding:10px 12px;background:var(--card)}
+  .msgreply-note{font-size:12px;color:var(--orange);background:rgba(247,135,0,.08);border:1px solid rgba(247,135,0,.3);border-radius:8px;padding:8px 10px;margin-bottom:8px}
+  .msgreply-row{display:flex;gap:8px;align-items:flex-end}
+  .msgreply-input{flex:1 1 auto;font-family:inherit;font-size:14px;padding:9px;border:1.5px solid var(--line);border-radius:9px;resize:none;background:var(--card);color:var(--ink)}
+  .msgreply-input:disabled{opacity:.6;cursor:not-allowed}
+  .msgreply-btn{font-family:inherit;font-weight:800;font-size:14px;padding:9px 18px;border:none;border-radius:9px;background:var(--teal);color:#fff;cursor:pointer;flex:0 0 auto}
+  .msgreply-btn:disabled{opacity:.5;cursor:not-allowed}
+  @media(max-width:640px){ .msglist{width:120px;flex-basis:120px} .msgbubble{max-width:85%} }
 </style>
 </head>
 <body>
@@ -232,6 +261,7 @@
         <button class="tabbtn" data-tab="review">To Review <span class="badge zero" id="bReview">0</span></button>
         <button class="tabbtn" data-tab="customers">Customers</button>
         <button class="tabbtn" data-tab="workers">Workers</button>
+        <button class="tabbtn" data-tab="messages">Messages</button>
         <button class="a2create" id="createBooking">+ Create booking</button>
       </div>
     </div>
@@ -274,6 +304,12 @@ let schedCursor=new Date();            // the date the calendar is centered on
 let schedStatus={unassigned:true,open:true,good:true,attn:true};  // which status chips are on
 let schedMarket='';                    // location filter (market)
 let selWorker='', wDate=todayStr(), wData=null, staffEmail='';
+// Message center: all SMS in/out, grouped into conversations by phone.
+let msgs=[], msgSel=null, msgLoaded=false;
+// Texting is not deliverable until the Twilio A2P campaign is approved, so the
+// reply box is shown but disabled. Flip this to true once A2P clears AND the
+// send path is deployed — no other change needed to turn replying on.
+const SMS_SENDING_LIVE=false;
 
 /* ---------- data ---------- */
 let loadFailed=false;   // set when any read fails, so we never show a false "all clear"
@@ -1497,18 +1533,119 @@ async function jePatch(payload, msgEl){
   }catch(e){ if(msgEl){ msgEl.textContent='Could not reach the server. Check your connection.'; msgEl.style.color='var(--red)'; } return false; }
 }
 
+/* ---------- Message center ---------- */
+// Load every message (newest first). Staff-only: RLS on `messages` already blocks
+// workers, so this read only succeeds for office staff.
+async function loadMessages(){
+  try{
+    const r=await fetch(`${SUPABASE_URL}/rest/v1/messages?select=id,created_at,phone,direction,body,customer_name,staff_email,twilio_sid&order=created_at.desc&limit=2000`,{headers:H()});
+    if(!r.ok){ msgs=[]; msgLoaded=true; loadFailed=true; loadDiag.push('messages read failed ('+r.status+')'); return; }
+    msgs=await r.json();
+  }catch(e){ msgs=[]; loadFailed=true; loadDiag.push('messages read: no connection'); }
+  msgLoaded=true;
+}
+// Canonical phone key for grouping: digits only, with a leading US country code
+// "1" dropped so "(301) 555-0001", "3015550001" and "+13015550001" all match.
+function msgDigits(p){
+  let d=String(p||'').replace(/[^0-9]/g,'');
+  if(d.length===11 && d[0]==='1') d=d.slice(1);   // 1XXXXXXXXXX -> XXXXXXXXXX
+  return d;
+}
+// Group the flat message list into conversations keyed by phone digits.
+// Each conversation: {key, phone, name, items[oldest..newest], last, unreadIn}
+function msgConversations(){
+  const by={};
+  // msgs is newest-first; walk it so "last" = first seen per key.
+  for(const m of msgs){
+    const key=msgDigits(m.phone)||'(unknown)';
+    if(!by[key]){ by[key]={key, phone:m.phone, name:'', items:[], last:m.created_at}; }
+    const c=by[key];
+    c.items.push(m);
+    if(!c.name && m.customer_name) c.name=m.customer_name;   // best-known name
+  }
+  const list=Object.values(by);
+  // items were pushed newest-first; reverse each to oldest..newest for the thread.
+  list.forEach(c=>c.items.reverse());
+  // sort conversations by most-recent activity, newest first
+  list.sort((a,b)=>new Date(b.last)-new Date(a.last));
+  return list;
+}
+function msgWhen(iso){
+  if(!iso) return '';
+  const d=new Date(iso), now=new Date();
+  const sameDay=d.toDateString()===now.toDateString();
+  return sameDay
+    ? d.toLocaleTimeString(undefined,{hour:'numeric',minute:'2-digit'})
+    : d.toLocaleDateString(undefined,{month:'short',day:'numeric'})+' '+d.toLocaleTimeString(undefined,{hour:'numeric',minute:'2-digit'});
+}
+function renderMessages(){
+  const convs=msgConversations();
+  if(msgSel===null && convs.length) msgSel=convs[0].key;
+  const sel=convs.find(c=>c.key===msgSel)||null;
+
+  const listHtml=convs.length
+    ? convs.map(c=>{
+        const last=c.items[c.items.length-1]||{};
+        const name=c.name||c.phone||c.key;
+        const preview=(last.direction==='out'?'You: ':'')+(last.body||'');
+        return `<button class="msgconv${c.key===msgSel?' on':''}" data-msgconv="${esc(c.key)}">
+          <div class="msgconv-top"><span class="msgconv-name">${esc(name)}</span><span class="msgconv-when">${esc(msgWhen(c.last))}</span></div>
+          <div class="msgconv-prev">${esc(preview).slice(0,80)}</div>
+        </button>`;
+      }).join('')
+    : `<div class="muted" style="padding:16px">No messages yet.</div>`;
+
+  const threadHtml=sel
+    ? sel.items.map(m=>{
+        const out=m.direction==='out';
+        const who=out?(m.staff_email?esc(m.staff_email):'Office'):esc(sel.name||sel.phone||'Customer');
+        return `<div class="msgbubble-row ${out?'out':'in'}">
+          <div class="msgbubble ${out?'out':'in'}">
+            <div class="msgbubble-body">${esc(m.body||'')}</div>
+            <div class="msgbubble-meta">${who} · ${esc(msgWhen(m.created_at))}</div>
+          </div></div>`;
+      }).join('')
+    : `<div class="muted" style="padding:24px;text-align:center">Pick a conversation on the left.</div>`;
+
+  const header=sel?`<div class="msgthread-head"><b>${esc(sel.name||sel.phone||sel.key)}</b>${sel.name?`<span class="muted"> · ${esc(sel.phone||'')}</span>`:''}</div>`:'';
+
+  const replyDisabled=!SMS_SENDING_LIVE;
+  const replyBox=sel?`<div class="msgreply">
+      ${replyDisabled?`<div class="msgreply-note">✋ Texting isn't active yet — it turns on automatically once your phone carrier approves the number (Twilio A2P). Until then you can read messages but not send.</div>`:''}
+      <div class="msgreply-row">
+        <textarea id="msgReplyText" class="msgreply-input" rows="2" placeholder="${replyDisabled?'Replying is off until texting is approved':'Type a reply…'}" ${replyDisabled?'disabled':''}></textarea>
+        <button id="msgReplySend" class="msgreply-btn" ${replyDisabled?'disabled':''} data-msgsend="${esc(sel.key)}">Send</button>
+      </div>
+    </div>`:'';
+
+  $('#view').innerHTML=`<div class="panel msgcenter" style="padding:0">
+    <div class="msgcols">
+      <div class="msglist">${listHtml}</div>
+      <div class="msgthread">
+        ${header}
+        <div class="msgthread-scroll" id="msgThreadScroll">${threadHtml}</div>
+        ${replyBox}
+      </div>
+    </div>
+  </div>`;
+  // scroll newest into view
+  const sc=$('#msgThreadScroll'); if(sc) sc.scrollTop=sc.scrollHeight;
+}
+
 function render(){
   document.querySelectorAll('#tabs .tabbtn').forEach(b=>b.classList.toggle('on',b.dataset.tab===tab));
-  if(tab==='today') renderToday(); else if(tab==='open') renderOpen(); else if(tab==='review') renderReview(); else if(tab==='workers') renderWorkers(); else if(tab==='customers') renderCustomers(); else renderToday();
+  if(tab==='today') renderToday(); else if(tab==='open') renderOpen(); else if(tab==='review') renderReview(); else if(tab==='workers') renderWorkers(); else if(tab==='customers') renderCustomers(); else if(tab==='messages') renderMessages(); else renderToday();
   if(loadFailed) $('#view').insertAdjacentHTML('afterbegin',`<div id="loadWarn" class="panel" style="border-color:var(--red);color:var(--red)"><b>Some information could not be loaded.</b> What you see may be incomplete — please reload the page. If it keeps happening, sign out and back in.${loadDiag.length?`<div style="margin-top:10px;font-family:monospace;font-size:12px;white-space:pre-wrap">DIAG:\n${loadDiag.map(x=>esc(x)).join('\n')}</div>`:''}</div>`);
 }
 $('#tabs').addEventListener('click',async e=>{
   const create=e.target.closest('#createBooking'); if(create){ openCreateBooking(); return; }
-  const b=e.target.closest('.tabbtn'); if(!b) return; tab=b.dataset.tab; if(tab==='workers'&&selWorker&&!wData) await loadWorkerData(); render();
+  const b=e.target.closest('.tabbtn'); if(!b) return; tab=b.dataset.tab; if(tab==='workers'&&selWorker&&!wData) await loadWorkerData(); if(tab==='messages'&&!msgLoaded) await loadMessages(); render();
 });
 function openCreateBooking(){ pb=pbBlank(); renderPhoneBooking(); }
 $('#view').addEventListener('click',async e=>{
   const t=e.target.closest('button,a'); if(!t) return;
+  if(t.dataset.msgconv!==undefined){ msgSel=t.dataset.msgconv; renderMessages(); return; }
+  if(t.dataset.msgsend!==undefined){ return; }  /* disabled until SMS_SENDING_LIVE; no-op for now */
   if(t.dataset.jobOpen!==undefined){ e.preventDefault(); openJob(t.dataset.jobOpen); }
   else if(t.dataset.chip){ chip=t.dataset.chip; render(); }
   else if(t.id==='clearRange'){ dateFrom=''; dateTo=''; render(); }

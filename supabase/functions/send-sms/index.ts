@@ -1,10 +1,15 @@
 // SMS sending for Pristine Kosher via Twilio.
 // Actions: "arrival" | "confirmation" | "dispatch" | "blast"
 import { createClient } from "jsr:@supabase/supabase-js@2";
+import { verifiedSendNumber } from "../_shared/verify-gate.ts";
 
 const SID = Deno.env.get("TWILIO_ACCOUNT_SID")!;
 const TOKEN = Deno.env.get("TWILIO_AUTH_TOKEN")!;
 const FROM = Deno.env.get("TWILIO_FROM_NUMBER")!;   // your Twilio number, e.g. +17325550100
+// A2P 10DLC: when set, send via the approved Messaging Service (recommended by
+// Twilio for registered traffic) instead of a bare From number. Falls back to
+// FROM if unset, so the function still works without it.
+const MESSAGING_SERVICE_SID = Deno.env.get("TWILIO_MESSAGING_SERVICE_SID") || "";
 const sb = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
 
 const cors = {
@@ -23,10 +28,15 @@ async function sendSms(to: string, body: string, logCtx?: { name?: string; staff
   const dest = e164(to);
   if (!dest) return { ok: false, error: "no phone" };
   const auth = btoa(`${SID}:${TOKEN}`);
+  // Prefer the approved Messaging Service (A2P 10DLC) for routing; fall back to
+  // the From number only if no service SID is configured.
+  const params: Record<string, string> = { To: dest, Body: body };
+  if (MESSAGING_SERVICE_SID) params.MessagingServiceSid = MESSAGING_SERVICE_SID;
+  else params.From = FROM;
   const res = await fetch(`https://api.twilio.com/2010-04-01/Accounts/${SID}/Messages.json`, {
     method: "POST",
     headers: { Authorization: `Basic ${auth}`, "Content-Type": "application/x-www-form-urlencoded" },
-    body: new URLSearchParams({ To: dest, From: FROM, Body: body }).toString(),
+    body: new URLSearchParams(params).toString(),
   });
   const data = await res.json();
   // log the outgoing message to the inbox
@@ -36,6 +46,44 @@ async function sendSms(to: string, body: string, logCtx?: { name?: string; staff
   return { ok: res.ok, data };
 }
 function fmt12(t: string) { if (!t) return ""; const [h, m] = t.split(":").map(Number); const ap = h >= 12 ? "PM" : "AM"; const hh = h % 12 || 12; return `${hh}:${String(m).padStart(2, "0")} ${ap}`; }
+
+// Human-readable list of the STRUCTURED items on a job (base/size/sinks/island/
+// addons), mirroring the invoice email. addons is an array where repeats mean
+// quantity, e.g. ["stovetop","stovetop"] = 2 stovetops.
+//
+// IMPORTANT: if `base` is missing/null we do NOT fabricate a base line. Imported
+// Workiz jobs leave base/size/addons null, and guessing "Counters + sinks" would
+// be wrong. Such jobs return an empty list here, and the caller makes the
+// absence explicit instead of presenting a guessed list.
+const ADDON_LABELS: Record<string, string> = { stovetop: "Stovetop", warming: "Warming drawer", microwave: "Microwave", oven: "Oven", lomi: "Lomi cooktop mat" };
+function jobItems(j: any): string[] {
+  const items: string[] = [];
+  if (j.base === "sinks") items.push(`Sinks only${j.size ? " (" + j.size + ")" : ""}`);
+  else if (j.base === "counters") items.push(`Counters + sinks${j.size ? " (" + j.size + ")" : ""}`);
+  // base is anything else (null/unknown) -> add NO base line; don't invent one.
+  if (j.sink_count) items.push(`${j.sink_count} sink${j.sink_count > 1 ? "s" : ""}`);
+  if (j.island && j.island !== "none") items.push(`Island${j.island_count && j.island_count > 1 ? " x" + j.island_count : ""}`);
+  const counts: Record<string, number> = {};
+  for (const a of (Array.isArray(j.addons) ? j.addons : [])) counts[a] = (counts[a] || 0) + 1;
+  for (const [k, n] of Object.entries(counts)) items.push(`${ADDON_LABELS[k] || k}${n > 1 ? " x" + n : ""}`);
+  return items;
+}
+
+// Build the "To do" block for the worker SMS. Semantics:
+//  - work_scope (free text staff typed) is the authoritative to-do when present.
+//  - structured items are ALSO shown when they exist, so entering scope never
+//    silently discards them.
+//  - when there is neither scope nor a real structured item, say so plainly
+//    rather than presenting a guessed list.
+function toDoBlock(j: any): string {
+  const scope = (j.work_scope || "").trim();
+  const items = jobItems(j);
+  const parts: string[] = [];
+  if (scope) parts.push("To do:\n" + scope);
+  if (items.length) parts.push((scope ? "Booked items:\n- " : "To do:\n- ") + items.join("\n- "));
+  if (!parts.length) parts.push("To do: not itemized — please confirm the job details with the office.");
+  return "\n" + parts.join("\n");
+}
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
@@ -69,15 +117,35 @@ Deno.serve(async (req) => {
     // Dispatch a worker their day's schedule
     if (b.action === "assigned") {
       // b: { worker_id, booking_id } — tell a worker they've been assigned ONE job.
-      const { data: w } = await sb.from("workers").select("name,phone").eq("id", b.worker_id).single();
-      if (!w?.phone) return json({ error: "worker has no phone" }, 400);
+      // This SMS contains CUSTOMER details (name, address), so it is gated on a
+      // phone number the worker has PROVEN control of. A stored number is NOT proof.
+      // verifiedSendNumber returns a safe E.164 only when phone_verified_at is set
+      // AND the stored proof number still matches the worker's current phone; else null.
+      // Until phone-control verification ships, this returns null and NO SMS is sent
+      // (fail closed): the assignment itself still saves; only the text is withheld.
+      const { data: w } = await sb.from("workers")
+        .select("name,phone,phone_verified_at,phone_verified_e164")
+        .eq("id", b.worker_id).single();
+      if (!w) return json({ error: "worker not found" }, 404);
+      // GO-LIVE: assignment SMS is enabled for all workers. The ONLY gate that
+      // remains is phone-control verification below — an unverified worker is
+      // silently skipped so we never text an unconfirmed number.
+      const verifiedTo = verifiedSendNumber(w);
+      if (!verifiedTo) {
+        return json({
+          ok: false,
+          sent: false,
+          reason: "worker_number_unverified",
+          error: "No verified phone for this worker; assignment SMS withheld (customer details require a verified number).",
+        });
+      }
       const { data: j } = await sb.from("bookings")
-        .select("customer_name,address,service_date,time_slot").eq("id", b.booking_id).single();
+        .select("customer_name,address,service_date,time_slot,base,size,sink_count,island,island_count,addons,work_scope").eq("id", b.booking_id).single();
       if (!j) return json({ error: "job not found" }, 404);
       const when = `${j.service_date || ""}${j.time_slot ? " " + fmt12(j.time_slot) : ""}`.trim();
-      const body = `Pristine Kosher — new job assigned to you:\n${when ? when + "\n" : ""}${j.customer_name || ""}${j.address ? "\n" + j.address : ""}\n\nSee your jobs: https://pristinekosher.com/worker.html`;
-      const r = await sendSms(w.phone, body, { name: w.name });
-      return json({ ok: r.ok, error: r.ok ? null : r.data });
+      const body = `Pristine Kosher — new job assigned to you:\n${when ? when + "\n" : ""}${j.customer_name || ""}${j.address ? "\n" + j.address : ""}${toDoBlock(j)}\n\nSee your jobs: https://pristinekosher.com/worker.html`;
+      const r = await sendSms(verifiedTo, body, { name: w.name });
+      return json({ ok: r.ok, sent: r.ok, error: r.ok ? null : r.data });
     }
 
     if (b.action === "dispatch") {
