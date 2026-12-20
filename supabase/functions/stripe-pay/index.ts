@@ -67,7 +67,7 @@ Deno.serve(async (req) => {
         if (!depositOk) {
           return json({ ok: false, error: pi.data.error?.message || "deposit charge failed" });
         }
-        const ALLOWED = ["id","customer_name","phone","email","address","market","base","size",
+        const ALLOWED = ["id","customer_name","phone","email","address","city","state","market","base","size",
           "sink_count","island","island_count","addons","service_date","time_slot","flexibility","estimate",
           "notes","media","referral_source","lat","lng"];
         const rec: Record<string, unknown> = {};
