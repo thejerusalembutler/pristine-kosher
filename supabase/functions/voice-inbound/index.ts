@@ -85,9 +85,12 @@ Deno.serve(async (req) => {
 
   // Ring everyone on, simultaneously; first answer wins. Customer hears the
   // top-level <Say>; each answering leg hears the notice via its url.
+  // action=voice-dial-result: when the dial finishes, Twilio POSTs the
+  // DialCallStatus there; an unanswered dial triggers the missed-call text.
+  const actionUrl = ` action="${esc(FN_BASE)}/voice-dial-result" method="POST"`;
   return xml(
     `<Response><Say>${esc(NOTICE)}</Say>` +
-      `<Dial timeout="25" record="record-from-answer-dual"${statusCb}>` +
+      `<Dial timeout="25" record="record-from-answer-dual"${statusCb}${actionUrl}>` +
         legs.join("") +
       `</Dial></Response>`,
   );
