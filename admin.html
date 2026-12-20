@@ -283,6 +283,7 @@
         <button class="tabbtn" data-tab="workers">Workers</button>
         <button class="tabbtn" data-tab="messages">Messages</button>
         <button class="tabbtn" data-tab="calls">Calls</button>
+        <button class="tabbtn" data-tab="money" id="moneyTab" style="display:none">Money</button>
         <button class="a2create" id="createBooking">+ Create booking</button>
       </div>
     </div>
@@ -1954,18 +1955,93 @@ async function playRecording(sid){
   }catch(e){ if(box) box.innerHTML='<span style="color:var(--red)">Could not load recording.</span>'; }
 }
 
+// ---------------- Money tab (admin only) ----------------
+// Read-only view of money coming in (payments minus refunds) and how much each
+// worker has earned on FILED jobs. No backend: reads payments + bookings via REST.
+let moneyPayments=null, moneyFiled=null, moneyWin='month'; // win: month | 30 | all
+async function loadMoney(){
+  try{
+    const p=await fetch(`${SUPABASE_URL}/rest/v1/payments?select=amount,method,kind,created_at&order=created_at.desc&limit=5000`,{headers:H()});
+    moneyPayments=p.ok?await p.json():[];
+  }catch(e){ moneyPayments=[]; }
+  try{
+    // Only filed jobs carry a real pay_total; filter server-side to keep it small.
+    const b=await fetch(`${SUPABASE_URL}/rest/v1/bookings?select=assigned_worker_id,pay_total,filed_at,completed_at&filed_at=not.is.null&limit=10000`,{headers:H()});
+    moneyFiled=b.ok?await b.json():[];
+  }catch(e){ moneyFiled=[]; }
+}
+function moneyCutoff(){
+  if(moneyWin==='all') return null;
+  const d=new Date();
+  if(moneyWin==='month'){ return new Date(d.getFullYear(), d.getMonth(), 1).getTime(); }
+  return d.getTime()-30*24*60*60*1000; // last 30 days
+}
+function renderMoney(){
+  if(!iAmAdmin()){ $('#view').innerHTML='<div class="panel" style="padding:16px">This page is for the account owner only.</div>'; return; }
+  if(moneyPayments===null||moneyFiled===null){ $('#view').innerHTML='<div class="panel muted" style="padding:16px">Loading money…</div>'; return; }
+  const cut=moneyCutoff();
+  const inWin=iso=>{ if(cut===null) return true; const t=new Date(iso).getTime(); return !isNaN(t)&&t>=cut; };
+  // --- money coming in (net = payments minus refunds) ---
+  const pays=moneyPayments.filter(p=>inWin(p.created_at));
+  const net=pays.reduce((s,p)=>s+Number(p.amount||0),0);
+  const byMethod={};
+  pays.forEach(p=>{ const m=(p.method||'other'); byMethod[m]=(byMethod[m]||0)+Number(p.amount||0); });
+  const methodRows=Object.keys(byMethod).sort((a,b)=>byMethod[b]-byMethod[a])
+    .map(m=>`<div style="display:flex;justify-content:space-between;padding:6px 0;border-top:1px solid var(--line,#eee)"><span style="text-transform:capitalize">${esc(m.replace(/_/g,' '))}</span><b>${usd(byMethod[m])}</b></div>`).join('')
+    || '<div class="muted" style="padding:8px 0">No payments in this period.</div>';
+  // --- each worker earned (filed jobs only) ---
+  const perWorker={};
+  moneyFiled.filter(j=>inWin(j.filed_at||j.completed_at)).forEach(j=>{
+    const id=j.assigned_worker_id||'none';
+    if(!perWorker[id]) perWorker[id]={earned:0,jobs:0};
+    perWorker[id].earned+=Number(j.pay_total||0); perWorker[id].jobs+=1;
+  });
+  const wRows=Object.keys(perWorker).sort((a,b)=>perWorker[b].earned-perWorker[a].earned).map(id=>{
+    const nm=id==='none'?'<span class="muted">No worker assigned</span>':esc(workerName(id));
+    const w=perWorker[id];
+    return `<tr><td>${nm}</td><td style="text-align:center">${w.jobs}</td><td style="text-align:right"><b>${usd(w.earned)}</b></td></tr>`;
+  }).join('')||'<tr><td colspan="3" class="muted" style="padding:14px">No filed jobs in this period.</td></tr>';
+  const totalPay=Object.values(perWorker).reduce((s,w)=>s+w.earned,0);
+  // --- window toggle ---
+  const winBtn=(v,label)=>`<button class="tabbtn ${moneyWin===v?'on':''}" data-moneywin="${v}" style="flex:none;min-width:auto;padding:8px 14px;border-radius:999px">${label}</button>`;
+  const toggle=`<div style="display:flex;gap:8px;margin-bottom:12px;flex-wrap:wrap">${winBtn('month','This month')}${winBtn('30','Last 30 days')}${winBtn('all','All time')}</div>`;
+  const tiles=`<div style="display:flex;gap:12px;flex-wrap:wrap;margin-bottom:12px">
+    <div class="panel" style="flex:1;min-width:160px;padding:16px">
+      <div class="muted" style="font-size:12px;text-transform:uppercase;letter-spacing:.5px">Money coming in</div>
+      <div style="font-size:28px;font-weight:800;margin-top:4px">${usd(net)}</div>
+    </div>
+    <div class="panel" style="flex:1;min-width:160px;padding:16px">
+      <div class="muted" style="font-size:12px;text-transform:uppercase;letter-spacing:.5px">Paid to workers</div>
+      <div style="font-size:28px;font-weight:800;margin-top:4px">${usd(totalPay)}</div>
+    </div>
+  </div>`;
+  $('#view').innerHTML=toggle+tiles+`
+    <div class="panel" style="padding:14px;margin-bottom:12px">
+      <div class="h2" style="margin-top:0">By payment method</div>
+      ${methodRows}
+    </div>
+    <div class="panel" style="padding:0">
+      <div class="h2" style="margin:14px">Each worker earned <span class="muted" style="font-size:12px;font-weight:400">(filed jobs)</span></div>
+      <div style="overflow-x:auto"><table class="callstbl">
+        <thead><tr><th>Worker</th><th style="text-align:center">Jobs</th><th style="text-align:right">Earned</th></tr></thead>
+        <tbody>${wRows}</tbody>
+      </table></div>
+    </div>`;
+}
+
 function render(){
   document.querySelectorAll('#tabs .tabbtn').forEach(b=>b.classList.toggle('on',b.dataset.tab===tab));
-  if(tab==='today') renderToday(); else if(tab==='open') renderOpen(); else if(tab==='review') renderReview(); else if(tab==='workers') renderWorkers(); else if(tab==='customers') renderCustomers(); else if(tab==='messages') renderMessages(); else if(tab==='calls') renderCalls(); else renderToday();
+  if(tab==='today') renderToday(); else if(tab==='open') renderOpen(); else if(tab==='review') renderReview(); else if(tab==='workers') renderWorkers(); else if(tab==='customers') renderCustomers(); else if(tab==='messages') renderMessages(); else if(tab==='calls') renderCalls(); else if(tab==='money') renderMoney(); else renderToday();
   if(loadFailed) $('#view').insertAdjacentHTML('afterbegin',`<div id="loadWarn" class="panel" style="border-color:var(--red);color:var(--red)"><b>Some information could not be loaded.</b> What you see may be incomplete — please reload the page. If it keeps happening, sign out and back in.${loadDiag.length?`<div style="margin-top:10px;font-family:monospace;font-size:12px;white-space:pre-wrap">DIAG:\n${loadDiag.map(x=>esc(x)).join('\n')}</div>`:''}</div>`);
 }
 $('#tabs').addEventListener('click',async e=>{
   const create=e.target.closest('#createBooking'); if(create){ openCreateBooking(); return; }
-  const b=e.target.closest('.tabbtn'); if(!b) return; tab=b.dataset.tab; if(tab==='workers'&&selWorker&&!wData) await loadWorkerData(); if(tab==='messages'&&!msgLoaded) await loadMessages(); if(tab==='calls'){ await loadCalls(); voiceInit(); } render();
+  const b=e.target.closest('.tabbtn'); if(!b) return; tab=b.dataset.tab; if(tab==='workers'&&selWorker&&!wData) await loadWorkerData(); if(tab==='messages'&&!msgLoaded) await loadMessages(); if(tab==='calls'){ await loadCalls(); voiceInit(); } if(tab==='money'&&moneyPayments===null){ render(); await loadMoney(); } render();
 });
 function openCreateBooking(){ pb=pbBlank(); renderPhoneBooking(); }
 $('#view').addEventListener('click',async e=>{
   const t=e.target.closest('button,a'); if(!t) return;
+  if(t.dataset.moneywin!==undefined){ moneyWin=t.dataset.moneywin; renderMoney(); return; }
   if(t.dataset.msgconv!==undefined){ msgSel=t.dataset.msgconv; renderMessages(); return; }
   if(t.dataset.msgsend!==undefined){ sendReply(); return; }
   if(t.id==='msgNewBtn'){ newMessage(); return; }
@@ -2232,6 +2308,8 @@ async function start(){
   $('#app').style.display='block';
   await loadAll(); render();
   loadLoginStatuses().then(()=>{ if(tab==='workers'&&!selWorker) render(); });  // badges fill in after
+  // Reveal the admin-only Money tab once we know whether this user is an admin.
+  loadStaffPhones().then(()=>{ if(iAmAdmin()){ const mt=$('#moneyTab'); if(mt) mt.style.display=''; } });
 }
 PKAuth.protect(start);
 </script>
