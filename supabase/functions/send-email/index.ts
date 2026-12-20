@@ -72,6 +72,13 @@ Deno.serve(async (req) => {
             ${row("Estimate", "$" + total)}
             ${bk.deposit_paid ? row("Deposit paid", "$" + bk.deposit_paid) : ""}
           </table>
+          <p style="font-size:15px;color:#333;font-weight:600;margin-bottom:6px">A few important things for your booking:</p>
+          <ul style="font-size:14px;color:#333;line-height:1.6;padding-left:20px;margin:0 0 16px">
+            <li>Kindly leave out 2 bath towels for us to keep your kitchen clean.</li>
+            <li>If this is not a rental home, please do not use HOT on anything being kashered within 24 hours beforehand.</li>
+            <li>Please make sure all areas being kashered are cleaned thoroughly.</li>
+          </ul>
+          <p style="font-size:14px;color:#5c6663">Tell your friends and family — we offer a <b>$20 referral</b> for each new customer who mentions your name!</p>
           <p style="font-size:14px;color:#5c6663">A team member will confirm your final time. Your card is on file — the balance is charged after your kitchen is kashered.</p>`);
         const r = await send(bk.email, "Your Pristine Kosher booking is confirmed", html);
         return json({ ok: r.ok, error: r.ok ? null : r.data });

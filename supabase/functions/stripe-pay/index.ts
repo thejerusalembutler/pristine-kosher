@@ -97,6 +97,25 @@ Deno.serve(async (req) => {
             body: JSON.stringify({ action: "staff_alert", booking_id: rec.id }),
           });
         } catch (_) { /* ignore — booking already saved */ }
+        // Customer booking confirmation: SMS (if we have a cell) + email. Both
+        // best-effort — a messaging hiccup must never affect the booking/deposit.
+        // send-sms logs the text to the customer's message history automatically.
+        const SR = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+        const base = Deno.env.get("SUPABASE_URL");
+        try {
+          if (rec.phone) await fetch(`${base}/functions/v1/send-sms`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json", Authorization: `Bearer ${SR}` },
+            body: JSON.stringify({ action: "confirmation", booking_id: rec.id }),
+          });
+        } catch (_) { /* ignore */ }
+        try {
+          if (rec.email) await fetch(`${base}/functions/v1/send-email`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json", Authorization: `Bearer ${SR}` },
+            body: JSON.stringify({ action: "confirmation", booking_id: rec.id }),
+          });
+        } catch (_) { /* ignore */ }
         return json({ ok: true, customer: customerId, last4, deposit: DEPOSIT_CENTS / 100, booking_id: rec.id, error: null });
       }
 

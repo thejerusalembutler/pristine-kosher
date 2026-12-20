@@ -114,9 +114,30 @@ Deno.serve(async (req) => {
     if (b.action === "confirmation") {
       const { data: bk } = await sb.from("bookings").select("*").eq("id", b.booking_id).single();
       if (!bk?.phone) return json({ error: "no phone" }, 400);
-      const first = (bk.customer_name || "there").split(" ")[0];
-      const body = `Hi ${first}, your Pristine Kosher kashering is booked for ${bk.service_date || ""} ${fmt12(bk.time_slot)}. A $${bk.deposit_paid || 100} deposit is confirmed. We'll be in touch. — Pristine Kosher`;
-      const r = await sendSms(bk.phone, body);
+      // Skip the confirmation for Sukkah Rentals jobs (matches the Workiz rule's
+      // condition). Web bookings are kashering, so this rarely applies, but guard anyway.
+      const jobType = String(bk.job_type || bk.base || "").toLowerCase();
+      if (jobType.includes("sukkah")) return json({ ok: true, skipped: "sukkah" });
+      const name = bk.customer_name || "";
+      const first = (name.split(" ")[0]) || "";
+      const last = (name.split(" ").slice(1).join(" ")) || "";
+      const when = `${fmt12(bk.time_slot)} ${bk.service_date || ""}`.trim();
+      // Workiz "Immediate Notice / Client Reminder" wording, verbatim.
+      const body =
+        `Hi ${first} ${last},\n` +
+        `This is Pristine Kosher.\n` +
+        `Just letting you know that your kashering job is confirmed for ${when}\n\n` +
+        `Some important things you need to know for your booking.\n` +
+        `-Kindly leave out 2 bath towels for us to keep your kitchen clean\n` +
+        `-Please remember if this is not a rental home not to use HOT on anything being kashered within 24hrs\n` +
+        `-Please make sure all areas being kashered are cleaned thoroughly.\n\n` +
+        `If you would do us a favor and tell your chats, friends and family we would greatly appreciate that and are offering a $20 refferal for each new customer if they mention your name!\n\n` +
+        `Thank you, and we look forward to kashering your kitchen!\n` +
+        `Feel free to call us back with any questions.\n` +
+        `The Pristine Kosher Team\n` +
+        `under the strict supervision of cRc Chicago.\n` +
+        `845-756-7437`;
+      const r = await sendSms(bk.phone, body, { name });
       return json({ ok: r.ok, error: r.ok ? null : r.data });
     }
 
