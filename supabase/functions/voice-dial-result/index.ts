@@ -1,0 +1,97 @@
+// Inbound <Dial> result callback. Wired as the `action` of the inbound <Dial>.
+// Twilio POSTs here when the dial finishes with DialCallStatus (completed /
+// no-answer / busy / failed / canceled). On a MISSED call (anything but
+// "completed"), we text the caller back the booking link — matching the Workiz
+// "Missed Call / Immediate Text Client" automation.
+//
+// The text is sent via Twilio and logged to the `messages` table (direction
+// "out") so it appears in the customer's message history, like every other
+// outbound SMS.
+//
+// Returns TwiML. After an unanswered dial we hang up (the missed-call text is
+// the follow-up); Twilio will not keep the caller waiting.
+//
+// Public webhook: fail closed on a bad/missing Twilio signature.
+import { createClient } from "jsr:@supabase/supabase-js@2";
+import { requireTwilioSignature, twilioWebhookUrl, e164 } from "../_shared/sms-util.ts";
+
+const sb = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
+const AUTH_TOKEN = Deno.env.get("TWILIO_AUTH_TOKEN") || "";
+const FN_BASE = Deno.env.get("PUBLIC_FN_BASE") || "";
+const SID = Deno.env.get("TWILIO_ACCOUNT_SID") || "";
+const FROM = Deno.env.get("TWILIO_FROM_NUMBER") || "";
+const MSG_SVC = Deno.env.get("TWILIO_MESSAGING_SERVICE_SID") || "";
+
+// Workiz "Missed Call" wording, verbatim.
+const MISSED_TEXT =
+  "Hi there, sorry we missed your call. We will call you back as soon as possible. " +
+  "You can book our services online using this link: pristinekosher.com";
+
+function xml(body: string, status = 200) {
+  return new Response(`<?xml version="1.0" encoding="UTF-8"?>${body}`, {
+    status, headers: { "Content-Type": "text/xml" },
+  });
+}
+function params(form: FormData): Record<string, string> {
+  const o: Record<string, string> = {};
+  for (const [k, v] of form.entries()) o[k] = String(v);
+  return o;
+}
+
+// Send one SMS via Twilio and log it to `messages` (direction out). Mirrors the
+// send-sms path: opt-out backstop, Messaging Service when set, best-effort log.
+async function textCaller(to: string) {
+  const dest = e164(to);
+  if (!dest || !SID || !AUTH_TOKEN || (!FROM && !MSG_SVC)) return;
+  try {
+    const { data: opt } = await sb.from("sms_opt_outs").select("phone").eq("phone", dest).maybeSingle();
+    if (opt) return; // opted out — never text
+  } catch (_) { /* fall through; Twilio still blocks STOP at carrier level */ }
+  const p: Record<string, string> = { To: dest, Body: MISSED_TEXT };
+  if (MSG_SVC) p.MessagingServiceSid = MSG_SVC; else p.From = FROM;
+  try {
+    const res = await fetch(`https://api.twilio.com/2010-04-01/Accounts/${SID}/Messages.json`, {
+      method: "POST",
+      headers: { Authorization: `Basic ${btoa(`${SID}:${AUTH_TOKEN}`)}`, "Content-Type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams(p).toString(),
+    });
+    const data = await res.json();
+    if (res.ok) {
+      // best-effort name lookup so the message log shows who it was
+      let name: string | null = null;
+      try {
+        const { data: c } = await sb.from("customers").select("full_name").eq("phone", dest).limit(1).maybeSingle();
+        if (c?.full_name) name = c.full_name;
+      } catch (_) { /* name optional */ }
+      try { await sb.from("messages").insert({ phone: dest, direction: "out", body: MISSED_TEXT, customer_name: name, twilio_sid: data.sid }); } catch (_) {}
+    }
+  } catch (_) { /* best effort — never break the call flow */ }
+}
+
+Deno.serve(async (req) => {
+  if (req.method !== "POST") return xml(`<Response/>`, 405);
+  const form = await req.formData();
+  const sigOk = await requireTwilioSignature({
+    authToken: AUTH_TOKEN,
+    url: twilioWebhookUrl(req, "voice-dial-result", FN_BASE),
+    params: params(form),
+    signature: req.headers.get("x-twilio-signature") || "",
+  });
+  if (!sigOk) return xml(`<Response/>`, 403);
+
+  const p = params(form);
+  const dialStatus = (p.DialCallStatus || "").toLowerCase();
+  const caller = p.From || ""; // the customer who called in
+
+  // "completed" = someone answered and the call finished normally → no missed text.
+  // Anything else (no-answer / busy / failed / canceled) = missed → text the caller.
+  if (dialStatus && dialStatus !== "completed" && caller) {
+    await textCaller(caller);
+    return xml(
+      `<Response><Say>Sorry we could not take your call. We have sent you a text ` +
+        `and will call you back shortly.</Say><Hangup/></Response>`,
+    );
+  }
+  // Answered (or no status to act on): end the TwiML cleanly.
+  return xml(`<Response><Hangup/></Response>`);
+});
