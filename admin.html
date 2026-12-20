@@ -1748,11 +1748,30 @@ async function loadCalls(){
 }
 async function loadStaffPhones(){
   try{
-    const r=await fetch(`${SUPABASE_URL}/rest/v1/staff_phones?select=user_id,email,cell,ring_on&order=email.asc`,{headers:H()});
+    const r=await fetch(`${SUPABASE_URL}/rest/v1/staff_phones?select=user_id,email,cell,ring_on,is_admin&order=email.asc`,{headers:H()});
     staffPhones=r.ok?await r.json():[];
   }catch(e){ staffPhones=[]; }
 }
 function myPhone(){ return staffPhones.find(p=>p.user_id===staffUserId)||null; }
+function iAmAdmin(){ return !!(myPhone()&&myPhone().is_admin); }
+// Admin-only: turn ANY staff member's phone on/off. RLS allows this only when
+// the caller's own row has is_admin=true; a non-admin's request is rejected.
+async function setStaffRing(userId, ringOn){
+  const r=await fetch(`${SUPABASE_URL}/rest/v1/staff_phones?user_id=eq.${encodeURIComponent(userId)}`,{method:'PATCH',
+    headers:H({'Content-Type':'application/json',Prefer:'return=representation'}),
+    body:JSON.stringify({ring_on:!!ringOn, updated_at:new Date().toISOString()})});
+  await loadStaffPhones();
+  if(tab==='calls') renderCalls();
+  return r.ok;
+}
+async function setAllRing(ringOn){
+  // Flip every staff member at once (admin only). Done in parallel; one reload after.
+  await Promise.all(staffPhones.map(p=>fetch(`${SUPABASE_URL}/rest/v1/staff_phones?user_id=eq.${encodeURIComponent(p.user_id)}`,{method:'PATCH',
+    headers:H({'Content-Type':'application/json'}),
+    body:JSON.stringify({ring_on:!!ringOn, updated_at:new Date().toISOString()})}).catch(()=>{})));
+  await loadStaffPhones();
+  if(tab==='calls') renderCalls();
+}
 // Save/toggle MY phone row (RLS lets each staff edit only their own).
 async function saveMyPhone(cell, ringOn){
   const body={user_id:staffUserId, email:staffEmail, cell:cell??(myPhone()?.cell||null), ring_on: ringOn??(myPhone()?.ring_on||false), updated_at:new Date().toISOString()};
@@ -1785,6 +1804,36 @@ function renderCalls(){
       ${onCount?`${onCount} staff currently taking calls.`:'No staff are taking calls right now — callers get voicemail.'}
     </div>
   </div>`;
+  // --- admin roster: toggle ANY staff member's phone (admins only) ---
+  let adminPanel='';
+  if(iAmAdmin()){
+    const rows=staffPhones.map(p=>{
+      const who=esc(p.email||'(no email)');
+      const cell=p.cell?esc(p.cell):'<span class="muted">no cell — browser only</span>';
+      return `<div style="display:flex;align-items:center;gap:12px;padding:10px 0;border-top:1px solid var(--line,#eee)">
+        <div style="flex:1;min-width:0">
+          <div style="font-weight:600;font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${who}${p.is_admin?' <span class="muted" style="font-size:11px">· admin</span>':''}</div>
+          <div class="muted" style="font-size:12px">${cell}</div>
+        </div>
+        <label style="display:flex;align-items:center;gap:6px;font-size:13px;font-weight:700;flex:none">
+          <input type="checkbox" class="adminRing" data-uid="${esc(p.user_id)}" ${p.ring_on?'checked':''}>
+          ${p.ring_on?'On':'Off'}
+        </label>
+      </div>`;
+    }).join('');
+    adminPanel=`<div class="panel" style="padding:14px;margin-bottom:12px">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap">
+        <div class="h2" style="margin:0">All staff phones <span class="muted" style="font-size:12px;font-weight:400">(admin)</span></div>
+        <div style="display:flex;gap:8px">
+          <button id="allRingOn" class="msgreply-btn" style="padding:7px 12px;font-size:13px">All on</button>
+          <button id="allRingOff" class="msgreply-btn" style="padding:7px 12px;font-size:13px;background:var(--line,#e6e6e6);color:var(--ink,#222)">All off</button>
+        </div>
+      </div>
+      <div class="muted" style="font-size:12px;margin-top:4px">Turn each person's phone on or off. They can also control their own.</div>
+      ${rows||'<div class="muted" style="font-size:13px;margin-top:10px">No staff phones yet.</div>'}
+      <span id="adminRingMsg" class="muted" style="font-size:12px"></span>
+    </div>`;
+  }
   // --- dial pad ---
   const pad=['1','2','3','4','5','6','7','8','9','*','0','#'].map(d=>`<button class="dpad" data-dpad="${d}">${d}</button>`).join('');
   const dialer=`<div class="panel" style="padding:14px;margin-bottom:12px">
@@ -1813,7 +1862,7 @@ function renderCalls(){
       <td>${rec}</td>
     </tr>`;
   }).join(''):`<tr><td colspan="6" class="muted" style="padding:16px">No calls yet.</td></tr>`;
-  $('#view').innerHTML=settings+dialer+`<div class="panel" style="padding:0">
+  $('#view').innerHTML=settings+adminPanel+dialer+`<div class="panel" style="padding:0">
     <div class="h2" style="margin:14px">Recent calls</div>
     <div style="overflow-x:auto"><table class="callstbl">
       <thead><tr><th>When</th><th>Dir</th><th>Who</th><th>Status</th><th>Length</th><th>Recording</th></tr></thead>
@@ -1866,6 +1915,7 @@ $('#view').addEventListener('click',async e=>{
   if(t.id==='dialCell'){ callViaCell(); return; }
   if(t.dataset.dpad!==undefined){ const inp=$('#dialNum'); if(inp){ if(t.dataset.dpad==='back') inp.value=inp.value.slice(0,-1); else inp.value+=t.dataset.dpad; } return; }
   if(t.id==='myCellSave'){ const c=($('#myCell')&&$('#myCell').value||'').trim(); const msg=$('#myPhoneMsg'); if(msg)msg.textContent='Saving…'; const ok=await saveMyPhone(c,undefined); if(msg)msg.textContent=ok?'✓ Saved':'Could not save'; return; }
+  if(t.id==='allRingOn'||t.id==='allRingOff'){ const m=$('#adminRingMsg'); if(m)m.textContent='Updating…'; await setAllRing(t.id==='allRingOn'); return; }
   if(t.dataset.rec!==undefined){ playRecording(t.dataset.rec); return; }
   if(t.dataset.jobOpen!==undefined){ e.preventDefault(); openJob(t.dataset.jobOpen); }
   else if(t.dataset.chip){ chip=t.dataset.chip; render(); }
@@ -1956,6 +2006,7 @@ $('#importWorkiz').addEventListener('click',async()=>{
 });
 $('#view').addEventListener('change',async e=>{
   if(e.target.id==='myRingOn'){ const cell=($('#myCell')&&$('#myCell').value||'').trim(); await saveMyPhone(cell, e.target.checked); return; }
+  if(e.target.classList&&e.target.classList.contains('adminRing')){ const m=$('#adminRingMsg'); if(m)m.textContent='Updating…'; const ok=await setStaffRing(e.target.dataset.uid, e.target.checked); if(m)m.textContent=ok?'✓ Updated':'Could not update (admin only)'; return; }
   if(e.target.id==='showDone'){ showDoneNoWorker=e.target.checked; renderBadges(); render(); }
   else if(e.target.id==='dateFrom'){ dateFrom=e.target.value; render(); }
   else if(e.target.id==='dateTo'){ dateTo=e.target.value; render(); }
