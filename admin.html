@@ -302,8 +302,6 @@
     <!-- worker lens + import live inside the sections that use them (wired in later tasks) -->
     <select id="workerLens" style="display:none"><option value="">All workers</option></select>
     <span id="lensHint" style="display:none"></span>
-    <button id="importWorkiz" style="display:none">Import from Workiz</button>
-    <span id="importMsg" style="display:none"></span>
     <div id="view"></div>
   </div>
 </div>
@@ -1204,6 +1202,7 @@ async function renderCustomers(){
       <input id="custSearch" placeholder="Search name, phone or email…" value="${esc(custQuery)}" style="flex:1;min-width:220px;padding:9px 12px;border:1.5px solid var(--line);border-radius:9px;font-size:14px;font-family:inherit">
       <span id="custCount" class="muted"></span>
       <button id="newPhoneBooking" class="chip" style="background:var(--teal);color:#fff;border-color:var(--teal)">+ New phone booking</button>
+      ${iAmAdmin()?`<button id="importWorkiz" class="chip" title="Pull all customers + emails from Workiz">⤵ Import from Workiz</button><span id="importMsg" class="muted" style="font-size:12px"></span>`:''}
     </div>
     <div id="custList" class="muted">Loading…</div>
   </div>`;
@@ -2203,6 +2202,7 @@ $('#tabs').addEventListener('click',async e=>{
 function openCreateBooking(){ pb=pbBlank(); renderPhoneBooking(); }
 $('#view').addEventListener('click',async e=>{
   const t=e.target.closest('button,a'); if(!t) return;
+  if(t.id==='importWorkiz'){ await runWorkizImport(); return; }
   // --- Areas tab ---
   if(t.id==='addAreaBtn'){ const nm=($('#newAreaName')&&$('#newAreaName').value||'').trim(); if(nm){ t.disabled=true; await createArea(nm); t.disabled=false; renderAreas(); } return; }
   if(t.classList.contains('areaAssign')){
@@ -2300,7 +2300,7 @@ $('#view').addEventListener('input',e=>{
 // Top-bar worker lens: filters every tab at once.
 $('#workerLens').addEventListener('change',e=>{ wf=e.target.value; asg='all'; renderBadges(); render(); });
 // Import from Workiz: pull all customers + their order history into the app.
-$('#importWorkiz').addEventListener('click',async()=>{
+async function runWorkizImport(){
   const btn=$('#importWorkiz'), msg=$('#importMsg');
   if(!confirm('Import all customers and last year’s orders from Workiz?\n\nThis can take a minute or two. It is safe to run again later — it updates existing customers and never makes duplicates.')) return;
   btn.disabled=true; btn.textContent='Importing…'; msg.textContent='Working — this can take a minute…';
@@ -2320,8 +2320,9 @@ $('#importWorkiz').addEventListener('click',async()=>{
   if(!res||!res.ok){ msg.textContent=''; alert('Import stopped: '+((res&&res.error)||'unknown error')+`\n\nSo far: ${totalCust} customers, ${totalOrders} orders. Click Import again to continue.`); return; }
   custCache=null; // force the Customers tab to reload the fresh list
   msg.textContent=`${totalCust} customers, ${totalOrders} orders.`;
+  if(tab==='customers') renderCustomers();
   alert(`Import complete.\n\nCustomers: ${totalCust}\nOrders: ${totalOrders}`);
-});
+}
 $('#view').addEventListener('change',async e=>{
   // Areas tab: show the "New area name" box only when "＋ New area…" is picked.
   if(e.target.classList&&e.target.classList.contains('areaPick')){ const row=e.target.closest('.a2row'); const nw=row&&row.querySelector('.areaNew'); if(nw) nw.style.display=(e.target.value==='__new')?'':'none'; return; }
