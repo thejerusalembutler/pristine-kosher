@@ -68,6 +68,48 @@ async function textCaller(to: string) {
   } catch (_) { /* best effort — never break the call flow */ }
 }
 
+// Figure out which staff member answered, and write their name to the call row.
+// The answered leg (dialCallSid) is fetched from Twilio to read its "To":
+//   - "client:staff_<uuid>" → browser; look up staff_phones by user_id
+//   - "+1XXXXXXXXXX"        → cell;    look up staff_phones by matching cell
+async function recordAnswerer(parentCallSid: string, dialCallSid: string) {
+  if (!parentCallSid || !dialCallSid || !SID || !AUTH_TOKEN) return;
+  // Ask Twilio what the answered leg's destination was.
+  const res = await fetch(
+    `https://api.twilio.com/2010-04-01/Accounts/${SID}/Calls/${dialCallSid}.json`,
+    { headers: { Authorization: `Basic ${btoa(`${SID}:${AUTH_TOKEN}`)}` } },
+  );
+  if (!res.ok) return;
+  const leg = await res.json();
+  const to = String(leg.to || leg.To || "");
+
+  let email: string | null = null, name: string | null = null, how: string | null = null;
+  const m = to.match(/^client:staff_([0-9a-fA-F-]+)$/);
+  if (m) {
+    how = "browser";
+    const { data: sp } = await sb.from("staff_phones").select("email").eq("user_id", m[1]).maybeSingle();
+    email = sp?.email || null;
+  } else if (to.startsWith("+")) {
+    how = "cell";
+    const { data: rows } = await sb.from("staff_phones").select("email,cell");
+    const match = (rows || []).find((r: any) => e164(r.cell || "") === to);
+    email = match?.email || null;
+  }
+  // Prefer the auth user's display name; fall back to the email's local part.
+  if (email) {
+    try {
+      const { data: u } = await sb.auth.admin.listUsers();
+      const user = (u?.users || []).find((x: any) => (x.email || "").toLowerCase() === email!.toLowerCase());
+      name = (user?.user_metadata?.full_name as string) || (user?.user_metadata?.name as string) || null;
+    } catch (_) { /* name optional */ }
+    if (!name) name = email.split("@")[0];
+  }
+  if (!email && !how) return;
+  await sb.from("calls").update({
+    answered_by_email: email, answered_by_name: name, answered_how: how,
+  }).eq("call_sid", parentCallSid);
+}
+
 Deno.serve(async (req) => {
   if (req.method !== "POST") return xml(`<Response/>`, 405);
   const form = await req.formData();
@@ -91,6 +133,12 @@ Deno.serve(async (req) => {
       `<Response><Say>Sorry we could not take your call. We have sent you a text ` +
         `and will call you back shortly.</Say><Hangup/></Response>`,
     );
+  }
+
+  // Answered: record WHO picked up on the call log. The answered child leg is
+  // DialCallSid; its "To" is either client:staff_<uuid> (browser) or a +1cell.
+  if (dialStatus === "completed") {
+    try { await recordAnswerer(p.CallSid || "", p.DialCallSid || ""); } catch (_) { /* best effort */ }
   }
   // Answered (or no status to act on): end the TwiML cleanly.
   return xml(`<Response><Hangup/></Response>`);

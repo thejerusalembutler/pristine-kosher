@@ -59,5 +59,28 @@ Deno.serve(async (req) => {
     try { const d = await res.json(); msg = d.message || msg; } catch (_) { /* */ }
     return json({ error: msg }, 502);
   }
+
+  // Record WHO placed this outbound call, keyed by the new call's SID. The
+  // voice-status webhook later upserts the same row (status/duration/recording)
+  // by call_sid, so we seed the placer's name now while we know who it is.
+  try {
+    const created = await res.json();
+    const sid = created?.sid as string | undefined;
+    if (sid) {
+      const email = (auth.email as string) || null;
+      let name: string | null = null;
+      try {
+        const { data: u } = await sb.auth.admin.getUserById(auth.userId);
+        name = (u?.user?.user_metadata?.full_name as string) ||
+               (u?.user?.user_metadata?.name as string) || null;
+      } catch (_) { /* name optional */ }
+      if (!name && email) name = email.split("@")[0];
+      await sb.from("calls").upsert(
+        { call_sid: sid, direction: "out", answered_by_email: email, answered_by_name: name, answered_how: "cell" },
+        { onConflict: "call_sid" },
+      );
+    }
+  } catch (_) { /* best effort — never fail the call for a log write */ }
+
   return json({ ok: true });
 });
