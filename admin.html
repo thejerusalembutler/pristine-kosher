@@ -406,6 +406,8 @@ function noCityJobs(jobs){
 let tab='today', chip='all', asg='all', wf='', showDoneNoWorker=false, revFilter='unreviewed';
 let dateFrom='', dateTo='';   // Jobs-tab date range (service_date); empty = off   // asg: all|assigned|unassigned; wf: the top-bar worker lens — a worker id, or '' for all workers; applies to every tab
 let locQuery='';          // location search text (open jobs)
+let selectMode=false;     // open-jobs bulk-select mode: show checkboxes + batch delete
+let selectedJobs=new Set(); // ids of jobs ticked in select mode
 let collectJobs=[];       // filed jobs that still owe the office money
 let filedJobs=[];         // ALL filed jobs, every worker, newest first (feeds Schedule status filters)
 let filedQuery='';        // (retained) search text for the filed-jobs list helper
@@ -589,6 +591,15 @@ function renderOpen(){
       <div class="chiprow"><span class="lbl">Location</span><span class="locbox">🔎 <input id="locSearch" placeholder="Search city or address" value="${esc(locQuery)}"></span>
         <label class="opt" style="margin-left:0"><input type="checkbox" id="showDone" ${showDoneNoWorker?'checked':''}> Show Done jobs with no worker${hidden&&!showDoneNoWorker?` (${hidden} hidden)`:''}</label></div>
     </div>`
+    +`<div class="panel" style="margin-bottom:10px;display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+        ${selectMode
+          ? `<button class="btn" id="selCancel">Cancel</button>
+             <label class="opt" style="margin:0"><input type="checkbox" id="selAll"> Select all</label>
+             <span class="muted" style="margin-left:auto">${selectedJobs.size} selected</span>
+             <button class="delbtn" id="selDelete" ${selectedJobs.size?'':'disabled'}>Delete selected (${selectedJobs.size})</button>`
+          : `<button class="btn" id="selStart">☑️ Select jobs to remove</button>
+             <span class="muted">Pick several jobs and delete them at once.</span>`}
+      </div>`
     +(keys.length?keys.map(k=>{
       const js=groups.get(k), od=js.filter(j=>bucket(j)==='overdue').length, w=workers.find(x=>x.id===k);
       return `<div class="group" data-group="${esc(k||'none')}"><div class="ghead"><h3>${k?esc(workerName(k)):'Unassigned'}</h3>
@@ -596,6 +607,7 @@ function renderOpen(){
         ${w&&w.phone?`<a class="sp" href="tel:${esc(w.phone.replace(/[^0-9]/g,''))}">${esc(w.phone)}</a>`:''}
         ${k?`<a ${w&&w.phone?'':'class="sp"'} href="#" data-openworker="${esc(k)}">View worker →</a>`:''}</div>`
         +js.map(j=>{ const b=bucket(j); return `<div class="row" data-job="${esc(j.id)}">
+          ${selectMode?`<div style="flex:0 0 auto;display:flex;align-items:center;padding-right:4px"><input type="checkbox" class="jobpick" data-pick="${esc(j.id)}" ${selectedJobs.has(j.id)?'checked':''} style="width:18px;height:18px;cursor:pointer"></div>`:''}
           <div class="when ${b}">${b==='overdue'?'Overdue':b==='today'?'Today':'Upcoming'}<small>${esc(dlabel(j.service_date))}${j.time_slot?' · '+esc(tlabel(j.time_slot)):''}</small></div>
           <div><b>${j.job_number?`#${esc(j.job_number)} `:''}${esc(j.customer_name)}</b><div class="muted" style="font-size:12.5px">${esc(jobArea(j))}</div></div>
           <div>${esc(svc(j))}<div class="muted" style="font-size:12.5px">${owedOf(j)>0?`${d0(owedOf(j))} still owed · `:''}<span class="pill ${j.status==='done'?'ok':''}">${esc(j.status==='done'?'Done in Workiz':(j.status||''))}</span></div></div>
@@ -1011,6 +1023,49 @@ async function deleteJob(id, btn){
   const note = res.workiz==='canceled' ? ' (also canceled in Workiz)' : res.workiz==='error' ? ' — but Workiz could not be updated; cancel it there manually' : '';
   renderBadges(); render();
   alert(`Deleted the job for ${res.customer_name||who}${note}.`);
+}
+
+/* ---------- bulk select + delete (open-jobs view) ---------- */
+function toggleSelectMode(on){ selectMode=on; selectedJobs.clear(); render(); }
+function togglePick(id,checked){
+  if(checked) selectedJobs.add(id); else selectedJobs.delete(id);
+  render();
+}
+function selectAllVisible(checked){
+  // the ids currently shown in the open-jobs list
+  const ids=[...document.querySelectorAll('#view .jobpick')].map(c=>c.dataset.pick);
+  if(checked) ids.forEach(id=>selectedJobs.add(id)); else ids.forEach(id=>selectedJobs.delete(id));
+  render();
+}
+async function deleteSelectedJobs(btn){
+  const ids=[...selectedJobs];
+  if(!ids.length) return;
+  // figure out how much money was collected across the batch, to warn like single-delete does
+  let paidTotal=0;
+  ids.forEach(id=>{ const j=(openJobs||[]).find(x=>x.id===id)||(filedJobs||[]).find(x=>x.id===id)||{};
+    paidTotal+=(+j.deposit_paid||0)+(+j.balance_charged||0)+(+j.offline_paid||0)+(+j.cash_collected||0); });
+  let msg=`Delete ${ids.length} job${ids.length===1?'':'s'}?\n\nThis removes them from your Operations page and cancels them in Workiz. This cannot be undone.`;
+  if(paidTotal>0) msg+=`\n\n⚠️ ${d0(paidTotal)} total was already collected on these jobs. Deleting does NOT refund it — refund separately in Stripe if needed.`;
+  if(!confirm(msg)) return;
+  if(btn){ btn.disabled=true; }
+  let done=0, failed=[];
+  for(const id of ids){
+    if(btn) btn.textContent=`Deleting ${done+1} of ${ids.length}…`;
+    let res; try{
+      res=await fetch(`${SUPABASE_URL}/functions/v1/delete-job`,{method:'POST',headers:H({'Content-Type':'application/json'}),body:JSON.stringify({booking_id:id})}).then(r=>r.json());
+    }catch(e){ res={ok:false}; }
+    if(res&&res.ok){
+      done++;
+      openJobs=(openJobs||[]).filter(x=>x.id!==id); filedJobs=(filedJobs||[]).filter(x=>x.id!==id);
+      selectedJobs.delete(id);
+    } else {
+      const j=(openJobs||[]).find(x=>x.id===id)||{}; failed.push(j.customer_name||id);
+    }
+  }
+  selectMode=false; selectedJobs.clear();
+  renderBadges(); render();
+  if(failed.length) alert(`Deleted ${done} job${done===1?'':'s'}.\n\nCould NOT delete ${failed.length}:\n• ${failed.join('\n• ')}\n\nTry those again.`);
+  else alert(`Deleted ${done} job${done===1?'':'s'}.`);
 }
 
 /* ---------- revisions ---------- */
@@ -2439,6 +2494,9 @@ $('#view').addEventListener('click',async e=>{
   else if(t.dataset.schedday){ schedCursor=parseYMD(t.dataset.schedday); schedView='day'; drawSched(); }
   else if(t.dataset.openworker){ e.preventDefault(); selWorker=t.dataset.openworker; tab='workers'; await loadWorkerData(); render(); }
   else if(t.dataset.deljob){ deleteJob(t.dataset.deljob, t); }
+  else if(t.id==='selStart'){ toggleSelectMode(true); }
+  else if(t.id==='selCancel'){ toggleSelectMode(false); }
+  else if(t.id==='selDelete'){ deleteSelectedJobs(t); }
   else if(t.dataset.custid){ toggleCustomerOrders(t.dataset.custid); }
   else if(t.id==='newPhoneBooking'){ pb=pbBlank(); renderPhoneBooking(); }
   else if(t.dataset.pbclose!==undefined){ pb=null; render(); }
@@ -2515,6 +2573,8 @@ $('#view').addEventListener('change',async e=>{
   if(e.target.classList&&e.target.classList.contains('areaPickJob')){ const row=e.target.closest('.a2row'); const nw=row&&row.querySelector('.areaNewJob'); if(nw) nw.style.display=(e.target.value==='__new')?'':'none'; return; }
   if(e.target.id==='myRingOn'){ const cell=($('#myCell')&&$('#myCell').value||'').trim(); await saveMyPhone(cell, e.target.checked); return; }
   if(e.target.classList&&e.target.classList.contains('adminRing')){ const m=$('#adminRingMsg'); if(m)m.textContent='Updating…'; const ok=await setStaffRing(e.target.dataset.uid, e.target.checked); if(m)m.textContent=ok?'✓ Updated':'Could not update (admin only)'; return; }
+  if(e.target.classList&&e.target.classList.contains('jobpick')){ togglePick(e.target.dataset.pick, e.target.checked); return; }
+  if(e.target.id==='selAll'){ selectAllVisible(e.target.checked); return; }
   if(e.target.id==='showDone'){ showDoneNoWorker=e.target.checked; renderBadges(); render(); }
   else if(e.target.id==='dateFrom'){ dateFrom=e.target.value; render(); }
   else if(e.target.id==='dateTo'){ dateTo=e.target.value; render(); }
@@ -2542,15 +2602,18 @@ $('#drawer').addEventListener('change',e=>{
   if(['base','size','sink_count','island','service_date'].includes(k)) renderJobDrawer();
 });
 $('#drawer').addEventListener('click',async e=>{
-  const t=e.target.closest('button'); if(!t||!je) return;
+  const t=e.target.closest('button'); if(!t) return;
+  // Application buttons live in the drawer but do NOT use the job editor (je),
+  // so handle them before the `!je` guard that the job-editor actions need.
+  if(t.id==='appApprove'){ if(curAppId) setApp(curAppId,'approved'); return; }
+  if(t.id==='appDecline'){ if(curAppId) setApp(curAppId,'declined'); return; }
+  if(!je) return;
   if(t.id==='jeSaveItems'){ t.disabled=true; await jePatch(jobItemsPayload(je), $('#jeItemsMsg')); t.disabled=false; refreshListsSilently(); }
   else if(t.id==='jeSaveBasics'){ t.disabled=true; await jePatch(jobBasicsPayload(je), $('#jeBasicsMsg')); t.disabled=false; refreshListsSilently(); }
   else if(t.id==='jeDelete'){ jeDelete(); }
   else if(t.id==='jeRecGo'){ jeRecordPayment(t); }
   else if(t.id==='jeInvoice'){ jeEmailInvoice(t); }
   else if(t.dataset.jeRefund){ jeRefund(t); }
-  else if(t.id==='appApprove'){ if(curAppId) setApp(curAppId,'approved'); }
-  else if(t.id==='appDecline'){ if(curAppId) setApp(curAppId,'declined'); }
 });
 
 // Record a manual (non-Stripe) payment from the job editor.
