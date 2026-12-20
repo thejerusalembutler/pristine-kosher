@@ -2,6 +2,14 @@
 <html lang="en" data-theme="light">
 <head>
 <meta charset="utf-8">
+<!-- Google Analytics (GA4) -->
+<script async src="https://www.googletagmanager.com/gtag/js?id=G-LPRB3B95L1"></script>
+<script>
+  window.dataLayer = window.dataLayer || [];
+  function gtag(){dataLayer.push(arguments);}
+  gtag('js', new Date());
+  gtag('config', 'G-LPRB3B95L1');
+</script>
 <title>Pristine Kosher — Book Your Kashering</title>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="canonical" href="https://pristinekosher.com/index-onepage.html">
@@ -1477,6 +1485,8 @@ async function handlePayment(){
     if(!data.ok){ if(err) err.textContent = data.error || 'Payment failed — please try another card.'; btn.disabled=false; paintNav(); return; }
 
     // success!
+    // Analytics: booking completed (GA4). Lets us measure the start→finish funnel.
+    try{ if(window.gtag) gtag('event','booking_submitted',{market:state.market||'',value:100,currency:'USD'}); }catch(_){}
     state._last4 = data.last4;
     // if a valid referral code was entered, record it as PENDING (staff approve → $20 applies).
     // (Now that the booking exists.)
@@ -1607,6 +1617,8 @@ $('#theme').addEventListener('click',()=>{
 
 render();
 attachAddressAutocomplete();   // in case the contact step is already on screen
+// Analytics: someone opened the booking flow (GA4). Pair with booking_submitted to see abandons.
+try{ if(window.gtag) gtag('event','booking_started'); }catch(_){}
 </script>
 <!--Start of Tawk.to Script-->
 <script type="text/javascript">
