@@ -20,4 +20,4 @@ Disallow: /new-booking.html
 Disallow: /set-password.html
 Disallow: /referral-preview.html
 
-Sitemap: https://pristinekosher.com/sitemap.xml
+Sitemap: https://www.pristinekosher.com/sitemap.xml
