@@ -141,6 +141,22 @@ Deno.serve(async (req) => {
       return json({ ok: r.ok, error: r.ok ? null : r.data });
     }
 
+    // Job changed/updated — tell the customer their appointment's new date/time.
+    if (b.action === "changed") {
+      const { data: bk } = await sb.from("bookings").select("customer_name,phone,service_date,time_slot,address").eq("id", b.booking_id).single();
+      if (!bk?.phone) return json({ error: "no phone" }, 400);
+      const name = bk.customer_name || "";
+      const first = name.split(" ")[0] || "";
+      const when = `${bk.service_date || ""} ${fmt12(bk.time_slot)}`.trim();
+      const body =
+        `Hi ${first}, this is Pristine Kosher. Your kashering appointment has been updated.\n` +
+        `New time: ${when}\n` +
+        (bk.address ? `Where: ${bk.address}\n` : "") +
+        `If this doesn't work for you, please call us at 845-756-7437. Thank you!`;
+      const r = await sendSms(bk.phone, body, { name });
+      return json({ ok: r.ok, error: r.ok ? null : r.data });
+    }
+
     // Dispatch a worker their day's schedule
     if (b.action === "assigned") {
       // b: { worker_id, booking_id } — tell a worker they've been assigned ONE job.

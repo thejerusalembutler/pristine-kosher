@@ -1548,14 +1548,33 @@ function jobItemsPayload(j){
 }
 async function jePatch(payload, msgEl){
   if(msgEl){ msgEl.textContent='Saving…'; msgEl.style.color='var(--muted)'; }
+  // Capture the current date/time BEFORE the save so we can detect a real change.
+  const before=jeFindJob(je.id)||je||{};
+  const normT=t=>{ t=(''+(t||'')); return t.length===5?t+':00':t; };
+  const oldDate=before.service_date||null, oldTime=normT(before.time_slot);
   try{
     const r=await fetch(`${SUPABASE_URL}/rest/v1/bookings?id=eq.${je.id}`,{method:'PATCH',headers:H({'Content-Type':'application/json',Prefer:'return=minimal'}),body:JSON.stringify(payload)});
     if(!r.ok){ const t=await r.text(); if(msgEl){ msgEl.textContent='Could not save — '+(r.status===401?'please sign out and back in.':('error '+r.status)); msgEl.style.color='var(--red)'; } return false; }
     if(msgEl){ msgEl.textContent='✓ Saved'; msgEl.style.color='var(--green)'; }
     // reflect into the live arrays so lists update without a full reload
     const live=jeFindJob(je.id); if(live) Object.assign(live, payload);
+    // If the appointment's date or time actually changed, offer to text the customer.
+    const dateChanged=('service_date' in payload) && (payload.service_date||null)!==oldDate;
+    const timeChanged=('time_slot' in payload) && normT(payload.time_slot)!==oldTime;
+    if(dateChanged||timeChanged){ maybeNotifyJobChanged(je.id); }
     return true;
   }catch(e){ if(msgEl){ msgEl.textContent='Could not reach the server. Check your connection.'; msgEl.style.color='var(--red)'; } return false; }
+}
+// Ask the secretary whether to text the customer about the new date/time, then
+// send via the send-sms "changed" action (logs to the customer's message history).
+async function maybeNotifyJobChanged(bookingId){
+  if(!confirm('The appointment date/time changed. Text the customer the new details?')) return;
+  try{
+    const r=await fetch(`${SUPABASE_URL}/functions/v1/send-sms`,{method:'POST',headers:H({'Content-Type':'application/json'}),body:JSON.stringify({action:'changed',booking_id:bookingId})});
+    const d=await r.json().catch(()=>({}));
+    if(r.ok&&d.ok) alert('✓ Customer texted the updated time.');
+    else alert('Could not send the update text'+(d.error?': '+d.error:'')+'.');
+  }catch(e){ alert('Could not reach the server to send the update text.'); }
 }
 
 /* ---------- Message center ---------- */
