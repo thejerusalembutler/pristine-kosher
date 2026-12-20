@@ -325,6 +325,9 @@ const PAYN={zelle:'Zelle',cash:'Cash',check:'Check',unpaid:'Didn’t pay yet'};
 
 let workers=[], openJobs=[], revisions=[], revBooking={}, applications=[];   // revBooking: booking_id -> {customer_name, job_number, service_date}
 let markets=[], marketsById={}, workerMarkets={}, loginStatuses={};   // markets + which markets each worker serves + login status per worker
+let serviceAreas=[], cityRules={};   // our service areas + learned {cityKey: area_id} map
+function areaName(id){ const a=serviceAreas.find(x=>x.id===id); return a?a.name:''; }
+function cityKey(c,s){ return (String(c||'').trim().toLowerCase())+'|'+(String(s||'').trim().toLowerCase()); }
 let tab='today', chip='all', asg='all', wf='', showDoneNoWorker=false, revFilter='unreviewed';
 let dateFrom='', dateTo='';   // Jobs-tab date range (service_date); empty = off   // asg: all|assigned|unassigned; wf: the top-bar worker lens — a worker id, or '' for all workers; applies to every tab
 let locQuery='';          // location search text (open jobs)
@@ -358,8 +361,8 @@ async function get(path){
 }
 async function loadAll(){
   loadFailed=false;
-  const cols='id,job_number,customer_name,phone,email,secondary_email,address,market,service_area,base,size,sink_count,island,island_count,addons,work_scope,service_date,time_slot,status,assigned_worker_id,estimate,adjustment,discount_type,discount_value,deposit_paid,balance_charged,cash_collected,offline_paid,customer_id,deposit_payment_intent,workiz_job_id';
-  const [w,o,r,f,ap,mk,wm]=await Promise.all([
+  const cols='id,job_number,customer_name,phone,email,secondary_email,address,city,state,area_id,market,service_area,base,size,sink_count,island,island_count,addons,work_scope,service_date,time_slot,status,assigned_worker_id,estimate,adjustment,discount_type,discount_value,deposit_paid,balance_charged,cash_collected,offline_paid,customer_id,deposit_payment_intent,workiz_job_id';
+  const [w,o,r,f,ap,mk,wm,sa,acr]=await Promise.all([
     get('workers?select=id,name,phone,email,user_id,home_base,hourly_rate,drive_rate,status&order=name.asc'),
     get(`bookings?select=${cols}&filed_at=is.null&status=neq.declined&order=service_date.asc`),
     get('job_revisions?select=*&order=created_at.desc&limit=500'),
@@ -369,10 +372,13 @@ async function loadAll(){
     // worker applications (for the Today "needs attention" panel + Workers section)
     get('applications?select=*&order=created_at.desc'),
     get('markets?select=id,name&order=name.asc'),
-    get('worker_markets?select=worker_id,market_id')
+    get('worker_markets?select=worker_id,market_id'),
+    get('service_areas?select=*&order=name.asc'),
+    get('area_city_rules?select=*')
   ]);
   workers=w; openJobs=o; revisions=r; filedJobs=f||[]; applications=ap||[];
   markets=mk||[]; marketsById=Object.fromEntries((mk||[]).map(m=>[m.id,m.name]));
+  serviceAreas=(sa||[]); cityRules={}; (acr||[]).forEach(rl=>{ cityRules[cityKey(rl.city,rl.state)]=rl.area_id; });
   workerMarkets={}; (wm||[]).forEach(l=>{ (workerMarkets[l.worker_id]=workerMarkets[l.worker_id]||[]).push(l.market_id); });
   // Payments to collect = filed jobs not fully paid that still owe money.
   collectJobs=(filedJobs||[]).filter(j=>j.paid_in_full!==true && owedOf(j)>0);
@@ -750,9 +756,9 @@ function schedAll(){
   filedJobs.forEach(j=>{ if(!map.has(j.id)) map.set(j.id,j); });
   return [...map.values()];
 }
-// The location we group/filter a job by: the Workiz service area if we have it,
-// else fall back to the old market text (for jobs not yet synced from Workiz).
-function jobArea(j){ return j.service_area || j.market || ''; }
+// The location we group/filter a job by: our resolved service area if assigned,
+// else the booking's city, else the market, else the old Workiz service_area.
+function jobArea(j){ return areaName(j.area_id) || j.city || j.market || j.service_area || ''; }
 function schedVisible(){
   return schedAll().filter(j=>{
     if(!j.service_date) return false;
