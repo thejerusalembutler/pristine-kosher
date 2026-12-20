@@ -2414,7 +2414,7 @@ function renderAreas(){
   const areaRows=serviceAreas.length?serviceAreas.map(a=>`
     <div class="a2row" style="cursor:default">
       <div class="main"><div class="t">${esc(a.name)}</div>
-        <div class="muted" style="font-size:12.5px">${(rulesByArea[a.id]||[]).length?(rulesByArea[a.id]||[]).map(c=>esc(c)).join(', '):'no cities yet'}</div></div>
+        <div class="muted" style="font-size:12.5px">${(rulesByArea[a.id]||[]).length?(rulesByArea[a.id]||[]).map(c=>esc(c)).join(', '):''}</div></div>
     </div>`).join(''):'<div class="muted" style="padding:10px 0">No areas yet — assign a city below to create your first.</div>';
   $('#view').innerHTML=`
     <div class="panel" style="padding:14px;margin-bottom:12px">
