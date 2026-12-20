@@ -1,0 +1,23 @@
+User-agent: *
+Allow: /
+
+# Private app / staff pages — not for search engines
+Disallow: /admin.html
+Disallow: /admin2.html
+Disallow: /admin-preview.html
+Disallow: /dashboard.html
+Disallow: /dashboard-preview.html
+Disallow: /worker.html
+Disallow: /worker-preview.html
+Disallow: /workers.html
+Disallow: /customers.html
+Disallow: /calendar.html
+Disallow: /inbox.html
+Disallow: /email-blast.html
+Disallow: /map.html
+Disallow: /route.html
+Disallow: /new-booking.html
+Disallow: /set-password.html
+Disallow: /referral-preview.html
+
+Sitemap: https://pristinekosher.com/sitemap.xml
