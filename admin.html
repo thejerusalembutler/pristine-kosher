@@ -267,6 +267,25 @@
   .dialpad{display:grid;grid-template-columns:repeat(3,64px);gap:8px;margin-top:10px}
   .dpad{width:64px;height:48px;border:1.5px solid var(--line);background:var(--card);color:var(--ink);border-radius:10px;font-size:18px;font-weight:700;cursor:pointer;font-family:inherit}
   .dpad:hover{background:var(--teal-soft);border-color:var(--teal)}
+  /* --- Help panel --- */
+  #helpFab{position:fixed;bottom:18px;right:18px;z-index:60;width:48px;height:48px;border-radius:50%;border:none;background:var(--teal);color:#fff;font-size:22px;font-weight:800;cursor:pointer;box-shadow:0 6px 20px rgba(0,0,0,.2)}
+  #helpFab:hover{background:var(--teal-dark)}
+  #helpScrim{position:fixed;inset:0;background:rgba(10,10,10,.45);z-index:61;display:none}
+  #helpPanel{position:fixed;top:0;right:0;bottom:0;width:min(420px,100%);background:var(--paper);z-index:62;box-shadow:-10px 0 40px rgba(0,0,0,.2);transform:translateX(100%);transition:transform .25s;display:flex;flex-direction:column}
+  #helpPanel.open{transform:translateX(0)}
+  #helpPanel header{display:flex;align-items:center;gap:10px;padding:14px 16px;border-bottom:1px solid var(--line)}
+  #helpPanel header .ht{font-weight:800;font-size:16px;flex:1}
+  #helpClose{border:none;background:none;font-size:22px;cursor:pointer;color:var(--muted)}
+  #helpSearch{margin:12px 16px;padding:10px 12px;border:1.5px solid var(--line);border-radius:9px;font-family:inherit;font-size:14px}
+  #helpList{overflow-y:auto;padding:0 16px 20px;flex:1}
+  .hitem{border:1px solid var(--line);border-radius:10px;margin-bottom:8px;overflow:hidden}
+  .hitem .hq{padding:11px 13px;font-weight:700;font-size:14px;cursor:pointer;display:flex;justify-content:space-between;gap:8px}
+  .hitem .hq:hover{background:var(--mist)}
+  .hitem .ha{padding:0 13px;max-height:0;overflow:hidden;transition:max-height .2s,padding .2s;font-size:13.5px;color:var(--ink);line-height:1.55}
+  .hitem.open .ha{max-height:600px;padding:0 13px 13px}
+  .hitem .ha b{color:var(--teal-dark)}
+  .hcat{font-size:11px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);font-weight:700;margin:14px 0 6px}
+  #helpEmpty{color:var(--muted);font-size:13.5px;padding:10px 2px}
 </style>
 </head>
 <body>
@@ -305,6 +324,14 @@
     <div id="view"></div>
   </div>
 </div>
+<!-- In-app help: a '?' bubble opens a searchable guide to this app. No AI, no cost. -->
+<button id="helpFab" title="Help — how do I…?" aria-label="Help">?</button>
+<div id="helpScrim"></div>
+<aside id="helpPanel" aria-label="Help">
+  <header><span class="ht">Help — how do I…?</span><button id="helpClose" aria-label="Close">×</button></header>
+  <input id="helpSearch" placeholder="Search — e.g. refund, reminder, area…" autocomplete="off">
+  <div id="helpList"></div>
+</aside>
 <div class="scrim" id="scrim"></div>
 <div class="drawer" id="drawer"></div>
 
@@ -2496,6 +2523,68 @@ async function start(){
   // Reveal the admin-only Money tab once we know whether this user is an admin.
   loadStaffPhones().then(()=>{ if(iAmAdmin()){ const mt=$('#moneyTab'); if(mt) mt.style.display=''; } });
 }
+// ---------------- In-app Help (no AI; a written guide to THIS app) ----------------
+// Each entry: category, question, keywords (for search), and a plain answer.
+const HELP=[
+  {cat:'Jobs',q:'How do I take a new booking over the phone?',k:'new booking phone create add job customer call',
+   a:'Go to the <b>Customers</b> tab and click <b>+ New phone booking</b> (or use <b>+ Create booking</b> at the top right). Fill in the name, phone, address, city/state, service and date, then create it — the customer gets a deposit link by email.'},
+  {cat:'Jobs',q:'How do I assign a worker to a job?',k:'assign worker reassign tech staff job',
+   a:'Open the job (click it in the <b>Jobs</b> tab), then use the <b>worker</b> dropdown in the job panel and pick a worker. It saves right away.'},
+  {cat:'Jobs',q:'How do I change a job’s date or time?',k:'reschedule change date time move appointment',
+   a:'Open the job, change the date/time, and Save. The app will ask if you want to <b>text the customer</b> the new details — say yes to notify them (it’s logged in Messages).'},
+  {cat:'Jobs',q:'How is a job marked done?',k:'done complete finish close filed review',
+   a:'The <b>worker</b> files the job from their phone after entering their time — that closes it and automatically sends the customer a review request about 30 minutes later. You don’t close jobs from the office; that keeps the worker’s hours accurate.'},
+  {cat:'Payments',q:'How do I collect money still owed?',k:'payment owed collect balance charge pay unpaid',
+   a:'Open the job in <b>Jobs</b> or <b>To Review</b>. Jobs that still owe money show the amount owed; use the payment options there (card on file, Zelle, cash, check) to record what was collected.'},
+  {cat:'Payments',q:'How do I refund a customer?',k:'refund money back return card',
+   a:'Open the customer’s job with the payment, and use the <b>Refund</b> option. A card payment refunds through Stripe; a manual payment (cash/Zelle) is recorded as a refund with a receipt.'},
+  {cat:'Payments',q:'How do I send a receipt or invoice?',k:'receipt invoice email send bill',
+   a:'From the job’s payment area, use <b>Send receipt</b> or <b>Send invoice</b> — it emails the customer. Receipts also go out automatically when a payment is recorded.'},
+  {cat:'Calls',q:'How do I make a call from the office?',k:'call phone dial outbound ring cell',
+   a:'Go to the <b>Calls</b> tab. Use <b>📞 Call from browser</b> to talk on the computer, or <b>📲 Ring my cell first</b> to have it ring your phone and then connect the customer. You can also tap <b>📞 Call</b> next to any customer.'},
+  {cat:'Calls',q:'Who answered a call? / who placed it?',k:'who answered placed call log recording by',
+   a:'In the <b>Calls</b> tab, the <b>By</b> column shows the staff member who answered (incoming) or placed (outgoing) each call. Click <b>Play recording</b> to listen.'},
+  {cat:'Calls',q:'How do I turn my phone on/off for calls?',k:'ring phone on off taking calls available roster',
+   a:'In the <b>Calls</b> tab, toggle <b>I’m taking calls</b> and set your cell. If you’re the admin, the <b>All staff phones</b> panel lets you turn any staff member’s phone on or off.'},
+  {cat:'Messages',q:'How do I text a customer?',k:'text message sms send customer reply',
+   a:'Go to the <b>Messages</b> tab and pick a conversation, or tap <b>💬 Message</b> next to a customer. Every text in and out is saved in the message history.'},
+  {cat:'Areas',q:'What is the Areas tab / why does it ask me to assign a city?',k:'area areas location city assign service region unknown',
+   a:'<b>Areas</b> groups jobs by location without Workiz. When a job comes from a city it doesn’t know yet, it appears under <b>Cities to assign</b>. Pick or create an area for that city once — it sorts every job from that city, now and in future, automatically.'},
+  {cat:'Customers',q:'How do I import all customers from Workiz?',k:'import workiz customers emails sync pull backend',
+   a:'In the <b>Customers</b> tab (admin only), click <b>⤵ Import from Workiz</b>. It pulls every customer and their emails/orders, counting up until done. Safe to re-run — it updates and never duplicates.'},
+  {cat:'Customers',q:'How do I find a customer?',k:'find search customer lookup name phone email',
+   a:'Open the <b>Customers</b> tab and type a name, phone, or email in the search box.'},
+  {cat:'Money',q:'Where do I see revenue and what each worker earned?',k:'money revenue earnings worker earned income report',
+   a:'The <b>Money</b> tab (admin only) shows money coming in and each worker’s total earned, with This month / Last 30 days / All time.'},
+  {cat:'Email',q:'How do I email all customers?',k:'email blast all customers newsletter announcement',
+   a:'Use the Email page to write a subject and message to all customers with an email on file. It shows how many that is before you send.'},
+];
+let helpWired=false;
+function openHelp(){ $('#helpScrim').style.display='block'; $('#helpPanel').classList.add('open'); drawHelp(''); setTimeout(()=>{const s=$('#helpSearch'); if(s) s.focus();},50); }
+function closeHelp(){ $('#helpScrim').style.display='none'; $('#helpPanel').classList.remove('open'); }
+function drawHelp(q){
+  q=(q||'').trim().toLowerCase();
+  const matches=HELP.filter(h=> !q || (h.q+' '+h.k+' '+h.cat).toLowerCase().includes(q));
+  const box=$('#helpList'); if(!box) return;
+  if(!matches.length){ box.innerHTML='<div id="helpEmpty">No answer yet for that. Try another word, or ask the office admin.</div>'; return; }
+  let html='', lastCat='';
+  matches.forEach((h,i)=>{
+    if(!q && h.cat!==lastCat){ html+=`<div class="hcat">${esc(h.cat)}</div>`; lastCat=h.cat; }
+    html+=`<div class="hitem" data-hi="${i}"><div class="hq">${esc(h.q)}<span style="color:var(--muted)">＋</span></div><div class="ha">${h.a}</div></div>`;
+  });
+  box.innerHTML=html;
+}
+function wireHelp(){
+  if(helpWired) return; helpWired=true;
+  $('#helpFab').addEventListener('click', openHelp);
+  $('#helpClose').addEventListener('click', closeHelp);
+  $('#helpScrim').addEventListener('click', closeHelp);
+  $('#helpSearch').addEventListener('input', e=>drawHelp(e.target.value));
+  $('#helpList').addEventListener('click', e=>{ const it=e.target.closest('.hitem'); if(it) it.classList.toggle('open'); });
+  document.addEventListener('keydown', e=>{ if(e.key==='Escape') closeHelp(); });
+}
+wireHelp();
+
 PKAuth.protect(start);
 // PWA: register the shared service worker so the office app is installable
 // and opens even on a flaky connection. It never caches data/API calls.
