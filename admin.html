@@ -1876,19 +1876,24 @@ function renderCalls(){
     const who=c.customer_name||c.from_number||c.to_number||'—';
     const other=c.direction==='in'?c.from_number:c.to_number;
     const rec=c.recording_sid?`<button class="playrec" data-rec="${esc(c.recording_sid)}">▶ Play recording</button>`:'<span class="muted" style="font-size:12px">—</span>';
+    // Who answered (inbound) or placed (outbound) this call, if we captured it.
+    const byName=c.answered_by_name||c.answered_by_email||'';
+    const how=c.answered_how==='cell'?' (cell)':(c.answered_how==='browser'?' (browser)':'');
+    const by=byName?`${esc(byName)}<div class="muted" style="font-size:11px">${c.direction==='in'?'answered':'placed'}${how}</div>`:'<span class="muted" style="font-size:12px">—</span>';
     return `<tr>
       <td>${esc(callWhen(c.created_at))}</td>
       <td>${dir}</td>
       <td>${esc(who)}${other&&who!==other?`<div class="muted" style="font-size:11.5px">${esc(other)}</div>`:''}</td>
+      <td>${by}</td>
       <td>${esc(c.status||'')}</td>
       <td>${esc(dur(c.duration_sec))}</td>
       <td>${rec}</td>
     </tr>`;
-  }).join(''):`<tr><td colspan="6" class="muted" style="padding:16px">No calls yet.</td></tr>`;
+  }).join(''):`<tr><td colspan="7" class="muted" style="padding:16px">No calls yet.</td></tr>`;
   $('#view').innerHTML=settings+adminPanel+dialer+`<div class="panel" style="padding:0">
     <div class="h2" style="margin:14px">Recent calls</div>
     <div style="overflow-x:auto"><table class="callstbl">
-      <thead><tr><th>When</th><th>Dir</th><th>Who</th><th>Status</th><th>Length</th><th>Recording</th></tr></thead>
+      <thead><tr><th>When</th><th>Dir</th><th>Who</th><th>By</th><th>Status</th><th>Length</th><th>Recording</th></tr></thead>
       <tbody>${rows}</tbody>
     </table></div>
     <div id="recPlayer" style="padding:12px"></div>
