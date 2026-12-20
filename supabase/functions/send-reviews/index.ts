@@ -18,7 +18,7 @@ const TOKEN = Deno.env.get("TWILIO_AUTH_TOKEN") || "";
 const FROM = Deno.env.get("TWILIO_FROM_NUMBER") || "";
 const MSG_SVC = Deno.env.get("TWILIO_MESSAGING_SERVICE_SID") || "";
 
-const REVIEW_LINK = "https://g.page/r/CaCVMvpbkRSCEAI/review";
+const REVIEW_LINK = "https://g.page/r/CaCVMvpbkRSCEBM/review";
 
 function e164(phone: string) {
   const d = (phone || "").replace(/[^0-9]/g, "");
