@@ -599,7 +599,7 @@ function renderWorkers(){
         <div class="ravatar">${esc(cap((w.name||'?').trim()[0]||'?'))}</div>
         <div class="main"><div class="t">${esc(w.name||'Unnamed')}</div>
           <div class="s">${esc(w.phone||'no phone')}${mkts?` · ${esc(mkts)}`:''}</div></div>
-        <div class="r">${loginBadge(w)}</div></div>`;
+        <div class="r" style="display:flex;align-items:center;gap:8px">${w.phone?contactButtons(w.phone, w.name):''}${loginBadge(w)}</div></div>`;
     }).join(''):`<div class="empty">No workers yet.</div>`)+`</div>`;
   $('#view').innerHTML=appHtml+rosterHtml;
 }
@@ -1181,12 +1181,13 @@ async function toggleCustomerOrders(id){
       <div class="muted" style="font-size:12.5px">${items}</div></div>`;
   }).join('');
   const cust=(custCache||[]).find(c=>c.id===id)||{};
+  const actionBar=cust.phone?`<div style="margin:2px 0 10px">${contactButtons(cust.phone, cust.full_name)}</div>`:'';
   const secBox=`<div style="margin-top:10px;display:flex;align-items:center;gap:8px;flex-wrap:wrap">
     <label style="font-size:12.5px;color:var(--muted)">2nd email (CC on receipts)</label>
     <input id="sec-${esc(id)}" type="email" value="${esc(cust.secondary_email||'')}" placeholder="optional" style="flex:1;min-width:160px;padding:6px 9px;border:1.5px solid var(--line);border-radius:7px;font-size:13px;font-family:inherit">
     <button class="chip" data-save-sec="${esc(id)}" style="padding:4px 10px;font-size:12px">Save</button>
     <span class="secmsg muted" style="font-size:11.5px"></span></div>`;
-  box.innerHTML=ordersHtml+secBox+`<div id="paylog-${esc(id)}" style="margin-top:10px"><span class="muted">Loading payments…</span></div>`;
+  box.innerHTML=actionBar+ordersHtml+secBox+`<div id="paylog-${esc(id)}" style="margin-top:10px"><span class="muted">Loading payments…</span></div>`;
   loadCustomerPayments(id);
 }
 
@@ -1356,6 +1357,9 @@ function openDrawer(){ $('#scrim').classList.add('open'); $('#drawer').classList
 function closeDrawer(){ $('#scrim').classList.remove('open'); $('#drawer').classList.remove('open'); }
 window.closeDrawer=closeDrawer;
 $('#view').addEventListener('click',e=>{
+  // Ignore clicks on the Call/Message buttons — they have their own handler and
+  // must not also open the worker/job row.
+  if(e.target.closest('.cbtn-call,.cbtn-msg')) return;
   const row=e.target.closest('.a2row'); if(!row) return;
   if(row.dataset.job) openJob(row.dataset.job);
   else if(row.dataset.app) openApp(row.dataset.app);
@@ -1872,6 +1876,37 @@ function renderCalls(){
   </div>`;
 }
 // "Ring my cell first, then connect the customer" — originates via the server.
+// --- Call + Message buttons (shared for customers & workers) ---
+// Renders a 📞 Call + 💬 Message pair for a phone number. Call uses the same
+// ring-my-cell-first flow as the dialer (voice-click2call). Message jumps to the
+// Messages tab and opens that number's conversation. No phone → no buttons.
+function contactButtons(phone, name){
+  const p=(phone||'').trim();
+  if(!p) return '';
+  const pa=encodeURIComponent(p), na=encodeURIComponent(name||'');
+  return `<span class="contact-actions" style="display:inline-flex;gap:6px">`+
+    `<button class="cbtn-call" data-callnum="${pa}" title="Call ${esc(p)} (rings your cell first)" style="border:1px solid var(--teal);background:var(--card);color:var(--teal-dark);border-radius:999px;padding:4px 11px;font-size:12.5px;font-weight:700;cursor:pointer">📞 Call</button>`+
+    `<button class="cbtn-msg" data-msgnum="${pa}" data-msgname="${na}" title="Text ${esc(p)}" style="border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:999px;padding:4px 11px;font-size:12.5px;font-weight:700;cursor:pointer">💬 Message</button>`+
+  `</span>`;
+}
+// Place an outbound call to a specific number via the ring-my-cell-first flow.
+async function callNumber(n){
+  if(!n) return;
+  try{
+    const r=await fetch(`${SUPABASE_URL}/functions/v1/voice-click2call`,{method:'POST',headers:H({'Content-Type':'application/json'}),body:JSON.stringify({to:n})});
+    const d=await r.json().catch(()=>({}));
+    if(r.ok&&d.ok) alert('Your cell is ringing — answer it and you’ll be connected.');
+    else alert(d.error||'Could not start the call. Make sure your cell is saved under Calls → My phone.');
+  }catch(e){ alert('Could not reach the server.'); }
+}
+// Open (or start) the Messages conversation for a number.
+async function openMessageTo(phone){
+  if(!phone) return;
+  tab='messages';
+  if(!msgLoaded) await loadMessages();
+  msgSel=msgDigits(phone);
+  render();
+}
 async function callViaCell(){
   const n=($('#dialNum')&&$('#dialNum').value||'').trim();
   if(!n){ return; }
@@ -1911,6 +1946,8 @@ $('#view').addEventListener('click',async e=>{
   if(t.dataset.msgsend!==undefined){ sendReply(); return; }
   if(t.id==='msgNewBtn'){ newMessage(); return; }
   if(t.dataset.msgcall!==undefined){ startCall(t.dataset.msgcall); return; }
+  if(t.dataset.callnum!==undefined){ e.preventDefault(); e.stopPropagation(); callNumber(decodeURIComponent(t.dataset.callnum)); return; }
+  if(t.dataset.msgnum!==undefined){ e.preventDefault(); e.stopPropagation(); openMessageTo(decodeURIComponent(t.dataset.msgnum)); return; }
   if(t.id==='dialGo'){ const n=($('#dialNum')&&$('#dialNum').value||'').trim(); if(n) startCall(n); return; }
   if(t.id==='dialCell'){ callViaCell(); return; }
   if(t.dataset.dpad!==undefined){ const inp=$('#dialNum'); if(inp){ if(t.dataset.dpad==='back') inp.value=inp.value.slice(0,-1); else inp.value+=t.dataset.dpad; } return; }
