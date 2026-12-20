@@ -95,8 +95,8 @@
   // public API
   window.PKAuth = {
     async protect(onReady){
-      if(await validSession()){ addSearchBar(); onReady(); }
-      else { showGate(()=>{ addSearchBar(); onReady(); }); }
+      if(await validSession()){ onReady(); }
+      else { showGate(()=>{ onReady(); }); }
     },
     logout,
     token,
