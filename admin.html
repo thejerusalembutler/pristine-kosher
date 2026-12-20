@@ -295,6 +295,7 @@
         <button class="tabbtn" data-tab="messages">Messages</button>
         <button class="tabbtn" data-tab="calls">Calls</button>
         <button class="tabbtn" data-tab="money" id="moneyTab" style="display:none">Money</button>
+        <button class="tabbtn" data-tab="areas" id="areasTab">Areas <span class="badge zero" id="bAreas">0</span></button>
         <button class="a2create" id="createBooking">+ Create booking</button>
       </div>
     </div>
@@ -352,6 +353,26 @@ async function resolveAreas(){
     }catch(_){ /* best effort per row */ }
   }
   return todo.length;
+}
+// Pure: distinct cities among loaded jobs that still need an area assigned
+// (area_id null, has a city, and NOT already in the learned rules). Grouped
+// with a count, so you assign a city once rather than job-by-job.
+function unassignedCities(jobs, rules){
+  const by={};
+  for(const j of (jobs||[])){
+    if(j.area_id) continue;
+    const c=(j.city||'').trim(); if(!c) continue;
+    const k=cityKey(j.city,j.state);
+    if(rules[k]) continue;                  // already mapped -> resolveAreas handles it
+    if(!by[k]) by[k]={city:c, state:(j.state||'').trim(), count:0};
+    by[k].count++;
+  }
+  return Object.values(by).sort((a,b)=>b.count-a.count);
+}
+// Pure: loaded jobs with NO city at all (old imports) and no area — the
+// "Unknown location" group, assignable one at a time so none are lost.
+function noCityJobs(jobs){
+  return (jobs||[]).filter(j=>!j.area_id && !((j.city||'').trim()));
 }
 let tab='today', chip='all', asg='all', wf='', showDoneNoWorker=false, revFilter='unreviewed';
 let dateFrom='', dateTo='';   // Jobs-tab date range (service_date); empty = off   // asg: all|assigned|unassigned; wf: the top-bar worker lens — a worker id, or '' for all workers; applies to every tab
@@ -429,6 +450,10 @@ function renderBadges(){
   // Schedule badge counts filed jobs that need attention (fix request, money owed, or unreviewed change) within the lens.
   const nAttn=filedJobs.filter(j=>inLens(j.assigned_worker_id)&&(j.fix_request||owedOf(j)>0||hasUnreviewedRev(j.id))).length;
   const bS=$('#bSched'); if(bS){ bS.textContent=nAttn; bS.classList.toggle('zero',nAttn===0); }
+  // Areas badge = cities needing assignment + jobs with no city at all.
+  const allJobs=[...(openJobs||[]),...(filedJobs||[])];
+  const nArea=unassignedCities(allJobs,cityRules).length+noCityJobs(allJobs).length;
+  const bA=$('#bAreas'); if(bA){ bA.textContent=nArea; bA.classList.toggle('zero',nArea===0); }
 }
 // Keep the top-bar worker dropdown's options and selection in step with the loaded workers.
 function syncLens(){
@@ -2077,9 +2102,98 @@ function renderMoney(){
     </div>`;
 }
 
+// ---------------- Areas tab (self-learning service areas) ----------------
+// Create a new area (returns its id), or reuse an existing one by exact name.
+async function createArea(name){
+  name=(name||'').trim(); if(!name) return null;
+  const existing=serviceAreas.find(a=>a.name.toLowerCase()===name.toLowerCase());
+  if(existing) return existing.id;
+  const r=await fetch(`${SUPABASE_URL}/rest/v1/service_areas`,{method:'POST',headers:H({'Content-Type':'application/json',Prefer:'return=representation'}),body:JSON.stringify({name})});
+  const row=(await r.json().catch(()=>[]))[0];
+  if(row&&row.id){ serviceAreas.push(row); serviceAreas.sort((a,b)=>a.name.localeCompare(b.name)); return row.id; }
+  return null;
+}
+// Teach the system: map (city,state) -> area, save the rule, and back-fill
+// EVERY waiting booking for that city. Never asks about that city again.
+async function assignCityToArea(city, state, areaRef, isNewName){
+  const areaId = isNewName ? await createArea(areaRef) : areaRef;
+  if(!areaId) return;
+  // save the learned rule
+  await fetch(`${SUPABASE_URL}/rest/v1/area_city_rules`,{method:'POST',headers:H({'Content-Type':'application/json',Prefer:'return=minimal'}),body:JSON.stringify({city,state:state||null,area_id:areaId})}).catch(()=>{});
+  cityRules[cityKey(city,state)]=areaId;
+  // back-fill every loaded booking with this city/state (and persist each)
+  const k=cityKey(city,state);
+  const all=[...(openJobs||[]), ...(filedJobs||[])];
+  for(const j of all){
+    if(!j.area_id && cityKey(j.city,j.state)===k){
+      try{ await fetch(`${SUPABASE_URL}/rest/v1/bookings?id=eq.${encodeURIComponent(j.id)}`,{method:'PATCH',headers:H({'Content-Type':'application/json',Prefer:'return=minimal'}),body:JSON.stringify({area_id:areaId})}); j.area_id=areaId; }catch(_){}
+    }
+  }
+  renderAreas(); renderBadges();
+}
+// Assign ONE specific booking (used for the no-city "Unknown location" group).
+async function assignJobToArea(jobId, areaRef, isNewName){
+  const areaId = isNewName ? await createArea(areaRef) : areaRef;
+  if(!areaId) return;
+  try{ await fetch(`${SUPABASE_URL}/rest/v1/bookings?id=eq.${encodeURIComponent(jobId)}`,{method:'PATCH',headers:H({'Content-Type':'application/json',Prefer:'return=minimal'}),body:JSON.stringify({area_id:areaId})});
+    const j=(openJobs||[]).find(x=>x.id===jobId)||(filedJobs||[]).find(x=>x.id===jobId); if(j) j.area_id=areaId; }catch(_){}
+  renderAreas(); renderBadges();
+}
+function areaSelect(cls, data){
+  const opts=serviceAreas.map(a=>`<option value="${esc(a.id)}">${esc(a.name)}</option>`).join('');
+  return `<select class="${cls}" ${data}><option value="">Pick an area…</option>${opts}<option value="__new">＋ New area…</option></select>`;
+}
+function renderAreas(){
+  const all=[...(openJobs||[]), ...(filedJobs||[])];
+  const pending=unassignedCities(all, cityRules);
+  const noCity=noCityJobs(all);
+  // Cities to assign
+  const cityRows=pending.map(c=>`
+    <div class="a2row" style="cursor:default">
+      <div class="main"><div class="t">${esc(c.city)}${c.state?', '+esc(c.state):''}</div>
+        <div class="muted" style="font-size:12.5px">${c.count} job${c.count===1?'':'s'} waiting</div></div>
+      <div style="display:flex;gap:6px;align-items:center">
+        ${areaSelect('areaPick','data-city="'+esc(encodeURIComponent(c.city))+'" data-state="'+esc(encodeURIComponent(c.state||''))+'"')}
+        <input class="areaNew" placeholder="New area name" data-city="${esc(encodeURIComponent(c.city))}" data-state="${esc(encodeURIComponent(c.state||''))}" style="display:none;padding:7px 10px;border:1.5px solid var(--line);border-radius:8px;font-family:inherit;width:140px">
+        <button class="msgreply-btn areaAssign" data-city="${esc(encodeURIComponent(c.city))}" data-state="${esc(encodeURIComponent(c.state||''))}" style="padding:7px 12px">Assign</button>
+      </div>
+    </div>`).join('') || '<div class="muted" style="padding:10px 0">No new cities waiting — every job has an area. 🎉</div>';
+  // Unknown location (no city at all)
+  const noCityRows=noCity.length?noCity.map(j=>`
+    <div class="a2row" style="cursor:default">
+      <div class="main"><div class="t">${j.job_number?'#'+esc(j.job_number)+' ':''}${esc(j.customer_name||'(no name)')}</div>
+        <div class="muted" style="font-size:12.5px">${esc(j.address||'no address on file')}</div></div>
+      <div style="display:flex;gap:6px;align-items:center">
+        ${areaSelect('areaPickJob','data-job="'+esc(j.id)+'"')}
+        <input class="areaNewJob" placeholder="New area name" data-job="${esc(j.id)}" style="display:none;padding:7px 10px;border:1.5px solid var(--line);border-radius:8px;font-family:inherit;width:140px">
+        <button class="msgreply-btn areaAssignJob" data-job="${esc(j.id)}" style="padding:7px 12px">Assign</button>
+      </div>
+    </div>`).join(''):'';
+  // My areas (with the cities mapped to each)
+  const rulesByArea={}; Object.keys(cityRules).forEach(k=>{ const id=cityRules[k]; (rulesByArea[id]=rulesByArea[id]||[]).push(k.split('|')[0]); });
+  const areaRows=serviceAreas.length?serviceAreas.map(a=>`
+    <div class="a2row" style="cursor:default">
+      <div class="main"><div class="t">${esc(a.name)}</div>
+        <div class="muted" style="font-size:12.5px">${(rulesByArea[a.id]||[]).length?(rulesByArea[a.id]||[]).map(c=>esc(c)).join(', '):'no cities yet'}</div></div>
+    </div>`).join(''):'<div class="muted" style="padding:10px 0">No areas yet — assign a city below to create your first.</div>';
+  $('#view').innerHTML=`
+    <div class="panel" style="padding:14px;margin-bottom:12px">
+      <div class="h2" style="margin-top:0">Cities to assign <span class="muted" style="font-size:12px;font-weight:400">— assign a city once; every job from it sorts automatically after</span></div>
+      ${cityRows}
+      ${noCity.length?`<div class="h2" style="margin:16px 0 6px">Unknown location <span class="muted" style="font-size:12px;font-weight:400">— jobs with no city on file</span></div>${noCityRows}`:''}
+    </div>
+    <div class="panel" style="padding:14px">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap">
+        <div class="h2" style="margin:0">My areas</div>
+        <div style="display:flex;gap:6px"><input id="newAreaName" placeholder="New area, e.g. Lakewood" style="padding:7px 10px;border:1.5px solid var(--line);border-radius:8px;font-family:inherit"><button id="addAreaBtn" class="msgreply-btn" style="padding:7px 12px">Add</button></div>
+      </div>
+      ${areaRows}
+    </div>`;
+}
+
 function render(){
   document.querySelectorAll('#tabs .tabbtn').forEach(b=>b.classList.toggle('on',b.dataset.tab===tab));
-  if(tab==='today') renderToday(); else if(tab==='open') renderOpen(); else if(tab==='review') renderReview(); else if(tab==='workers') renderWorkers(); else if(tab==='customers') renderCustomers(); else if(tab==='messages') renderMessages(); else if(tab==='calls') renderCalls(); else if(tab==='money') renderMoney(); else renderToday();
+  if(tab==='today') renderToday(); else if(tab==='open') renderOpen(); else if(tab==='review') renderReview(); else if(tab==='workers') renderWorkers(); else if(tab==='customers') renderCustomers(); else if(tab==='messages') renderMessages(); else if(tab==='calls') renderCalls(); else if(tab==='money') renderMoney(); else if(tab==='areas') renderAreas(); else renderToday();
   if(loadFailed) $('#view').insertAdjacentHTML('afterbegin',`<div id="loadWarn" class="panel" style="border-color:var(--red);color:var(--red)"><b>Some information could not be loaded.</b> What you see may be incomplete — please reload the page. If it keeps happening, sign out and back in.${loadDiag.length?`<div style="margin-top:10px;font-family:monospace;font-size:12px;white-space:pre-wrap">DIAG:\n${loadDiag.map(x=>esc(x)).join('\n')}</div>`:''}</div>`);
 }
 $('#tabs').addEventListener('click',async e=>{
@@ -2089,6 +2203,25 @@ $('#tabs').addEventListener('click',async e=>{
 function openCreateBooking(){ pb=pbBlank(); renderPhoneBooking(); }
 $('#view').addEventListener('click',async e=>{
   const t=e.target.closest('button,a'); if(!t) return;
+  // --- Areas tab ---
+  if(t.id==='addAreaBtn'){ const nm=($('#newAreaName')&&$('#newAreaName').value||'').trim(); if(nm){ t.disabled=true; await createArea(nm); t.disabled=false; renderAreas(); } return; }
+  if(t.classList.contains('areaAssign')){
+    const city=decodeURIComponent(t.dataset.city), state=decodeURIComponent(t.dataset.state);
+    const row=t.closest('.a2row'); const sel=row&&row.querySelector('.areaPick'); const nw=row&&row.querySelector('.areaNew');
+    const val=sel?sel.value:''; if(!val){ return; }
+    t.disabled=true;
+    if(val==='__new'){ const name=(nw&&nw.value||'').trim(); if(name) await assignCityToArea(city,state,name,true); }
+    else await assignCityToArea(city,state,val,false);
+    return;
+  }
+  if(t.classList.contains('areaAssignJob')){
+    const jobId=t.dataset.job; const row=t.closest('.a2row'); const sel=row&&row.querySelector('.areaPickJob'); const nw=row&&row.querySelector('.areaNewJob');
+    const val=sel?sel.value:''; if(!val){ return; }
+    t.disabled=true;
+    if(val==='__new'){ const name=(nw&&nw.value||'').trim(); if(name) await assignJobToArea(jobId,name,true); }
+    else await assignJobToArea(jobId,val,false);
+    return;
+  }
   if(t.dataset.moneywin!==undefined){ moneyWin=t.dataset.moneywin; renderMoney(); return; }
   if(t.dataset.msgconv!==undefined){ msgSel=t.dataset.msgconv; renderMessages(); return; }
   if(t.dataset.msgsend!==undefined){ sendReply(); return; }
@@ -2190,6 +2323,9 @@ $('#importWorkiz').addEventListener('click',async()=>{
   alert(`Import complete.\n\nCustomers: ${totalCust}\nOrders: ${totalOrders}`);
 });
 $('#view').addEventListener('change',async e=>{
+  // Areas tab: show the "New area name" box only when "＋ New area…" is picked.
+  if(e.target.classList&&e.target.classList.contains('areaPick')){ const row=e.target.closest('.a2row'); const nw=row&&row.querySelector('.areaNew'); if(nw) nw.style.display=(e.target.value==='__new')?'':'none'; return; }
+  if(e.target.classList&&e.target.classList.contains('areaPickJob')){ const row=e.target.closest('.a2row'); const nw=row&&row.querySelector('.areaNewJob'); if(nw) nw.style.display=(e.target.value==='__new')?'':'none'; return; }
   if(e.target.id==='myRingOn'){ const cell=($('#myCell')&&$('#myCell').value||'').trim(); await saveMyPhone(cell, e.target.checked); return; }
   if(e.target.classList&&e.target.classList.contains('adminRing')){ const m=$('#adminRingMsg'); if(m)m.textContent='Updating…'; const ok=await setStaffRing(e.target.dataset.uid, e.target.checked); if(m)m.textContent=ok?'✓ Updated':'Could not update (admin only)'; return; }
   if(e.target.id==='showDone'){ showDoneNoWorker=e.target.checked; renderBadges(); render(); }
