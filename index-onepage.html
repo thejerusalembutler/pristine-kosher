@@ -447,12 +447,19 @@ function attachAddressAutocomplete(){
     if(typeof paintNav==='function') paintNav();
     // fetch coordinates for the chosen place
     try{
-      const res = await fetch(`https://places.googleapis.com/v1/places/${encodeURIComponent(it.id)}?fields=location,formattedAddress&sessionToken=${encodeURIComponent(_acToken)}`, {
+      const res = await fetch(`https://places.googleapis.com/v1/places/${encodeURIComponent(it.id)}?fields=location,formattedAddress,addressComponents&sessionToken=${encodeURIComponent(_acToken)}`, {
         headers:{ 'X-Goog-Api-Key': GMAPS_KEY }
       });
       const d = await res.json();
       if(d.formattedAddress){ state.address = d.formattedAddress; el.value = d.formattedAddress; }
       if(d.location){ state.lat = d.location.latitude; state.lng = d.location.longitude; }
+      // Pull city + state out of Google's address parts so each booking is
+      // tagged with a location (used by our own service-area system).
+      for(const c of (d.addressComponents||[])){
+        const types = c.types||[];
+        if(types.includes('locality')) state.city = c.longText||c.shortText||'';
+        else if(types.includes('administrative_area_level_1')) state.state_code = c.shortText||c.longText||'';
+      }
     }catch(_){ /* coords are a bonus; address is already set */ }
     _newAcToken();   // start a fresh session for the next address
     if(typeof paintNav==='function') paintNav();
@@ -482,6 +489,8 @@ function buildBookingRecord(){
     phone: state.phone,
     email: state.email,
     address: state.address,
+    city: state.city || null,
+    state: state.state_code || null,
     market: state.market,
     base: state.base,
     size: state.size==='medium' ? 'standard' : state.size,   // the back end (worker page, Workiz) calls the middle size "standard"
