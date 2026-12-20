@@ -69,8 +69,19 @@ const H=()=>({apikey:SUPABASE_KEY,Authorization:`Bearer ${localStorage.getItem("
 let emails=[];
 
 async function loadAudience(){
-  const r=await fetch(`${SUPABASE_URL}/rest/v1/customers?select=email&email=not.is.null`,{headers:H()});
-  const rows=r.ok?await r.json():[];
+  // Page through ALL customers. Supabase caps a single response at ~1000 rows,
+  // so without paging a list bigger than 1000 would be silently truncated
+  // (that was the "only 642" bug). We fetch 1000 at a time until a short page.
+  const PAGE=1000; let offset=0, rows=[];
+  for(;;){
+    const r=await fetch(`${SUPABASE_URL}/rest/v1/customers?select=email&email=not.is.null&order=id.asc`,
+      {headers:{...H(),Range:`${offset}-${offset+PAGE-1}`,'Range-Unit':'items'}});
+    if(!r.ok) break;
+    const batch=await r.json();
+    rows=rows.concat(batch);
+    if(batch.length<PAGE) break;   // last page reached
+    offset+=PAGE;
+  }
   emails=[...new Set(rows.map(x=>(x.email||'').trim()).filter(e=>/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e)))];
   $('#count').textContent=emails.length;
 }
