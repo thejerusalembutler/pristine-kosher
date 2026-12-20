@@ -951,7 +951,7 @@ function pbPrice(b,d){
   return t;
 }
 let pb=null;
-function pbBlank(){ return {customer_id:null,customer_name:'',phone:'',email:'',address:'',base:'counters',size:'medium',sink_count:1,island:'',island_count:1,addons:[],date:'',notes:'',discount:0,last_price:null,last_date:null}; }
+function pbBlank(){ return {customer_id:null,customer_name:'',phone:'',email:'',address:'',city:'',state:'',base:'counters',size:'medium',sink_count:1,island:'',island_count:1,addons:[],date:'',notes:'',discount:0,last_price:null,last_date:null}; }
 // Final price = calculated price minus the dollar discount, never below 0.
 function pbFinal(b,d){ return Math.max(0, pbPrice(b,d) - (Number(b.discount)||0)); }
 function renderPhoneBooking(){
@@ -986,6 +986,10 @@ function renderPhoneBooking(){
         <input data-pbf="phone" value="${esc(pb.phone)}" placeholder="Phone" style="padding:9px 12px;border:1.5px solid var(--line);border-radius:9px;font-family:inherit">
         <input data-pbf="email" value="${esc(pb.email)}" placeholder="Email (needed to send the deposit link)" style="padding:9px 12px;border:1.5px solid var(--line);border-radius:9px;font-family:inherit">
         <input data-pbf="address" value="${esc(pb.address)}" placeholder="Address" style="padding:9px 12px;border:1.5px solid var(--line);border-radius:9px;font-family:inherit">
+        <div style="display:flex;gap:8px">
+          <input data-pbf="city" value="${esc(pb.city||'')}" placeholder="City" style="flex:1;padding:9px 12px;border:1.5px solid var(--line);border-radius:9px;font-family:inherit">
+          <input data-pbf="state" value="${esc(pb.state||'')}" placeholder="State" maxlength="2" style="width:70px;padding:9px 12px;border:1.5px solid var(--line);border-radius:9px;font-family:inherit;text-transform:uppercase">
+        </div>
       </div>
       <label class="muted" style="font-size:13px">Kashering date</label>
       <input type="date" data-pbf="date" value="${esc(pb.date)}" style="width:100%;padding:9px 12px;border:1.5px solid var(--line);border-radius:9px;font-family:inherit;margin-bottom:6px">
@@ -1071,6 +1075,7 @@ async function pbSubmit(){
   const est=pbPrice(pb,pb.date);
   const rec={
     customer_name:pb.customer_name, phone:pb.phone||'', email:pb.email, address:pb.address||'',
+    city:pb.city||null, state:pb.state||null,
     base:pb.base, size:pb.base==='counters'?pb.size:null, sink_count:pb.base==='sinks'?pb.sink_count:null,
     island:(pb.base==='counters'&&pbIsPesach(pb.date))?pb.island||null:null,
     island_count:pb.island?pb.island_count:null,
