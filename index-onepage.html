@@ -316,7 +316,11 @@
     .estimate .lbl,.estimate .hint{display:none}
     .estimate .amt{font-size:18px}
     .topbar,.nav,.panel{padding-left:20px;padding-right:20px}
-    .opts.three,.opts.two{grid-template-columns:1fr}
+    /* Stack size / kitchen / island option cards one per row on phones. Must
+       match the .block .opts specificity (set further up) or that more-specific
+       rule keeps the 2–3 column grid and the cards stay cramped on mobile. */
+    .opts.three,.opts.two,
+    .block .opts.three,.block .opts.two{grid-template-columns:1fr}
     .row2{grid-template-columns:1fr}
   }
 </style>
