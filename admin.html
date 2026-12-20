@@ -1689,6 +1689,13 @@ function renderJobDrawer(){
       <button class="dbtn ghost" id="jeSaveBasics">Save date/time & customer</button>
       <div class="dmsg muted" id="jeBasicsMsg"></div>
 
+      ${je.completed
+        ? `<div class="dsec">Status</div><div class="muted" style="font-size:13px">✓ This job is marked done${je.completed_at?` on ${esc(dlabel((''+je.completed_at).slice(0,10)))}`:''}. The customer gets a review request automatically.</div>`
+        : `<div class="dsec">Mark done (office)</div>
+           <div class="muted" style="font-size:12.5px;margin-bottom:8px">Use this only if the office completed this job with no worker. It closes the job and sends the customer a review request ~30 min later, just like when a worker files it.</div>
+           <button class="dbtn" id="jeMarkDone">✓ Mark this job done</button>
+           <div class="dmsg muted" id="jeDoneMsg"></div>`}
+
       <div class="dsec">Danger zone</div>
       <button class="dbtn danger" id="jeDelete">Delete this job</button>
       <div class="dmsg muted" id="jeDelMsg"></div>
@@ -1737,6 +1744,20 @@ async function jePatch(payload, msgEl){
     if(dateChanged||timeChanged){ maybeNotifyJobChanged(je.id); }
     return true;
   }catch(e){ if(msgEl){ msgEl.textContent='Could not reach the server. Check your connection.'; msgEl.style.color='var(--red)'; } return false; }
+}
+// Office "mark done" for a job with no worker. Sets completed/completed_at/status
+// so the job closes AND the existing review-request cron texts the customer
+// ~30 min later (that cron keys off completed=true + completed_at, not workers).
+async function jeMarkDone(btn){
+  const who=je.customer_name||'this job';
+  if(!confirm(`Mark the job for ${who} as done?\n\nUse this only if the OFFICE completed it (no worker).\nIt closes the job and sends the customer a review request about 30 minutes later.`)) return;
+  if(btn){ btn.disabled=true; btn.textContent='Marking done…'; }
+  const payload={ completed:true, completed_at:new Date().toISOString(), status:'done' };
+  const ok=await jePatch(payload, $('#jeDoneMsg'));
+  if(!ok){ if(btn){ btn.disabled=false; btn.textContent='✓ Mark this job done'; } return; }
+  // keep the open drawer object in step so the status note flips immediately
+  Object.assign(je, payload);
+  renderJobDrawer(); renderBadges(); refreshListsSilently();
 }
 // Ask the secretary whether to text the customer about the new date/time, then
 // send via the send-sms "changed" action (logs to the customer's message history).
@@ -2610,6 +2631,7 @@ $('#drawer').addEventListener('click',async e=>{
   if(!je) return;
   if(t.id==='jeSaveItems'){ t.disabled=true; await jePatch(jobItemsPayload(je), $('#jeItemsMsg')); t.disabled=false; refreshListsSilently(); }
   else if(t.id==='jeSaveBasics'){ t.disabled=true; await jePatch(jobBasicsPayload(je), $('#jeBasicsMsg')); t.disabled=false; refreshListsSilently(); }
+  else if(t.id==='jeMarkDone'){ jeMarkDone(t); }
   else if(t.id==='jeDelete'){ jeDelete(); }
   else if(t.id==='jeRecGo'){ jeRecordPayment(t); }
   else if(t.id==='jeInvoice'){ jeEmailInvoice(t); }
