@@ -494,6 +494,12 @@ async function loadJobs(){
   if(jobs.length){
     const rr=await fetch(`${SUPABASE_URL}/rest/v1/job_revisions?select=*&booking_id=in.(${jobs.map(j=>j.id).join(',')})&order=created_at.asc`,{headers:H()});
     (rr.ok?await rr.json():[]).forEach(x=>(revs[x.booking_id]=revs[x.booking_id]||[]).push(x));
+    // Office notes shared with the worker (RLS already limits to worker_visible + their jobs).
+    try{
+      const nr=await fetch(`${SUPABASE_URL}/rest/v1/notes?select=booking_id,created_at,body&booking_id=in.(${jobs.map(j=>j.id).join(',')})&order=created_at.desc`,{headers:H()});
+      const byJob={}; (nr.ok?await nr.json():[]).forEach(n=>(byJob[n.booking_id]=byJob[n.booking_id]||[]).push(n));
+      jobs.forEach(j=>{ j._officeNotes=byJob[j.id]||[]; });
+    }catch(_){}
   }
   if(idx>=jobs.length) idx=Math.max(0,jobs.length-1);
   render();
@@ -558,6 +564,17 @@ function reconcileScope(j,f){
 // Scope section. While SCOPE_CHECKLIST_ENABLED is false we render a READ-ONLY
 // reference — NO checkboxes — so nothing implies a saved completion the backend
 // ignores. When enabled (after the race-safe path ships) it becomes a checklist.
+// Notes the office chose to share with the assigned worker for this job.
+function notesHtml(j){
+  const ns=j._officeNotes||[]; if(!ns.length) return '';
+  return `<div class="scopebox" style="border:1px solid var(--line,#dde);border-radius:8px;padding:8px 10px;margin-top:12px;background:#fffdf5">
+    <div class="paylabel" style="margin-top:0">📝 Notes from the office</div>
+    ${ns.map(n=>{
+      const dt=n.created_at?new Date(n.created_at).toLocaleDateString('en-US',{month:'short',day:'numeric'}):'';
+      return `<div style="padding:4px 0;border-top:1px solid var(--line,#eee);font-size:13px;white-space:pre-wrap">${esc(n.body)}<span style="color:var(--muted,#889);font-size:11px"> · ${dt}</span></div>`;
+    }).join('')}
+  </div>`;
+}
 function scopeHtml(j,f){
   const entries=parseScopeLines(j.work_scope);
   if(!SCOPE_CHECKLIST_ENABLED){
@@ -640,6 +657,7 @@ function openCardHtml(j){
       <div class="checklist">${its.current.map(it=>itemRowHtml(j,it,f)).join('')}</div>
       ${removedHtml(its)}${addBoxHtml(j,its)}
       ${scopeHtml(j,f)}
+      ${notesHtml(j)}
       <textarea class="extra" data-f="extra" placeholder="Anything extra you did on-site…" rows="2">${esc(f.extra)}</textarea>
 
       <div class="paylabel" style="margin-top:14px">Time & money</div>

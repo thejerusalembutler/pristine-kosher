@@ -1420,6 +1420,65 @@ function openJobForCustomer(custId){
   });
   renderPhoneBooking();
 }
+/* ---------- Notes (running log on customers and jobs) ---------- */
+// scope = {customer_id} or {booking_id}. allowWorker: show the "share with worker"
+// checkbox (jobs only). Renders into containerEl and loads the log.
+function notesSectionHtml(key, allowWorker){
+  return `<div class="notesWrap" data-noteskey="${esc(key)}" style="margin-top:12px;border-top:1px solid var(--line);padding-top:10px">
+    <div style="font-weight:700;font-size:13.5px;margin-bottom:6px">📝 Notes</div>
+    <div class="notesList" style="margin-bottom:8px"><span class="muted" style="font-size:12.5px">Loading…</span></div>
+    <textarea class="noteBody" rows="2" placeholder="Add a note…" style="width:100%;padding:8px 10px;border:1.5px solid var(--line);border-radius:8px;font-family:inherit;font-size:13px;box-sizing:border-box;resize:vertical"></textarea>
+    <div style="display:flex;align-items:center;gap:10px;margin-top:6px;flex-wrap:wrap">
+      ${allowWorker?`<label class="opt" style="display:flex;align-items:center;gap:6px;font-size:12.5px;cursor:pointer;margin:0"><input type="checkbox" class="noteWorker" style="width:15px;height:15px"> 👷 Show to assigned worker</label>`:''}
+      <button class="chip noteAdd" style="padding:5px 12px">Add note</button>
+      <span class="noteMsg muted" style="font-size:12px"></span>
+    </div>
+  </div>`;
+}
+async function loadNotesInto(wrap){
+  const key=wrap.dataset.noteskey; const [field,val]=key.split(':');
+  const list=wrap.querySelector('.notesList'); if(!list) return;
+  let rows=[];
+  try{
+    const r=await fetch(`${SUPABASE_URL}/rest/v1/notes?${field}=eq.${val}&select=id,created_at,author_email,body,worker_visible&order=created_at.desc`,{headers:H()});
+    rows=await r.json().catch(()=>[]);
+  }catch(e){ list.innerHTML='<span class="muted" style="font-size:12.5px">Could not load notes.</span>'; return; }
+  if(!Array.isArray(rows)||!rows.length){ list.innerHTML='<span class="muted" style="font-size:12.5px">No notes yet.</span>'; return; }
+  list.innerHTML=rows.map(n=>{
+    const dt=n.created_at?new Date(n.created_at).toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric',hour:'numeric',minute:'2-digit'}):'';
+    const who=n.author_email?esc(n.author_email.split('@')[0]):'office';
+    return `<div style="padding:6px 0;border-bottom:1px solid var(--line)">
+      <div style="font-size:13px;white-space:pre-wrap">${esc(n.body)}</div>
+      <div class="muted" style="font-size:11.5px;margin-top:2px;display:flex;gap:8px;align-items:center">
+        <span>${dt} · ${who}</span>${n.worker_visible?'<span>👷 shared</span>':''}
+        <button class="noteDel" data-noteid="${esc(n.id)}" style="border:none;background:none;color:var(--red);cursor:pointer;font-size:11.5px;padding:0">delete</button>
+      </div></div>`;
+  }).join('');
+}
+async function addNoteFrom(wrap){
+  const key=wrap.dataset.noteskey; const [field,val]=key.split(':');
+  const ta=wrap.querySelector('.noteBody'), msg=wrap.querySelector('.noteMsg');
+  const wk=wrap.querySelector('.noteWorker');
+  const body=(ta&&ta.value||'').trim();
+  if(!body){ if(msg){ msg.textContent='Type a note first.'; } return; }
+  const rec={ body, author_email:staffEmail||null, worker_visible:!!(wk&&wk.checked) };
+  rec[field]=val;
+  if(msg){ msg.textContent='Saving…'; }
+  try{
+    const r=await fetch(`${SUPABASE_URL}/rest/v1/notes`,{method:'POST',headers:H({'Content-Type':'application/json',Prefer:'return=minimal'}),body:JSON.stringify(rec)});
+    if(!r.ok){ if(msg){ msg.textContent='Could not save.'; } return; }
+  }catch(e){ if(msg){ msg.textContent='Could not reach the server.'; } return; }
+  if(ta) ta.value=''; if(wk) wk.checked=false; if(msg) msg.textContent='';
+  loadNotesInto(wrap);
+}
+async function deleteNote(id, wrap){
+  if(!confirm('Delete this note?')) return;
+  try{
+    const r=await fetch(`${SUPABASE_URL}/rest/v1/notes?id=eq.${id}`,{method:'DELETE',headers:H({Prefer:'return=minimal'})});
+    if(!r.ok){ alert('Could not delete the note.'); return; }
+  }catch(e){ alert('Could not reach the server.'); return; }
+  if(wrap) loadNotesInto(wrap);
+}
 async function toggleCustomerOrders(id){
   const box=document.getElementById('orders-'+id); if(!box) return;
   if(box.style.display!=='none'){ box.style.display='none'; return; }
@@ -1475,8 +1534,9 @@ async function toggleCustomerOrders(id){
     <input id="sec-${esc(id)}" type="email" value="${esc(cust.secondary_email||'')}" placeholder="optional" style="flex:1;min-width:160px;padding:6px 9px;border:1.5px solid var(--line);border-radius:7px;font-size:13px;font-family:inherit">
     <button class="chip" data-save-sec="${esc(id)}" style="padding:4px 10px;font-size:12px">Save</button>
     <span class="secmsg muted" style="font-size:11.5px"></span></div>`;
-  box.innerHTML=actionBar+infoBox+ordersHtml+secBox+`<div id="paylog-${esc(id)}" style="margin-top:10px"><span class="muted">Loading payments…</span></div>`;
+  box.innerHTML=actionBar+infoBox+ordersHtml+secBox+`<div id="paylog-${esc(id)}" style="margin-top:10px"><span class="muted">Loading payments…</span></div>`+notesSectionHtml('customer_id:'+id, false);
   loadCustomerPayments(id);
+  const nw=box.querySelector('.notesWrap'); if(nw) loadNotesInto(nw);
 }
 
 // Save a customer's secondary email.
@@ -1811,11 +1871,14 @@ function renderJobDrawer(){
            <button class="dbtn" id="jeMarkDone">✓ Mark this job done</button>
            <div class="dmsg muted" id="jeDoneMsg"></div>`}
 
+      ${notesSectionHtml('booking_id:'+je.id, true)}
+
       <div class="dsec">Danger zone</div>
       <button class="dbtn danger" id="jeDelete">Delete this job</button>
       <div class="dmsg muted" id="jeDelMsg"></div>
     </div>`;
   jeLoadPayments();
+  const nw=$('#drawer .notesWrap'); if(nw) loadNotesInto(nw);
 }
 // Build the exact bookings columns to PATCH for date/time + customer, dropping undefined.
 function jobBasicsPayload(j){
@@ -2622,6 +2685,8 @@ $('#view').addEventListener('click',async e=>{
   else if(t.dataset.recGo){ recordCollect(t.dataset.recGo, t); }
   else if(t.dataset.resendPay!==undefined){ resendReceipt(t); }
   else if(t.dataset.newjobcust){ e.preventDefault(); e.stopPropagation(); openJobForCustomer(t.dataset.newjobcust); }
+  else if(t.classList.contains('noteAdd')){ e.preventDefault(); e.stopPropagation(); const w=t.closest('.notesWrap'); if(w) addNoteFrom(w); }
+  else if(t.dataset.noteid){ e.preventDefault(); e.stopPropagation(); deleteNote(t.dataset.noteid, t.closest('.notesWrap')); }
   else if(t.dataset.saveSec){ saveSecondaryEmail(t.dataset.saveSec); }
   else if(t.dataset.clearfix){ clearFix(t.dataset.clearfix, t); }
   else if(t.dataset.sv){ schedView=t.dataset.sv; drawSched(); }
@@ -2750,6 +2815,8 @@ $('#drawer').addEventListener('click',async e=>{
   else if(t.id==='jeSaveBasics'){ t.disabled=true; await jePatch(jobBasicsPayload(je), $('#jeBasicsMsg')); t.disabled=false; refreshListsSilently(); }
   else if(t.id==='jeMarkDone'){ jeMarkDone(t); }
   else if(t.id==='jeDelete'){ jeDelete(); }
+  else if(t.classList.contains('noteAdd')){ const w=t.closest('.notesWrap'); if(w) addNoteFrom(w); }
+  else if(t.dataset.noteid){ deleteNote(t.dataset.noteid, t.closest('.notesWrap')); }
   else if(t.id==='jeRecGo'){ jeRecordPayment(t); }
   else if(t.id==='jeInvoice'){ jeEmailInvoice(t); }
   else if(t.dataset.jeRefund){ jeRefund(t); }
