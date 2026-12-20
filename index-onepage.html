@@ -612,6 +612,45 @@ let state = blank();
 // If someone arrives via a referral link (…?ref=CODE), pre-fill the code so it's
 // ready on the details step. It still gets validated server-side when they reach it.
 try{ const _ref=new URLSearchParams(location.search).get('ref'); if(_ref) state.refCode=_ref.toUpperCase(); }catch(_){}
+
+// ---- Lead capture: give this session a lead id, and (for staff reopening a
+// saved lead) prefill from URL params. Finishing the booking converts the lead.
+try{
+  const _qs = new URLSearchParams(location.search);
+  const _lead = _qs.get('lead');
+  state.leadId = _lead || (crypto.randomUUID ? crypto.randomUUID() : 'L'+Date.now()+Math.random().toString(36).slice(2));
+  if(_lead){
+    ['name','phone','email','address','notes'].forEach(k=>{ const v=_qs.get(k); if(v) state[k]=v; });
+    const _m=_qs.get('market'); if(_m) state.market=_m;
+  }
+}catch(_){ state.leadId = 'L'+Date.now(); }
+
+// Save (or update) this lead server-side, fire-and-forget. Only saves when there's
+// a phone or email to follow up on; never blocks the booking. status optional.
+function saveLead(status, bookingId){
+  try{
+    if(!state.leadId) return;
+    if(!state.phone && !state.email && status!=='converted') return;
+    const payload = {
+      lead_id: state.leadId, name: state.name, phone: state.phone, email: state.email,
+      address: state.address, market: state.market, size: state.size,
+      requested_date: state.date, notes: state.notes, last_step: (STEPS[step]&&STEPS[step].id)||'',
+      source: 'website'
+    };
+    if(status) payload.status = status;
+    if(bookingId) payload.booking_id = bookingId;
+    const url = `${SUPABASE_URL}/functions/v1/capture-lead`;
+    const body = JSON.stringify(payload);
+    if(status==='converted' && navigator.sendBeacon){ navigator.sendBeacon(url, new Blob([body],{type:'application/json'})); return; }
+    fetch(url,{method:'POST',headers:{apikey:SUPABASE_KEY,Authorization:`Bearer ${SUPABASE_KEY}`,'Content-Type':'application/json'},body,keepalive:true}).catch(()=>{});
+  }catch(_){}
+}
+let _leadTimer=null;
+function saveLeadDebounced(){ clearTimeout(_leadTimer); _leadTimer=setTimeout(()=>saveLead(), 1500); }
+// Best-effort save if they leave the page mid-booking.
+document.addEventListener('visibilitychange', ()=>{ if(document.visibilityState==='hidden' && !done) saveLead(); });
+window.addEventListener('pagehide', ()=>{ if(!done) saveLead(); });
+
 let step = 0, done = false;
 
 /* ---------------- Dynamic step list ---------------- */
@@ -1410,7 +1449,7 @@ function bindStep(){
   attachAddressAutocomplete();   // Google address dropdown on the address field
   slot.querySelectorAll('[data-goto]').forEach(b=>b.addEventListener('click',()=>{ jumpTo(b.dataset.goto); }));
 }
-function bindField(sel,key){const el=slot.querySelector(sel); if(el) el.addEventListener('input',e=>{state[key]=e.target.value; el.closest('.field')?.classList.remove('invalid'); paintNav();});}
+function bindField(sel,key){const el=slot.querySelector(sel); if(el) el.addEventListener('input',e=>{state[key]=e.target.value; el.closest('.field')?.classList.remove('invalid'); paintNav(); if(key==='phone'||key==='email'||key==='name') saveLeadDebounced();});}
 function jumpTo(id){ const i=STEPS.findIndex(x=>x.id===id); if(i>-1){ step=i; render(); } }
 
 function stepValid(){
@@ -1487,6 +1526,9 @@ async function handlePayment(){
     // success!
     // Analytics: booking completed (GA4). Lets us measure the start→finish funnel.
     try{ if(window.gtag) gtag('event','booking_submitted',{market:state.market||'',value:100,currency:'USD'}); }catch(_){}
+    // Lead recovery: this session's lead (if any) is now a real booking → convert it
+    // so it drops out of the admin "open leads" list automatically.
+    saveLead('converted', bookingId);
     state._last4 = data.last4;
     // if a valid referral code was entered, record it as PENDING (staff approve → $20 applies).
     // (Now that the booking exists.)
