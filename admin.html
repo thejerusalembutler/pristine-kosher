@@ -1235,7 +1235,7 @@ async function pbSubmit(){
     island_count:pb.island?pb.island_count:null,
     addons:pbIsPesach(pb.date)?pb.addons:[], service_date:pb.date, estimate:est, notes:pb.notes||'',
     discount_type:(Number(pb.discount)>0)?'amount':null, discount_value:(Number(pb.discount)>0)?Number(pb.discount):null,
-    status:'new', source:'phone'
+    status:'new', source:'phone', customer_id:pb.customer_id||null
   };
   // 1) create the booking
   let ins; try{
@@ -1410,24 +1410,54 @@ async function saveNewCustomer(close){
   alert(`✓ Saved ${name}${alsoLead?' (also added as a lead to follow up).':'.'}`);
 }
 
+// Open the phone-booking flow pre-filled from a known customer, so the new job
+// links back to them (pbSubmit saves pb.customer_id onto the booking).
+function openJobForCustomer(custId){
+  const c=(custCache||[]).find(x=>x.id===custId); if(!c){ alert('Customer not found — reload and try again.'); return; }
+  pb=Object.assign(pbBlank(), {
+    customer_id:c.id, customer_name:c.full_name||'', phone:c.phone||'',
+    email:c.email||'', address:c.address||'', city:c.city||'', state:c.state||''
+  });
+  renderPhoneBooking();
+}
 async function toggleCustomerOrders(id){
   const box=document.getElementById('orders-'+id); if(!box) return;
   if(box.style.display!=='none'){ box.style.display='none'; return; }
   box.style.display='block';
   if(box.dataset.loaded){ return; }
-  box.innerHTML=`<span class="muted">Loading orders…</span>`;
-  const r=await fetch(`${SUPABASE_URL}/rest/v1/customer_orders?customer_id=eq.${id}&select=scheduled,total,line_items&order=scheduled.desc`,{headers:H()});
-  const orders=await r.json().catch(()=>[]);
+  box.innerHTML=`<span class="muted">Loading jobs…</span>`;
+  // Pull BOTH sources: imported Workiz history (customer_orders) AND the
+  // customer's own bookings in our system — then merge newest-first, de-duped.
+  const [ordersR, bookingsR] = await Promise.all([
+    fetch(`${SUPABASE_URL}/rest/v1/customer_orders?customer_id=eq.${id}&select=scheduled,total,line_items,workiz_job_id&order=scheduled.desc`,{headers:H()}).then(r=>r.json()).catch(()=>[]),
+    fetch(`${SUPABASE_URL}/rest/v1/bookings?customer_id=eq.${id}&select=id,service_date,estimate,status,base,size,sink_count,workiz_job_id&order=service_date.desc`,{headers:H()}).then(r=>r.json()).catch(()=>[])
+  ]);
+  const orders=Array.isArray(ordersR)?ordersR:[], bookings=Array.isArray(bookingsR)?bookingsR:[];
   box.dataset.loaded='1';
-  if(!orders.length){ box.innerHTML=`<span class="muted">No past orders on file.</span>`; return; }
-  const ordersHtml=orders.map(o=>{
+  // Normalize both into a common shape: {date, total, items, kind}
+  const dkey=d=>(''+(d||'')).slice(0,10);  // YYYY-MM-DD for date-based de-dup
+  const bookingKeys=new Set(), bookingDateTotal=new Set();
+  bookings.forEach(b=>{ if(b.workiz_job_id) bookingKeys.add(b.workiz_job_id); bookingDateTotal.add(dkey(b.service_date)+'|'+Math.round(Number(b.estimate)||0)); });
+  const rows=[];
+  bookings.forEach(b=>{
+    const label=({counters:'Countertops',sinks:'Sink'+((Number(b.sink_count)||1)>1?'s':'')}[b.base]||b.base||'Job')+(b.size?' · '+b.size:'');
+    rows.push({ date:b.service_date, total:Number(b.estimate)||0, items:label, kind:'ours', status:b.status });
+  });
+  orders.forEach(o=>{
+    // skip an imported order that is the same job as one of our bookings
+    if(o.workiz_job_id && bookingKeys.has(o.workiz_job_id)) return;
+    if(bookingDateTotal.has(dkey(o.scheduled)+'|'+Math.round(Number(o.total)||0))) return;
     const items=Array.isArray(o.line_items)&&o.line_items.length
-      ? o.line_items.map(li=>`${esc(li.name||'item')}${li.quantity>1?' ×'+li.quantity:''}`).join(', ')
-      : '—';
-    const dt=o.scheduled?new Date(o.scheduled).toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'}):'—';
+      ? o.line_items.map(li=>`${li.name||'item'}${li.quantity>1?' ×'+li.quantity:''}`).join(', ') : '—';
+    rows.push({ date:o.scheduled, total:Number(o.total)||0, items, kind:'workiz' });
+  });
+  rows.sort((a,b)=>(''+(b.date||'')).localeCompare(''+(a.date||'')));
+  const ordersHtml=!rows.length?`<div class="muted" style="padding:6px 0">No jobs on file yet.</div>`:rows.map(o=>{
+    const dt=o.date?new Date((''+o.date).length===10?o.date+'T00:00:00':o.date).toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'}):'—';
+    const tag=o.kind==='ours'?`<span class="pill" style="font-size:10.5px">${esc(o.status||'booked')}</span>`:'';
     return `<div style="padding:6px 0;border-bottom:1px solid var(--line)">
-      <div style="font-size:13px"><b>${dt}</b>${o.total?` · $${Math.round(o.total)}`:''}</div>
-      <div class="muted" style="font-size:12.5px">${items}</div></div>`;
+      <div style="font-size:13px"><b>${dt}</b>${o.total?` · $${Math.round(o.total)}`:''} ${tag}</div>
+      <div class="muted" style="font-size:12.5px">${esc(o.items)}</div></div>`;
   }).join('');
   const cust=(custCache||[]).find(c=>c.id===id)||{};
   const fullAddr=[cust.address,[cust.city,cust.state].filter(Boolean).join(', ')].filter(Boolean).join(', ');
@@ -1438,7 +1468,8 @@ async function toggleCustomerOrders(id){
     ${infoRow('Email',cust.email)}
     ${infoRow('Address',fullAddr)}
   </div>`;
-  const actionBar=cust.phone?`<div style="margin:2px 0 10px">${contactButtons(cust.phone, cust.full_name)}</div>`:'';
+  const newJobBtn=`<button class="chip" data-newjobcust="${esc(id)}" style="background:var(--teal);color:#fff;border-color:var(--teal);padding:5px 12px">+ New job</button>`;
+  const actionBar=`<div style="margin:2px 0 10px;display:flex;gap:6px;align-items:center;flex-wrap:wrap">${cust.phone?contactButtons(cust.phone, cust.full_name):''}${newJobBtn}</div>`;
   const secBox=`<div style="margin-top:10px;display:flex;align-items:center;gap:8px;flex-wrap:wrap">
     <label style="font-size:12.5px;color:var(--muted)">2nd email (CC on receipts)</label>
     <input id="sec-${esc(id)}" type="email" value="${esc(cust.secondary_email||'')}" placeholder="optional" style="flex:1;min-width:160px;padding:6px 9px;border:1.5px solid var(--line);border-radius:7px;font-size:13px;font-family:inherit">
@@ -2590,6 +2621,7 @@ $('#view').addEventListener('click',async e=>{
   else if(t.dataset.reviewed){ markReviewed(t.dataset.reviewed); }
   else if(t.dataset.recGo){ recordCollect(t.dataset.recGo, t); }
   else if(t.dataset.resendPay!==undefined){ resendReceipt(t); }
+  else if(t.dataset.newjobcust){ e.preventDefault(); e.stopPropagation(); openJobForCustomer(t.dataset.newjobcust); }
   else if(t.dataset.saveSec){ saveSecondaryEmail(t.dataset.saveSec); }
   else if(t.dataset.clearfix){ clearFix(t.dataset.clearfix, t); }
   else if(t.dataset.sv){ schedView=t.dataset.sv; drawSched(); }
