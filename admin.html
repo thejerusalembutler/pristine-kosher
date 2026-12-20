@@ -328,6 +328,31 @@ let markets=[], marketsById={}, workerMarkets={}, loginStatuses={};   // markets
 let serviceAreas=[], cityRules={};   // our service areas + learned {cityKey: area_id} map
 function areaName(id){ const a=serviceAreas.find(x=>x.id===id); return a?a.name:''; }
 function cityKey(c,s){ return (String(c||'').trim().toLowerCase())+'|'+(String(s||'').trim().toLowerCase()); }
+// Pure: which loaded bookings (area_id still null, city known & mapped) should
+// get which area. Returns [{id, area_id}]. No side effects — easy to test.
+function areaMatches(jobs, rules){
+  const out=[];
+  for(const j of (jobs||[])){
+    if(j.area_id) continue;                 // already assigned
+    if(!j.city) continue;                   // no city -> goes to the "unknown" queue, not here
+    const a=rules[cityKey(j.city,j.state)];
+    if(a) out.push({id:j.id, area_id:a});
+  }
+  return out;
+}
+// Fill area_id on any loaded booking whose city is already mapped, and persist it.
+async function resolveAreas(){
+  const todo=areaMatches([...(openJobs||[]), ...(filedJobs||[])], cityRules);
+  for(const m of todo){
+    try{
+      await fetch(`${SUPABASE_URL}/rest/v1/bookings?id=eq.${encodeURIComponent(m.id)}`,
+        {method:'PATCH',headers:H({'Content-Type':'application/json',Prefer:'return=minimal'}),body:JSON.stringify({area_id:m.area_id})});
+      const live=(openJobs||[]).find(j=>j.id===m.id)||(filedJobs||[]).find(j=>j.id===m.id);
+      if(live) live.area_id=m.area_id;
+    }catch(_){ /* best effort per row */ }
+  }
+  return todo.length;
+}
 let tab='today', chip='all', asg='all', wf='', showDoneNoWorker=false, revFilter='unreviewed';
 let dateFrom='', dateTo='';   // Jobs-tab date range (service_date); empty = off   // asg: all|assigned|unassigned; wf: the top-bar worker lens — a worker id, or '' for all workers; applies to every tab
 let locQuery='';          // location search text (open jobs)
@@ -387,6 +412,7 @@ async function loadAll(){
   for(let i=0;i<ids.length;i+=40){   // small batches: one huge list would make the web address too long
     (await get(`bookings?select=id,customer_name,job_number,service_date&id=in.(${ids.slice(i,i+40).join(',')})`)).forEach(b=>revBooking[b.id]=b);
   }
+  await resolveAreas();   // auto-fill area_id for jobs whose city is already mapped
   renderBadges();
 }
 function renderBadges(){
