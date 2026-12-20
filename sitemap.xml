@@ -9,6 +9,18 @@
     <priority>0.9</priority>
   </url>
   <url>
+    <loc>https://pristinekosher.com/passover-kashering.html</loc>
+    <priority>0.8</priority>
+  </url>
+  <url>
+    <loc>https://pristinekosher.com/airbnb-kashering.html</loc>
+    <priority>0.8</priority>
+  </url>
+  <url>
+    <loc>https://pristinekosher.com/year-round-kashering.html</loc>
+    <priority>0.8</priority>
+  </url>
+  <url>
     <loc>https://pristinekosher.com/apply.html</loc>
     <priority>0.5</priority>
   </url>
