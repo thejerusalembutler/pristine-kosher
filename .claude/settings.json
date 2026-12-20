@@ -1,0 +1,15 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(supabase functions deploy *)",
+      "Bash(supabase db push *)",
+      "Bash(supabase db diff *)",
+      "Bash(supabase secrets list)",
+      "Bash(supabase functions list)",
+      "Bash(supabase migration list *)",
+      "Bash(git fetch *)",
+      "Bash(gh pr checks *)",
+      "Bash(gh pr diff *)"
+    ]
+  }
+}

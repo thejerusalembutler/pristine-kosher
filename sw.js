@@ -1,10 +1,12 @@
-// Minimal service worker for the Pristine Kosher worker app (PWA).
-// Goal: make the worker page installable and resilient — NOT to cache data.
-// Job data must always be fresh, so we never cache API calls; we only cache
-// the page shell so it opens even on a flaky connection.
+// Minimal service worker for the Pristine Kosher apps (PWA).
+// Serves BOTH installable apps: "PK Jobs" (worker.html) and "PK Admin"
+// (admin.html). Goal: make them installable and resilient — NOT to cache data.
+// Job/office data must always be fresh, so we never cache API calls; we only
+// cache the page shell so each app opens even on a flaky connection.
 
-const SHELL_CACHE = "pk-worker-shell-v1";
-const SHELL = ["/worker.html", "/auth-gate.js", "/manifest.json",
+const SHELL_CACHE = "pk-shell-v2";
+const SHELL = ["/worker.html", "/admin.html", "/auth-gate.js",
+  "/manifest.json", "/admin.manifest.json",
   "/icons/pk-app-192.png", "/icons/pk-app-512.png"];
 
 self.addEventListener("install", (e) => {
@@ -38,7 +40,8 @@ self.addEventListener("fetch", (e) => {
         const copy = res.clone();
         caches.open(SHELL_CACHE).then((c) => c.put(req, copy)).catch(() => {});
         return res;
-      }).catch(() => caches.match(req).then((m) => m || caches.match("/worker.html")))
+      }).catch(() => caches.match(req).then((m) =>
+        m || caches.match(url.pathname.includes("admin") ? "/admin.html" : "/worker.html")))
     );
   }
 });
