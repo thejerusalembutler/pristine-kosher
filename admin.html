@@ -1230,6 +1230,7 @@ async function renderCustomers(){
       <span id="custCount" class="muted"></span>
       <button id="newPhoneBooking" class="chip" style="background:var(--teal);color:#fff;border-color:var(--teal)">+ New phone booking</button>
       ${iAmAdmin()?`<button id="importWorkiz" class="chip" title="Pull all customers + emails from Workiz">⤵ Import from Workiz</button><span id="importMsg" class="muted" style="font-size:12px"></span>`:''}
+      ${iAmAdmin()?`<a href="email-blast.html" class="chip" style="text-decoration:none" title="Email all customers">✉ Email customers</a>`:''}
     </div>
     <div id="custList" class="muted">Loading…</div>
   </div>`;
@@ -2526,7 +2527,7 @@ async function start(){
 // ---------------- In-app Help (no AI; a written guide to THIS app) ----------------
 // Each entry: category, question, keywords (for search), and a plain answer.
 const HELP=[
-  {cat:'Jobs',q:'How do I take a new booking over the phone?',k:'new booking phone create add job customer call',
+  {cat:'Jobs',q:'How do I take a new booking over the phone?',k:'new booking book booked create add schedule appointment deposit',
    a:'Go to the <b>Customers</b> tab and click <b>+ New phone booking</b> (or use <b>+ Create booking</b> at the top right). Fill in the name, phone, address, city/state, service and date, then create it — the customer gets a deposit link by email.'},
   {cat:'Jobs',q:'How do I assign a worker to a job?',k:'assign worker reassign tech staff job',
    a:'Open the job (click it in the <b>Jobs</b> tab), then use the <b>worker</b> dropdown in the job panel and pick a worker. It saves right away.'},
@@ -2538,9 +2539,9 @@ const HELP=[
    a:'Open the job in <b>Jobs</b> or <b>To Review</b>. Jobs that still owe money show the amount owed; use the payment options there (card on file, Zelle, cash, check) to record what was collected.'},
   {cat:'Payments',q:'How do I refund a customer?',k:'refund money back return card',
    a:'Open the customer’s job with the payment, and use the <b>Refund</b> option. A card payment refunds through Stripe; a manual payment (cash/Zelle) is recorded as a refund with a receipt.'},
-  {cat:'Payments',q:'How do I send a receipt or invoice?',k:'receipt invoice email send bill',
+  {cat:'Payments',q:'How do I send a receipt or invoice?',k:'receipt invoice send bill',
    a:'From the job’s payment area, use <b>Send receipt</b> or <b>Send invoice</b> — it emails the customer. Receipts also go out automatically when a payment is recorded.'},
-  {cat:'Calls',q:'How do I make a call from the office?',k:'call phone dial outbound ring cell',
+  {cat:'Calls',q:'How do I make a call from the office?',k:'call calling make a call phone dial outbound ring cell customer',
    a:'Go to the <b>Calls</b> tab. Use <b>📞 Call from browser</b> to talk on the computer, or <b>📲 Ring my cell first</b> to have it ring your phone and then connect the customer. You can also tap <b>📞 Call</b> next to any customer.'},
   {cat:'Calls',q:'Who answered a call? / who placed it?',k:'who answered placed call log recording by',
    a:'In the <b>Calls</b> tab, the <b>By</b> column shows the staff member who answered (incoming) or placed (outgoing) each call. Click <b>Play recording</b> to listen.'},
@@ -2556,20 +2557,35 @@ const HELP=[
    a:'Open the <b>Customers</b> tab and type a name, phone, or email in the search box.'},
   {cat:'Money',q:'Where do I see revenue and what each worker earned?',k:'money revenue earnings worker earned income report',
    a:'The <b>Money</b> tab (admin only) shows money coming in and each worker’s total earned, with This month / Last 30 days / All time.'},
-  {cat:'Email',q:'How do I email all customers?',k:'email blast all customers newsletter announcement',
+  {cat:'Email',q:'How do I email all customers?',k:'email blast all everyone customers mass newsletter announcement marketing',
    a:'Use the Email page to write a subject and message to all customers with an email on file. It shows how many that is before you send.'},
 ];
 let helpWired=false;
 function openHelp(){ $('#helpScrim').style.display='block'; $('#helpPanel').classList.add('open'); drawHelp(''); setTimeout(()=>{const s=$('#helpSearch'); if(s) s.focus();},50); }
 function closeHelp(){ $('#helpScrim').style.display='none'; $('#helpPanel').classList.remove('open'); }
+// Filler words to ignore so natural questions ("how do I book a job") still match.
+const HELP_STOP=new Set(['how','do','i','a','an','the','to','my','me','is','are','can','of','in','on','for','it','we','you','and','or','with','what','where','when','that','this','if']);
 function drawHelp(q){
   q=(q||'').trim().toLowerCase();
-  const matches=HELP.filter(h=> !q || (h.q+' '+h.k+' '+h.cat).toLowerCase().includes(q));
+  // Split into meaningful words; drop filler. If nothing meaningful typed, show all.
+  const words=q.split(/[^a-z0-9]+/).filter(w=>w && !HELP_STOP.has(w));
+  let list;
+  if(!words.length){
+    list=HELP.map((h,i)=>({h,i,score:0}));
+  }else{
+    list=HELP.map((h,i)=>{
+      const hay=(h.q+' '+h.k+' '+h.cat).toLowerCase();
+      // score = how many of the typed words appear anywhere in this entry
+      let score=0; for(const w of words) if(hay.includes(w)) score++;
+      return {h,i,score};
+    }).filter(x=>x.score>0).sort((a,b)=>b.score-a.score);
+  }
   const box=$('#helpList'); if(!box) return;
-  if(!matches.length){ box.innerHTML='<div id="helpEmpty">No answer yet for that. Try another word, or ask the office admin.</div>'; return; }
+  if(!list.length){ box.innerHTML='<div id="helpEmpty">No answer yet for that. Try a single keyword (e.g. “booking”, “refund”, “call”), or ask the office admin.</div>'; return; }
+  const searching=words.length>0;
   let html='', lastCat='';
-  matches.forEach((h,i)=>{
-    if(!q && h.cat!==lastCat){ html+=`<div class="hcat">${esc(h.cat)}</div>`; lastCat=h.cat; }
+  list.forEach(({h,i})=>{
+    if(!searching && h.cat!==lastCat){ html+=`<div class="hcat">${esc(h.cat)}</div>`; lastCat=h.cat; }
     html+=`<div class="hitem" data-hi="${i}"><div class="hq">${esc(h.q)}<span style="color:var(--muted)">＋</span></div><div class="ha">${h.a}</div></div>`;
   });
   box.innerHTML=html;
