@@ -72,6 +72,44 @@ Deno.serve(async (req) => {
       return json({ ok: true });
     }
 
+    // Staff approve a pending referral use → actually apply the friend's $10
+    // discount to their booking's EXISTING discount fields (so owedOf drops).
+    if (action === "approve") {
+      const useId = b.use_id;
+      if (!useId) return json({ ok: false, error: "use_id required" }, 400);
+      const { data: use } = await sb.from("referral_uses").select("*").eq("id", useId).maybeSingle();
+      if (!use) return json({ ok: false, error: "referral not found" }, 404);
+      if (use.status !== "pending") return json({ ok: true, already: use.status }); // idempotent
+      const discount = Number(use.friend_discount || FRIEND_DISCOUNT);
+
+      if (use.booking_id) {
+        const { data: bk } = await sb.from("bookings").select("id,discount_type,discount_value").eq("id", use.booking_id).maybeSingle();
+        if (!bk) return json({ ok: false, error: "friend's booking not found" }, 404);
+        // Don't shrink a bigger manual discount already on the booking.
+        const existing = bk.discount_type === "amount" ? Number(bk.discount_value || 0) : 0;
+        if (discount > existing) {
+          const { error: upErr } = await sb.from("bookings")
+            .update({ discount_type: "amount", discount_value: discount })
+            .eq("id", use.booking_id);
+          if (upErr) return json({ ok: false, error: "could not apply discount" }, 500);
+        }
+      }
+      const { error } = await sb.from("referral_uses")
+        .update({ status: "approved", approved_at: new Date().toISOString() })
+        .eq("id", useId).eq("status", "pending");   // guard: only flip if still pending
+      if (error) return json({ ok: false, error: "could not approve" }, 500);
+      return json({ ok: true });
+    }
+
+    if (action === "reject") {
+      const useId = b.use_id;
+      if (!useId) return json({ ok: false, error: "use_id required" }, 400);
+      const { error } = await sb.from("referral_uses")
+        .update({ status: "rejected" }).eq("id", useId).eq("status", "pending");
+      if (error) return json({ ok: false, error: "could not reject" }, 500);
+      return json({ ok: true });
+    }
+
     return json({ ok: false, error: "unknown action" }, 400);
   } catch (e) {
     return json({ ok: false, error: String(e) }, 500);

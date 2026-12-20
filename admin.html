@@ -316,6 +316,7 @@
         <button class="tabbtn" data-tab="money" id="moneyTab" style="display:none">Money</button>
         <button class="tabbtn" data-tab="areas" id="areasTab">Areas <span class="badge zero" id="bAreas">0</span></button>
         <button class="tabbtn" data-tab="leads" id="leadsTab">Leads <span class="badge zero" id="bLeads">0</span></button>
+        <button class="tabbtn" data-tab="referrals" id="referralsTab">Referrals <span class="badge zero" id="bRefs">0</span></button>
         <button class="a2create" id="createBooking">+ Create booking</button>
       </div>
     </div>
@@ -354,6 +355,7 @@ let workers=[], openJobs=[], revisions=[], revBooking={}, applications=[];   // 
 let markets=[], marketsById={}, workerMarkets={}, loginStatuses={};   // markets + which markets each worker serves + login status per worker
 let serviceAreas=[], cityRules={};   // our service areas + learned {cityKey: area_id} map
 let leads=[];                        // open booking_leads (abandoned carts + phone leads)
+let refUses=[], refCodes={};         // referral uses + code->owner map
 function areaName(id){ const a=serviceAreas.find(x=>x.id===id); return a?a.name:''; }
 function cityKey(c,s){ return (String(c||'').trim().toLowerCase())+'|'+(String(s||'').trim().toLowerCase()); }
 // Pure: which loaded bookings (area_id still null, city known & mapped) should
@@ -435,7 +437,7 @@ async function get(path){
 async function loadAll(){
   loadFailed=false;
   const cols='id,job_number,customer_name,phone,email,secondary_email,address,city,state,area_id,market,service_area,base,size,sink_count,island,island_count,addons,work_scope,service_date,time_slot,status,assigned_worker_id,estimate,adjustment,discount_type,discount_value,deposit_paid,balance_charged,cash_collected,offline_paid,customer_id,deposit_payment_intent,workiz_job_id';
-  const [w,o,r,f,ap,mk,wm,sa,acr,ld]=await Promise.all([
+  const [w,o,r,f,ap,mk,wm,sa,acr,ld,ru,rcodes]=await Promise.all([
     get('workers?select=id,name,phone,email,user_id,home_base,hourly_rate,drive_rate,status&order=name.asc'),
     get(`bookings?select=${cols}&filed_at=is.null&status=neq.declined&order=service_date.asc`),
     get('job_revisions?select=*&order=created_at.desc&limit=500'),
@@ -449,12 +451,16 @@ async function loadAll(){
     get('service_areas?select=*&order=name.asc'),
     get('area_city_rules?select=*'),
     // open leads (abandoned website carts + secretary phone leads) newest first
-    get('booking_leads?select=*&status=eq.open&order=created_at.desc&limit=300')
+    get('booking_leads?select=*&status=eq.open&order=created_at.desc&limit=300'),
+    // referral uses (pending + recent) and the codes that own them
+    get('referral_uses?select=*&order=created_at.desc&limit=300'),
+    get('referral_codes?select=code,owner_name,owner_email,owner_phone')
   ]);
   workers=w; openJobs=o; revisions=r; filedJobs=f||[]; applications=ap||[];
   markets=mk||[]; marketsById=Object.fromEntries((mk||[]).map(m=>[m.id,m.name]));
   serviceAreas=(sa||[]); cityRules={}; (acr||[]).forEach(rl=>{ cityRules[cityKey(rl.city,rl.state)]=rl.area_id; });
   leads=ld||[];
+  refUses=ru||[]; refCodes={}; (rcodes||[]).forEach(c=>{ refCodes[c.code]=c; });
   workerMarkets={}; (wm||[]).forEach(l=>{ (workerMarkets[l.worker_id]=workerMarkets[l.worker_id]||[]).push(l.market_id); });
   // Payments to collect = filed jobs not fully paid that still owe money.
   collectJobs=(filedJobs||[]).filter(j=>j.paid_in_full!==true && owedOf(j)>0);
@@ -487,6 +493,9 @@ function renderBadges(){
   // Leads badge = open leads (abandoned carts + phone leads).
   const nLeads=(leads||[]).length;
   const bL=$('#bLeads'); if(bL){ bL.textContent=nLeads; bL.classList.toggle('zero',nLeads===0); }
+  // Referrals badge = pending referral uses awaiting approval.
+  const nRefs=(refUses||[]).filter(u=>u.status==='pending').length;
+  const bRef=$('#bRefs'); if(bRef){ bRef.textContent=nRefs; bRef.classList.toggle('zero',nRefs===0); }
 }
 // Keep the top-bar worker dropdown's options and selection in step with the loaded workers.
 function syncLens(){
@@ -2257,6 +2266,68 @@ async function markLeadDone(leadId){
   if(d&&d.ok){ leads=(leads||[]).filter(x=>x.lead_id!==leadId); render(); } else { alert('Could not update the lead.'); }
 }
 
+// ---------------- Referrals (approve → applies the $10 + tracks $20 credit) ----------------
+function refBookingLabel(bid){
+  if(!bid) return '';
+  const j=[...(openJobs||[]),...(filedJobs||[])].find(x=>x.id===bid);
+  return j ? (j.job_number?('#'+j.job_number):'') + (j.customer_name?(' · '+j.customer_name):'') : '';
+}
+function renderReferrals(){
+  const uses=(refUses||[]);
+  const pending=uses.filter(u=>u.status==='pending');
+  const approved=uses.filter(u=>u.status==='approved');
+
+  const pendRows=pending.map(u=>{
+    const owner=refCodes[u.code]||{};
+    const bl=refBookingLabel(u.booking_id);
+    return `<div class="a2row" style="cursor:default;align-items:flex-start">
+      <div class="main">
+        <div class="t">Code <b>${esc(u.code)}</b> ${owner.owner_name?`<span class="muted" style="font-weight:400">· by ${esc(owner.owner_name)}</span>`:''}</div>
+        <div class="muted" style="font-size:12.5px">New customer: ${esc(u.friend_name||u.friend_email||'—')}${bl?` · booking ${esc(bl)}`:' · (no booking linked)'}</div>
+        <div class="muted" style="font-size:12.5px">Friend saves ${d0(u.friend_discount)} · Referrer earns ${d0(u.referrer_credit)}</div>
+      </div>
+      <div style="display:flex;gap:6px;align-items:center">
+        <button class="msgreply-btn refApprove" data-use="${esc(u.id)}" style="padding:7px 14px">Approve</button>
+        <button class="refReject" data-use="${esc(u.id)}" style="border:1px solid var(--line);background:var(--card);color:var(--muted);border-radius:999px;padding:6px 12px;font-size:12.5px;font-weight:700;cursor:pointer">Reject</button>
+      </div>
+    </div>`;
+  }).join('') || '<div class="muted" style="padding:12px 0">No referrals waiting for approval. 🎉</div>';
+
+  // Referrers owed credit: approved uses whose $20 hasn't been applied yet, grouped by code.
+  const owedByCode={};
+  approved.filter(u=>!u.referrer_credited_booking).forEach(u=>{
+    owedByCode[u.code]=(owedByCode[u.code]||0)+Number(u.referrer_credit||0);
+  });
+  const owedRows=Object.entries(owedByCode).map(([code,amt])=>{
+    const owner=refCodes[code]||{};
+    const who=[owner.owner_name,owner.owner_phone,owner.owner_email].filter(Boolean).join(' · ');
+    return `<div class="a2row" style="cursor:default">
+      <div class="main"><div class="t">${esc(owner.owner_name||code)} — ${d0(amt)} credit</div>
+        <div class="muted" style="font-size:12.5px">Code ${esc(code)}${who?` · ${esc(who)}`:''}</div></div>
+      <div class="muted" style="font-size:12px">Apply ${d0(amt)} off their next booking</div>
+    </div>`;
+  }).join('') || '<div class="muted" style="padding:10px 0">No referrer credits outstanding.</div>';
+
+  $('#view').innerHTML=`
+    <div class="chips"><span class="muted" style="font-size:13px">Approve a referral to apply the friend's discount to their balance and credit the referrer. Reject if they're not a new customer.</span></div>
+    <h3 style="margin:16px 0 8px;font-size:15px">Waiting for approval</h3>
+    <div class="a2list">${pendRows}</div>
+    <h3 style="margin:22px 0 8px;font-size:15px">Referrers owed credit</h3>
+    <div class="a2list">${owedRows}</div>`;
+
+  $('#view').querySelectorAll('.refApprove').forEach(b=>b.addEventListener('click',()=>decideReferral(b.dataset.use,'approve')));
+  $('#view').querySelectorAll('.refReject').forEach(b=>b.addEventListener('click',()=>decideReferral(b.dataset.use,'reject')));
+}
+async function decideReferral(useId, action){
+  if(action==='approve' && !confirm('Approve this referral? The friend gets $10 off their booking balance.')) return;
+  if(action==='reject' && !confirm('Reject this referral? No discount will be applied.')) return;
+  const r=await fetch(`${SUPABASE_URL}/functions/v1/referral`,{method:'POST',headers:H({'Content-Type':'application/json'}),
+    body:JSON.stringify({action,use_id:useId})});
+  const d=await r.json().catch(()=>({}));
+  if(d&&d.ok){ await loadAll(); render(); }
+  else { alert('Could not '+action+' this referral: '+((d&&d.error)||'try again')); }
+}
+
 function renderAreas(){
   const all=[...(openJobs||[]), ...(filedJobs||[])];
   const pending=unassignedCities(all, cityRules);
@@ -2307,7 +2378,7 @@ function renderAreas(){
 
 function render(){
   document.querySelectorAll('#tabs .tabbtn').forEach(b=>b.classList.toggle('on',b.dataset.tab===tab));
-  if(tab==='today') renderToday(); else if(tab==='open') renderOpen(); else if(tab==='review') renderReview(); else if(tab==='workers') renderWorkers(); else if(tab==='customers') renderCustomers(); else if(tab==='messages') renderMessages(); else if(tab==='calls') renderCalls(); else if(tab==='money') renderMoney(); else if(tab==='areas') renderAreas(); else if(tab==='leads') renderLeads(); else renderToday();
+  if(tab==='today') renderToday(); else if(tab==='open') renderOpen(); else if(tab==='review') renderReview(); else if(tab==='workers') renderWorkers(); else if(tab==='customers') renderCustomers(); else if(tab==='messages') renderMessages(); else if(tab==='calls') renderCalls(); else if(tab==='money') renderMoney(); else if(tab==='areas') renderAreas(); else if(tab==='leads') renderLeads(); else if(tab==='referrals') renderReferrals(); else renderToday();
   if(loadFailed) $('#view').insertAdjacentHTML('afterbegin',`<div id="loadWarn" class="panel" style="border-color:var(--red);color:var(--red)"><b>Some information could not be loaded.</b> What you see may be incomplete — please reload the page. If it keeps happening, sign out and back in.${loadDiag.length?`<div style="margin-top:10px;font-family:monospace;font-size:12px;white-space:pre-wrap">DIAG:\n${loadDiag.map(x=>esc(x)).join('\n')}</div>`:''}</div>`);
 }
 $('#tabs').addEventListener('click',async e=>{
