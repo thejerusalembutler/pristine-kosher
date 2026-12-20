@@ -119,7 +119,9 @@
     .weekgrid{font-size:10px}
     .filters{width:100%;margin-left:0}
     .period{min-width:auto}
-    .top .links{display:none}
+    /* Keep the nav links reachable on phones — let the header wrap instead of hiding them. */
+    .top{flex-wrap:wrap}
+    .top .links{margin-left:auto}
   }
   @media (max-width:620px){
     .page{padding:16px}.top{padding:14px 18px}
