@@ -2258,6 +2258,11 @@ async function voiceInit(){
   }catch(e){ voiceState='error'; }
 }
 function renderIfCalls(){ if(tab==='calls') renderCalls(); renderVoiceBar(); }
+// Register the browser to receive calls as soon as this user is "taking calls",
+// no matter which tab they're on — so the call bar rings (and shows the caller)
+// everywhere in the admin, not only on the Calls tab. Safe to call repeatedly:
+// voiceInit() no-ops after the first try (voiceInitTried).
+function voiceEnsureRegistered(){ if(myPhone()&&myPhone().ring_on){ voiceInit(); } }
 async function startCall(number){
   if(!isVerifiedVoiceReady()){ alert('Calling is still setting up — try again in a moment.'); return; }
   if(voiceState==='oncall') return;
@@ -2334,6 +2339,9 @@ async function saveMyPhone(cell, ringOn){
     headers:H({'Content-Type':'application/json',Prefer:'resolution=merge-duplicates,return=representation'}),
     body:JSON.stringify(body)});
   await loadStaffPhones();
+  // If this just turned "taking calls" ON, register the browser immediately so it
+  // starts ringing without a reload or a visit to the Calls tab.
+  voiceEnsureRegistered();
   if(tab==='calls') renderCalls();
   return r.ok;
 }
@@ -3119,7 +3127,7 @@ async function start(){
   await loadAll(); render();
   loadLoginStatuses().then(()=>{ if(tab==='workers'&&!selWorker) render(); });  // badges fill in after
   // Reveal the admin-only Money tab once we know whether this user is an admin.
-  loadStaffPhones().then(()=>{ if(iAmAdmin()){ const mt=$('#moneyTab'); if(mt) mt.style.display=''; } });
+  loadStaffPhones().then(()=>{ if(iAmAdmin()){ const mt=$('#moneyTab'); if(mt) mt.style.display=''; } voiceEnsureRegistered(); });
 }
 // ---------------- In-app Help (no AI; a written guide to THIS app) ----------------
 // Each entry: category, question, keywords (for search), and a plain answer.
