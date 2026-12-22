@@ -17,6 +17,10 @@ import { requireTwilioSignature, twilioWebhookUrl, e164 } from "../_shared/sms-u
 const sb = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
 const AUTH_TOKEN = Deno.env.get("TWILIO_AUTH_TOKEN") || "";
 const FN_BASE = Deno.env.get("PUBLIC_FN_BASE") || "";
+// The business number. Used as the caller ID on the dialed legs so a staff
+// member's CELL shows the business number (which they save as "Pristine Kosher")
+// instead of the customer's number — making a Pristine call obvious on a cell.
+const FROM = Deno.env.get("TWILIO_FROM_NUMBER") || "";
 
 const NOTICE = "Thank you for calling Pristine Kosher. This call may be recorded for quality. Please hold.";
 
@@ -90,7 +94,7 @@ Deno.serve(async (req) => {
   const actionUrl = ` action="${esc(FN_BASE)}/voice-dial-result" method="POST"`;
   return xml(
     `<Response><Say>${esc(NOTICE)}</Say>` +
-      `<Dial timeout="25" record="record-from-answer-dual"${statusCb}${actionUrl}>` +
+      `<Dial timeout="25"${FROM ? ` callerId="${esc(FROM)}"` : ""} record="record-from-answer-dual"${statusCb}${actionUrl}>` +
         legs.join("") +
       `</Dial></Response>`,
   );
