@@ -47,7 +47,12 @@ Deno.serve(async (req) => {
   // (same TwiML the browser uses) with To=<customer> so the customer leg gets the
   // notice and recording, and the two legs bridge.
   const url = `https://api.twilio.com/2010-04-01/Accounts/${SID}/Calls.json`;
-  const twimlUrl = `${FN_BASE}/voice-outbound?To=${encodeURIComponent(customer)}`;
+  // Pass the customer as a CUSTOM query param, NOT "To". Twilio POSTs this URL when
+  // the staff cell answers, and its POST body carries a standard "To" field equal to
+  // the STAFF CELL (the leg being executed). If we named our param "To", that form
+  // field would override it and voice-outbound would dial the cell again instead of
+  // the customer. "Customer" cannot collide with Twilio's reserved params.
+  const twimlUrl = `${FN_BASE}/voice-outbound?Customer=${encodeURIComponent(customer)}`;
   const form = new URLSearchParams({ To: cell, From: FROM, Url: twimlUrl, Method: "POST" });
   const res = await fetch(url, {
     method: "POST",

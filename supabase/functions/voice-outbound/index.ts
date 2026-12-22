@@ -49,9 +49,16 @@ Deno.serve(async (req) => {
   });
   if (!sigOk) return xml(`<Response><Reject/></Response>`, 403);
 
-  // Destination number: the browser SDK passes it as form param "To"; the
-  // click-to-call (cell-first) flow passes it in the query string. Accept either.
-  const to = String(form.get("To") || new URL(req.url).searchParams.get("To") || "").trim();
+  // Destination number. Order matters:
+  //  1. "Customer" query param — the cell-first flow (voice-click2call) sets this.
+  //     It MUST win over the POST "To", because on the cell leg Twilio's own POST
+  //     body carries To=<staff cell>; reading that would redial the cell.
+  //  2. form "To" — the browser SDK passes the customer here.
+  //  3. query "To" — legacy fallback.
+  const url = new URL(req.url);
+  const to = String(
+    url.searchParams.get("Customer") || form.get("To") || url.searchParams.get("To") || "",
+  ).trim();
   if (!to || !FROM) return xml(`<Response><Say>Call cannot be completed.</Say></Response>`);
 
   // FAIL CLOSED: a recorded call must not bridge unless BOTH parties can be given
