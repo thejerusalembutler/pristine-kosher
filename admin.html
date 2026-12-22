@@ -435,6 +435,10 @@ let convReads={}, convPins=new Set(), msgUnreadOnly=false;
 // A2P approved 2026-12-18 and live verification SMS confirmed delivered, so
 // customer-care texting from the Message Center is ON.
 const SMS_SENDING_LIVE=true;
+// One-tap booking-link reply: texts a customer the real booking flow (which creates
+// the job + sends the $100 deposit invoice). Plain link, warm/short wording.
+const BOOKING_LINK='https://pristinekosher.com/index-onepage.html';
+const BOOKING_TEXT='Hi! Thanks for reaching out to Pristine Kosher 🙏 Book your kashering here and we\'ll confirm your appointment:\n'+BOOKING_LINK;
 
 /* ---------- data ---------- */
 let loadFailed=false;   // set when any read fails, so we never show a false "all clear"
@@ -2125,10 +2129,10 @@ function renderMessages(){
       }).join('')
     : `<div class="muted" style="padding:24px;text-align:center">Pick a conversation on the left.</div>`;
 
-  const header=sel?`<div class="msgthread-head"><b>${esc(sel.name||sel.phone||sel.key)}</b>${sel.name?`<span class="muted"> · ${esc(sel.phone||'')}</span>`:''}${sel&&isVerifiedVoiceReady()?`<button class="msgcall-btn" data-msgcall="${esc(sel.phone||sel.key)}" title="Call this number">📞 Call</button>`:''}</div>`:'';
-
   const optedOut=sel&&isOptedOut(sel.key);
   const replyDisabled=!SMS_SENDING_LIVE||optedOut;
+  const header=sel?`<div class="msgthread-head"><b>${esc(sel.name||sel.phone||sel.key)}</b>${sel.name?`<span class="muted"> · ${esc(sel.phone||'')}</span>`:''}${!replyDisabled?`<button class="msgcall-btn" data-msgbooking="${esc(sel.key)}" title="Text the booking link">🔗 Send booking link</button>`:''}${sel&&isVerifiedVoiceReady()?`<button class="msgcall-btn" data-msgcall="${esc(sel.phone||sel.key)}" title="Call this number">📞 Call</button>`:''}</div>`:'';
+
   const replyBox=sel?`<div class="msgreply">
       ${optedOut?`<div class="msgreply-note">🚫 This customer opted out of texts (replied STOP). Sending is disabled. They can text START to opt back in.</div>`:''}
       <div class="msgreply-row">
@@ -2170,6 +2174,21 @@ async function sendReply(){
   btn.disabled=false; btn.textContent=old;
   if(res.ok){ ta.value=''; await loadMessages(); renderMessages(); }
   else if(st){ st.textContent=res.reason==='opted_out'?'This customer opted out — not sent.':('Could not send'+(res.error?': '+res.error:'. Try again.')); st.style.color='var(--red)'; }
+}
+// One-tap: text the selected conversation the booking link (BOOKING_TEXT). Reuses
+// the normal send path, so opt-out and logging are inherited; shows a transient
+// state on the button and reloads the thread so the sent text appears.
+async function sendBookingLink(key, btn){
+  const convs=msgConversations(); const sel=convs.find(c=>c.key===key); if(!sel) return;
+  const phone=sel.phone||sel.key;
+  let old; if(btn){ old=btn.textContent; btn.disabled=true; btn.textContent='Sending…'; }
+  const res=await sendText(phone,BOOKING_TEXT);
+  if(btn){ btn.disabled=false; btn.textContent=res.ok?'✓ Sent':(old||'🔗 Send booking link'); }
+  if(res.ok){ await loadMessages(); renderMessages(); }
+  else {
+    const st=$('#msgSendStatus');
+    if(st){ st.textContent=res.reason==='opted_out'?'This customer opted out — not sent.':('Could not send the booking link'+(res.error?': '+res.error:'. Try again.')); st.style.color='var(--red)'; }
+  }
 }
 async function newMessage(){
   const phone=prompt('Text a new number. Enter the phone (e.g. 443-616-8562):'); if(!phone) return;
@@ -2766,6 +2785,7 @@ $('#view').addEventListener('click',async e=>{
   if(t.dataset.msgunread!==undefined){ e.preventDefault(); e.stopPropagation(); markConversationUnread(t.dataset.msgunread); return; }
   if(t.id==='msgUnreadFilter'){ msgUnreadOnly=!msgUnreadOnly; renderMessages(); return; }
   if(t.dataset.msgconv!==undefined){ msgSel=t.dataset.msgconv; markConversationRead(t.dataset.msgconv); renderMessages(); return; }
+  if(t.dataset.msgbooking!==undefined){ sendBookingLink(t.dataset.msgbooking, t); return; }
   if(t.dataset.msgsend!==undefined){ sendReply(); return; }
   if(t.id==='msgNewBtn'){ newMessage(); return; }
   if(t.dataset.msgcall!==undefined){ startCall(t.dataset.msgcall); return; }
