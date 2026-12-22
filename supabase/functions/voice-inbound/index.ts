@@ -71,11 +71,19 @@ Deno.serve(async (req) => {
 
   // Build the ring targets: each "on" staff member's browser client, plus their
   // cell if they set one. The leg url plays the notice to whichever party answers.
+  //
+  // Caller ID is set PER LEG, on purpose:
+  //  - CELL leg: callerId = the business number, so the staff member's phone shows
+  //    the 845 number (saved as "Pristine Kosher") instead of the customer's number.
+  //  - BROWSER (Client) leg: NO callerId override, so the in-app bar shows the real
+  //    customer number/name. A single callerId on <Dial> would wrongly force 845
+  //    onto the browser too, hiding who's calling.
+  const cellCallerId = FROM ? ` callerId="${esc(FROM)}"` : "";
   const legs: string[] = [];
   for (const s of roster) {
     legs.push(`<Client${noticeUrl}>staff_${esc(s.user_id)}</Client>`);
     const cell = e164(s.cell || "");
-    if (cell) legs.push(`<Number${noticeUrl}>${esc(cell)}</Number>`);
+    if (cell) legs.push(`<Number${noticeUrl}${cellCallerId}>${esc(cell)}</Number>`);
   }
 
   if (!legs.length) {
@@ -94,7 +102,7 @@ Deno.serve(async (req) => {
   const actionUrl = ` action="${esc(FN_BASE)}/voice-dial-result" method="POST"`;
   return xml(
     `<Response><Say>${esc(NOTICE)}</Say>` +
-      `<Dial timeout="25"${FROM ? ` callerId="${esc(FROM)}"` : ""} record="record-from-answer-dual"${statusCb}${actionUrl}>` +
+      `<Dial timeout="25" record="record-from-answer-dual"${statusCb}${actionUrl}>` +
         legs.join("") +
       `</Dial></Response>`,
   );
