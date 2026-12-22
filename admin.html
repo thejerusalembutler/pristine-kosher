@@ -1352,7 +1352,7 @@ function drawCustList(){
 }
 
 /* ---------- Add a customer by hand (no job needed) ---------- */
-function openAddCustomer(){
+function openAddCustomer(prefill){
   const F=(id,label,ph='',extra='')=>`<div class="dfield" style="margin-bottom:8px"><label style="display:block;font-size:12.5px;color:var(--muted);margin-bottom:3px">${label}</label><input id="${id}" placeholder="${ph}" ${extra} style="width:100%;padding:9px 11px;border:1.5px solid var(--line);border-radius:9px;font-size:14px;font-family:inherit;box-sizing:border-box"></div>`;
   const html=`<div id="acScrim" style="position:fixed;inset:0;background:rgba(0,0,0,.35);z-index:60;display:flex;align-items:flex-start;justify-content:center;padding:40px 16px;overflow:auto">
     <div style="background:var(--card);border-radius:14px;max-width:460px;width:100%;padding:20px 20px 16px;box-shadow:0 12px 40px rgba(0,0,0,.25)">
@@ -1375,7 +1375,13 @@ function openAddCustomer(){
   $('#acClose').onclick=close;
   $('#acScrim').onclick=e=>{ if(e.target.id==='acScrim') close(); };
   $('#acLead').onchange=e=>{ const w=$('#acLeadNoteWrap'); if(w) w.style.display=e.target.checked?'':'none'; };
-  $('#acName').focus();
+  // Optional prefill (e.g. opened from a message thread): fill phone and any known name.
+  if(prefill){
+    if(prefill.phone && $('#acPhone')) $('#acPhone').value=prefill.phone;
+    if(prefill.name && $('#acName')) $('#acName').value=prefill.name;
+  }
+  // Focus the name if we don't have it yet, otherwise the phone-less fields follow on.
+  (prefill&&prefill.name?$('#acEmail'):$('#acName')).focus();
   $('#acSave').onclick=()=>saveNewCustomer(close);
 }
 async function saveNewCustomer(close){
@@ -1994,6 +2000,23 @@ async function loadMessages(){
 // Is this conversation key opted out of texts?
 function isOptedOut(key){ return optOuts.has(msgDigits(key)); }
 
+// Load the customer list once (shared with the Customers tab's custCache) so the
+// Messages tab can tell whether a thread's number is a known customer. No-op if
+// already loaded.
+async function ensureCustCache(){
+  if(custCache) return;
+  try{
+    const r=await fetch(`${SUPABASE_URL}/rest/v1/customers?select=id,full_name,phone,phone2,email,secondary_email,address,city,state&order=created_at.desc&limit=1000`,{headers:H()});
+    if(r.ok) custCache=await r.json().catch(()=>null);
+  }catch(e){ /* leave null; the thread button falls back to "Save contact" */ }
+}
+// The customer whose phone (or 2nd phone) matches this thread's key, or null.
+// Uses the inbox's normalized digits key so formatting differences don't matter.
+function customerForThread(key){
+  const k=msgDigits(key); if(!k||!custCache) return null;
+  return custCache.find(c=>msgDigits(c.phone)===k || msgDigits(c.phone2)===k) || null;
+}
+
 // --- Shared inbox state writers. Each changes the DB, then reflects server truth.
 // Marking read happens on every conversation-open, so it updates local state
 // immediately and writes in the background (no full inbox reload per click);
@@ -2131,7 +2154,12 @@ function renderMessages(){
 
   const optedOut=sel&&isOptedOut(sel.key);
   const replyDisabled=!SMS_SENDING_LIVE||optedOut;
-  const header=sel?`<div class="msgthread-head"><b>${esc(sel.name||sel.phone||sel.key)}</b>${sel.name?`<span class="muted"> · ${esc(sel.phone||'')}</span>`:''}${!replyDisabled?`<button class="msgcall-btn" data-msgbooking="${esc(sel.key)}" title="Text the booking link">🔗 Send booking link</button>`:''}${sel&&isVerifiedVoiceReady()?`<button class="msgcall-btn" data-msgcall="${esc(sel.phone||sel.key)}" title="Call this number">📞 Call</button>`:''}</div>`:'';
+  // Smart contact/job button: known customer -> New job; unknown number -> Save contact.
+  const threadCust=sel?customerForThread(sel.key):null;
+  const smartBtn=sel?(threadCust
+    ? `<button class="msgcall-btn" data-newjobthread="${esc(threadCust.id)}" title="Start a new job for this customer">＋ New job</button>`
+    : `<button class="msgcall-btn" data-savecontact="${esc(sel.key)}" title="Save this number as a customer">＋ Save contact</button>`):'';
+  const header=sel?`<div class="msgthread-head"><b>${esc(sel.name||sel.phone||sel.key)}</b>${sel.name?`<span class="muted"> · ${esc(sel.phone||'')}</span>`:''}${smartBtn}${!replyDisabled?`<button class="msgcall-btn" data-msgbooking="${esc(sel.key)}" title="Text the booking link">🔗 Send booking link</button>`:''}${sel&&isVerifiedVoiceReady()?`<button class="msgcall-btn" data-msgcall="${esc(sel.phone||sel.key)}" title="Call this number">📞 Call</button>`:''}</div>`:'';
 
   const replyBox=sel?`<div class="msgreply">
       ${optedOut?`<div class="msgreply-note">🚫 This customer opted out of texts (replied STOP). Sending is disabled. They can text START to opt back in.</div>`:''}
@@ -2750,7 +2778,7 @@ function render(){
 }
 $('#tabs').addEventListener('click',async e=>{
   const create=e.target.closest('#createBooking'); if(create){ openCreateBooking(); return; }
-  const b=e.target.closest('.tabbtn'); if(!b) return; tab=b.dataset.tab; if(tab==='workers'&&selWorker&&!wData) await loadWorkerData(); if(tab==='messages'&&!msgLoaded) await loadMessages(); if(tab==='calls'){ await loadCalls(); voiceInit(); } if(tab==='money'&&moneyPayments===null){ render(); await loadMoney(); } render();
+  const b=e.target.closest('.tabbtn'); if(!b) return; tab=b.dataset.tab; if(tab==='workers'&&selWorker&&!wData) await loadWorkerData(); if(tab==='messages'&&!msgLoaded){ await loadMessages(); await ensureCustCache(); } if(tab==='calls'){ await loadCalls(); voiceInit(); } if(tab==='money'&&moneyPayments===null){ render(); await loadMoney(); } render();
 });
 function openCreateBooking(){ pb=pbBlank(); renderPhoneBooking(); }
 $('#view').addEventListener('click',async e=>{
@@ -2785,6 +2813,8 @@ $('#view').addEventListener('click',async e=>{
   if(t.dataset.msgunread!==undefined){ e.preventDefault(); e.stopPropagation(); markConversationUnread(t.dataset.msgunread); return; }
   if(t.id==='msgUnreadFilter'){ msgUnreadOnly=!msgUnreadOnly; renderMessages(); return; }
   if(t.dataset.msgconv!==undefined){ msgSel=t.dataset.msgconv; markConversationRead(t.dataset.msgconv); renderMessages(); return; }
+  if(t.dataset.newjobthread!==undefined){ openJobForCustomer(t.dataset.newjobthread); return; }
+  if(t.dataset.savecontact!==undefined){ const c=msgConversations().find(x=>x.key===t.dataset.savecontact); openAddCustomer({phone:(c&&(c.phone||c.key))||'', name:(c&&c.name)||''}); return; }
   if(t.dataset.msgbooking!==undefined){ sendBookingLink(t.dataset.msgbooking, t); return; }
   if(t.dataset.msgsend!==undefined){ sendReply(); return; }
   if(t.id==='msgNewBtn'){ newMessage(); return; }
