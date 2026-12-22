@@ -232,6 +232,15 @@
   .msgconv-name{font-weight:700;font-size:14px;color:var(--ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .msgconv-when{font-size:11px;color:var(--muted);flex:0 0 auto}
   .msgconv-prev{font-size:12.5px;color:var(--muted);margin-top:3px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  /* Unread: bolder name + a teal dot. Read conversations have neither. */
+  .msgconv.unread .msgconv-name{font-weight:800}
+  .msgconv.unread .msgconv-prev{color:var(--ink)}
+  .msgdot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--teal);margin-right:6px;vertical-align:middle}
+  /* Per-row actions (pin / mark unread): hidden until hover to keep the list clean. */
+  .msgconv-actions{display:none;gap:12px;margin-top:6px}
+  .msgconv:hover .msgconv-actions{display:flex}
+  .msgconv-act{font-size:11.5px;color:var(--teal-dark);font-weight:700;cursor:pointer;padding:1px 2px}
+  .msgconv-act:hover{text-decoration:underline}
   .msgthread{flex:1 1 auto;display:flex;flex-direction:column;min-width:0}
   .msgthread-head{padding:12px 16px;border-bottom:1px solid var(--line);font-size:15px}
   .msgthread-scroll{flex:1 1 auto;overflow-y:auto;padding:14px 16px;display:flex;flex-direction:column;gap:8px;background:var(--mist,var(--bg))}
@@ -420,6 +429,9 @@ let selWorker='', wDate=todayStr(), wData=null, staffEmail='', staffUserId='';
 let staffPhones=[];   // roster of staff phone settings (who's on + their cells)
 // Message center: all SMS in/out, grouped into conversations by phone.
 let msgs=[], msgSel=null, msgLoaded=false, optOuts=new Set();
+// Shared (team-wide) inbox state, loaded alongside messages (see loadMessages).
+// convReads: { [phoneKey]: last_read_at_ISO };  convPins: Set of pinned phone keys.
+let convReads={}, convPins=new Set(), msgUnreadOnly=false;
 // A2P approved 2026-12-18 and live verification SMS confirmed delivered, so
 // customer-care texting from the Message Center is ON.
 const SMS_SENDING_LIVE=true;
@@ -1963,10 +1975,61 @@ async function loadMessages(){
     const ro=await fetch(`${SUPABASE_URL}/rest/v1/sms_opt_outs?select=phone`,{headers:H()});
     if(ro.ok){ optOuts=new Set((await ro.json()).map(x=>msgDigits(x.phone))); }
   }catch(e){}
+  // Shared read-state: { phoneKey -> last_read_at }. Absence of a row = unread.
+  try{
+    const rr=await fetch(`${SUPABASE_URL}/rest/v1/conversation_reads?select=phone,last_read_at`,{headers:H()});
+    if(rr.ok){ const m={}; (await rr.json()).forEach(x=>{ m[x.phone]=x.last_read_at; }); convReads=m; }
+  }catch(e){}
+  // Shared pins: a Set of pinned phone keys.
+  try{
+    const rp=await fetch(`${SUPABASE_URL}/rest/v1/conversation_pins?select=phone`,{headers:H()});
+    if(rp.ok){ convPins=new Set((await rp.json()).map(x=>x.phone)); }
+  }catch(e){}
   msgLoaded=true;
 }
 // Is this conversation key opted out of texts?
 function isOptedOut(key){ return optOuts.has(msgDigits(key)); }
+
+// --- Shared inbox state writers. Each changes the DB, then reflects server truth.
+// Marking read happens on every conversation-open, so it updates local state
+// immediately and writes in the background (no full inbox reload per click);
+// the explicit pin / mark-unread actions reload truth so the list re-sorts/re-badges.
+async function markConversationRead(key){
+  const k=msgDigits(key); if(!k) return;
+  const now=new Date().toISOString();
+  convReads[k]=now;                       // optimistic: clears the unread badge now
+  try{
+    await fetch(`${SUPABASE_URL}/rest/v1/conversation_reads`,{
+      method:'POST',
+      headers:H({'Content-Type':'application/json',Prefer:'resolution=merge-duplicates,return=minimal'}),
+      body:JSON.stringify({phone:k,last_read_at:now})
+    });
+  }catch(e){ /* best effort; truth reloads on next inbox load */ }
+}
+async function markConversationUnread(key){
+  const k=msgDigits(key); if(!k) return;
+  try{
+    await fetch(`${SUPABASE_URL}/rest/v1/conversation_reads?phone=eq.${encodeURIComponent(k)}`,{
+      method:'DELETE', headers:H({Prefer:'return=minimal'})
+    });
+  }catch(e){}
+  await loadMessages(); renderMessages();  // reflect server truth (absence = unread)
+}
+async function togglePin(key){
+  const k=msgDigits(key); if(!k) return;
+  try{
+    if(convPins.has(k)){
+      await fetch(`${SUPABASE_URL}/rest/v1/conversation_pins?phone=eq.${encodeURIComponent(k)}`,{
+        method:'DELETE', headers:H({Prefer:'return=minimal'})});
+    } else {
+      await fetch(`${SUPABASE_URL}/rest/v1/conversation_pins`,{
+        method:'POST',
+        headers:H({'Content-Type':'application/json',Prefer:'resolution=merge-duplicates,return=minimal'}),
+        body:JSON.stringify({phone:k})});
+    }
+  }catch(e){}
+  await loadMessages(); renderMessages();  // re-sort pinned-first from server truth
+}
 // Canonical phone key for grouping: digits only, with a leading US country code
 // "1" dropped so "(301) 555-0001", "3015550001" and "+13015550001" all match.
 function msgDigits(p){
@@ -1993,6 +2056,23 @@ function msgConversations(){
   list.sort((a,b)=>new Date(b.last)-new Date(a.last));
   return list;
 }
+// A conversation is UNREAD when there is no read record for its key, OR its newest
+// message (conv.last) is strictly newer than the stored last_read_at. readsMap is
+// { [phoneKey]: last_read_at_ISO }. Pure — no I/O.
+function convIsUnread(conv, readsMap){
+  const r=readsMap&&readsMap[conv.key];
+  if(!r) return true;                         // never read
+  return new Date(conv.last) > new Date(r);   // a newer message arrived since last read
+}
+// Order conversations: pinned first (each group by most-recent activity), then the
+// rest by most-recent activity. pinsSet is a Set of pinned phone keys. Returns a new
+// array; does not mutate the input. Pure.
+function sortConversations(convs, pinsSet){
+  const byRecent=(a,b)=>new Date(b.last)-new Date(a.last);
+  const pinned=convs.filter(c=>pinsSet&&pinsSet.has(c.key)).slice().sort(byRecent);
+  const rest=convs.filter(c=>!(pinsSet&&pinsSet.has(c.key))).slice().sort(byRecent);
+  return pinned.concat(rest);
+}
 function msgWhen(iso){
   if(!iso) return '';
   const d=new Date(iso), now=new Date();
@@ -2002,22 +2082,36 @@ function msgWhen(iso){
     : d.toLocaleDateString(undefined,{month:'short',day:'numeric'})+' '+d.toLocaleTimeString(undefined,{hour:'numeric',minute:'2-digit'});
 }
 function renderMessages(){
-  const convs=msgConversations();
-  if(msgSel===null && convs.length) msgSel=convs[0].key;
-  const sel=convs.find(c=>c.key===msgSel)||null;
+  // Pinned-first ordering, shared across staff.
+  const allConvs=sortConversations(msgConversations(), convPins);
+  const unreadCount=allConvs.filter(c=>convIsUnread(c,convReads)).length;
+  // Apply the one-tap "Unread only" filter to the visible list (selection unaffected).
+  const convs=msgUnreadOnly?allConvs.filter(c=>convIsUnread(c,convReads)):allConvs;
+  if(msgSel===null && allConvs.length) msgSel=allConvs[0].key;  // auto-select only; does NOT mark read
+  const sel=allConvs.find(c=>c.key===msgSel)||null;
 
   const newBtn=`<button class="msgnew-btn" id="msgNewBtn">＋ New message</button>`;
-  const listHtml=(newBtn)+(convs.length
+  const filterBtn=`<button class="msgnew-btn${msgUnreadOnly?' on':''}" id="msgUnreadFilter" style="margin-left:6px;background:${msgUnreadOnly?'var(--teal)':'var(--card)'};color:${msgUnreadOnly?'#fff':'var(--teal-dark)'};border:1.5px solid var(--teal)">${msgUnreadOnly?'Showing unread':'Unread'}${unreadCount?` (${unreadCount})`:''}</button>`;
+  const listHtml=`<div class="msglist-head" style="display:flex;align-items:center;flex-wrap:wrap;gap:4px;padding:6px 6px 2px">${newBtn}${filterBtn}</div>`+(convs.length
     ? convs.map(c=>{
         const last=c.items[c.items.length-1]||{};
         const name=c.name||c.phone||c.key;
         const preview=(last.direction==='out'?'You: ':'')+(last.body||'');
-        return `<button class="msgconv${c.key===msgSel?' on':''}" data-msgconv="${esc(c.key)}">
-          <div class="msgconv-top"><span class="msgconv-name">${esc(name)}</span><span class="msgconv-when">${esc(msgWhen(c.last))}</span></div>
+        const unread=convIsUnread(c,convReads);
+        const pinned=convPins.has(c.key);
+        return `<button class="msgconv${c.key===msgSel?' on':''}${unread?' unread':''}" data-msgconv="${esc(c.key)}">
+          <div class="msgconv-top">
+            <span class="msgconv-name">${unread?'<span class="msgdot" title="Unread" aria-label="Unread"></span>':''}${pinned?'📌 ':''}${esc(name)}</span>
+            <span class="msgconv-when">${esc(msgWhen(c.last))}</span>
+          </div>
           <div class="msgconv-prev">${esc(preview).slice(0,80)}</div>
+          <div class="msgconv-actions">
+            <span class="msgconv-act" data-msgpin="${esc(c.key)}" title="${pinned?'Unpin':'Pin to top'}">${pinned?'Unpin':'📌 Pin'}</span>
+            <span class="msgconv-act" data-msgunread="${esc(c.key)}" title="Mark as unread">Mark unread</span>
+          </div>
         </button>`;
       }).join('')
-    : `<div class="muted" style="padding:16px">No messages yet.</div>`);
+    : `<div class="muted" style="padding:16px">${msgUnreadOnly?'No unread conversations.':'No messages yet.'}</div>`);
 
   const threadHtml=sel
     ? sel.items.map(m=>{
@@ -2641,7 +2735,9 @@ $('#tabs').addEventListener('click',async e=>{
 });
 function openCreateBooking(){ pb=pbBlank(); renderPhoneBooking(); }
 $('#view').addEventListener('click',async e=>{
-  const t=e.target.closest('button,a'); if(!t) return;
+  // Include the in-row inbox controls (spans) so a click on Pin / Mark-unread
+  // resolves to the control, not the parent conversation button.
+  const t=e.target.closest('button,a,[data-msgpin],[data-msgunread]'); if(!t) return;
   if(t.id==='importWorkiz'){ await runWorkizImport(); return; }
   if(t.id==='addCustomer'){ openAddCustomer(); return; }
   // --- Areas tab ---
@@ -2664,7 +2760,12 @@ $('#view').addEventListener('click',async e=>{
     return;
   }
   if(t.dataset.moneywin!==undefined){ moneyWin=t.dataset.moneywin; renderMoney(); return; }
-  if(t.dataset.msgconv!==undefined){ msgSel=t.dataset.msgconv; renderMessages(); return; }
+  // Per-conversation controls sit INSIDE the conversation button; handle them first
+  // and stop, so the click doesn't also select/open the conversation.
+  if(t.dataset.msgpin!==undefined){ e.preventDefault(); e.stopPropagation(); togglePin(t.dataset.msgpin); return; }
+  if(t.dataset.msgunread!==undefined){ e.preventDefault(); e.stopPropagation(); markConversationUnread(t.dataset.msgunread); return; }
+  if(t.id==='msgUnreadFilter'){ msgUnreadOnly=!msgUnreadOnly; renderMessages(); return; }
+  if(t.dataset.msgconv!==undefined){ msgSel=t.dataset.msgconv; markConversationRead(t.dataset.msgconv); renderMessages(); return; }
   if(t.dataset.msgsend!==undefined){ sendReply(); return; }
   if(t.id==='msgNewBtn'){ newMessage(); return; }
   if(t.dataset.msgcall!==undefined){ startCall(t.dataset.msgcall); return; }
