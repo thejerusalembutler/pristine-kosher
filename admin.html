@@ -2228,7 +2228,13 @@ async function newMessage(){
 // Voice is only "ready" once the Twilio Voice SDK + a token are wired in. Until
 // then the Call button stays hidden. (Phase 2 — see setup doc.)
 /* ---------- Voice (browser calling via Twilio Voice SDK) ---------- */
-let voiceDevice=null, voiceConn=null, voiceState='idle', voiceInitTried=false;
+let voiceDevice=null, voiceConn=null, voiceState='idle', voiceInitTried=false, voiceFrom='';
+// Format a US number for display: "(845) 756-7437". Falls back to the raw value.
+function fmtPhone(p){
+  const d=String(p||'').replace(/[^0-9]/g,'');
+  const ten = d.length===11&&d[0]==='1' ? d.slice(1) : (d.length===10?d:'');
+  return ten ? `(${ten.slice(0,3)}) ${ten.slice(3,6)}-${ten.slice(6)}` : (p||'');
+}
 function isVerifiedVoiceReady(){ return !!(window.Twilio&&window.Twilio.Device&&voiceDevice&&voiceState!=='error'); }
 // Fetch a Voice access token (staff-gated) and set up the Device once.
 async function voiceInit(){
@@ -2239,7 +2245,11 @@ async function voiceInit(){
     if(!r.ok){ voiceState='error'; return; }
     const {token}=await r.json();
     voiceDevice=new Twilio.Device(token,{codecPreferences:['opus','pcmu']});
-    voiceDevice.on('incoming',c=>{ voiceConn=c; voiceState='incoming'; renderIfCalls();
+    voiceDevice.on('incoming',c=>{ voiceConn=c; voiceState='incoming';
+      // The Voice SDK carries the caller's number here; stash it for the call bar.
+      try{ voiceFrom=(c&&c.parameters&&c.parameters.From)||''; }catch(_){ voiceFrom=''; }
+      ensureCustCache();                 // so we can show the caller's name if known
+      renderIfCalls();
       // auto-accept not forced; staff clicks Answer in the call bar
     });
     voiceDevice.on('error',()=>{ voiceState='error'; renderIfCalls(); });
@@ -2265,10 +2275,19 @@ async function loadCallsAndRefresh(){ await loadCalls(); if(tab==='calls') rende
 // A persistent small call bar so staff can answer/hangup from any tab.
 function renderVoiceBar(){
   let bar=$('#voicebar');
-  if(voiceState==='idle'||voiceState==='error'){ if(bar) bar.remove(); return; }
+  if(voiceState==='idle'||voiceState==='error'){ if(bar) bar.remove(); voiceFrom=''; return; }
   if(!bar){ bar=document.createElement('div'); bar.id='voicebar'; bar.className='voicebar'; document.body.appendChild(bar); }
-  if(voiceState==='incoming'){ bar.innerHTML=`<span>📞 Incoming call…</span><button id="vbAns" class="vbtn-go">Answer</button><button id="vbEnd" class="vbtn-end">Decline</button>`; }
-  else if(voiceState==='oncall'){ bar.innerHTML=`<span>🟢 On call</span><button id="vbEnd" class="vbtn-end">Hang up</button>`; }
+  // Who's calling: match the caller's number to a saved customer for a name.
+  const cust=voiceFrom?customerForThread(voiceFrom):null;
+  const whoName=cust&&(cust.full_name||'') ? esc(cust.full_name) : '';
+  const num=voiceFrom?esc(fmtPhone(voiceFrom)):'';
+  // Always lead with the business name so it's never confused with a personal call.
+  const who=[whoName, num].filter(Boolean).join(' · ');
+  if(voiceState==='incoming'){
+    bar.innerHTML=`<span>📞 <b>Pristine Kosher</b> — incoming${who?` · ${who}`:' call'}</span><button id="vbAns" class="vbtn-go">Answer</button><button id="vbEnd" class="vbtn-end">Decline</button>`;
+  } else if(voiceState==='oncall'){
+    bar.innerHTML=`<span>🟢 <b>Pristine Kosher</b>${who?` · ${who}`:' — on call'}</span><button id="vbEnd" class="vbtn-end">Hang up</button>`;
+  }
   const a=$('#vbAns'); if(a) a.onclick=answerCall;
   const en=$('#vbEnd'); if(en) en.onclick=hangupCall;
 }
