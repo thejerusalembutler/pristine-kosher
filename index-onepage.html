@@ -512,7 +512,6 @@ function buildBookingRecord(){
     flexibility: state.flex,
     estimate: total(),
     notes: (state.resort ? `Resort area: ${resortValue()}. ` : '') + state.notes,
-    media: state.media,
     referral_source: state.referral || null,
     lat: state.lat || null,     // captured from address autocomplete
     lng: state.lng || null
@@ -600,7 +599,6 @@ const blank = ()=>({
   island:null,            // null | 'small' | 'large'  (counters only)
   islandCount:0,          // how many islands of the chosen size (0–3)
   addons:[],              // stovetop, warming, microwave, oven
-  media:[],               // uploaded file names
   date:'', flex:null, time:null,   // time = "HH:MM" 24h anchor slot
   name:'', phone:'', email:'', address:'', notes:'', referral:'', resort:'', resortOther:'',
   refCode:'', refCodeValid:false,   // referral code the friend entered (pending approval)
@@ -883,7 +881,6 @@ function render(){
           ${isFlat()
             ? `<div class="rrow"><span class="k">Time</span><span class="v">We’ll call to confirm</span></div>`
             : rrow('Time', timeSummary(), 'time')}
-          ${state.media.length?`<div class="rrow"><span class="k">Photos / video</span><span class="v">${state.media.length} attached</span></div>`:''}
           ${rrow('Name', state.name, 'contact')}
           ${rrow('Contact', [state.phone,state.email].filter(Boolean).join(' · '), 'contact')}
           ${state.resort?rrow('Resort', resortValue(), 'contact'):''}
@@ -1033,10 +1030,10 @@ function serviceBlocks(){
     const sizeInner = `<div class="opts three">`+S.map(([v,t,p,ic])=>
       `<button class="opt stack ${state.size===v?'sel':''}" data-v="${v}" data-field="size">
          <div class="toprow"><div class="oicon">${ic}</div><span class="price">${p}</span></div>
-         <div class="otxt"><b>${t}</b></div></button>`).join('')+`</div>` + uploadBlock();
+         <div class="otxt"><b>${t}</b></div></button>`).join('')+`</div>`;
     return `<div class="blocks"><div class="block active" data-block="size">
       <div class="bhead"><span class="bnum">1</span><span class="btitle">How big is your kitchen?</span><span class="bdone">✓ done</span></div>
-      <p class="bnote">Off-season we do the <b>whole kitchen</b> — counters, sinks and everything in it — for one flat price. Just pick the size. Not sure? Snap a quick photo and we'll size it for you.</p>
+      <p class="bnote">Off-season we do the <b>whole kitchen</b> — counters, sinks and everything in it — for one flat price. Just pick the size. Not sure? Give us a call and we'll help you size it.</p>
       ${sizeInner}</div></div>`;
   }
   const order = serviceOrder();
@@ -1078,13 +1075,12 @@ function serviceBlocks(){
     const cols = S.length===2 ? 'two' : 'three';
     sizeBlock = blk('size', isOrlando()?'How big is the villa kitchen?':'How big is your kitchen?',
       isOrlando()
-        ? 'We kasher the full villa kitchen — counters and sinks together. Just pick the size. Not sure? Snap a quick photo and we’ll size it for you.'
-        : 'Think about your counters and sinks only — don’t count the island here. (If you have one, you’ll add it just below, since islands are priced separately.) Not sure on size? Snap a quick photo and we’ll size it for you.',
+        ? 'We kasher the full villa kitchen — counters and sinks together. Just pick the size. Not sure? Give us a call and we’ll help you size it.'
+        : 'Think about your counters and sinks only — don’t count the island here. (If you have one, you’ll add it just below, since islands are priced separately.) Not sure on size? Give us a call and we’ll help you size it.',
       `<div class="opts ${cols}">`+S.map(([v,t,p,ic])=>
         `<button class="opt stack ${state.size===v?'sel':''}" data-v="${v}" data-field="size">
            <div class="toprow"><div class="oicon">${ic}</div><span class="price">${p}</span></div>
-           <div class="otxt"><b>${t}</b></div></button>`).join('')+`</div>`
-      + uploadBlock());
+           <div class="otxt"><b>${t}</b></div></button>`).join('')+`</div>`);
   }
 
   // Block 2b: how many sinks (sinks path)
@@ -1092,12 +1088,11 @@ function serviceBlocks(){
   if(state.base==='sinks'){
     const S=[[1,'1 sink','$100'],[2,'2 sinks','$155'],[3,'3 sinks','$185']];
     sinksBlock = blk('sinks','How many sinks?',
-      'Count the separate sinks you’d like kashered. A double-basin sink usually counts as one. Unsure? Add a photo and we’ll confirm.',
+      'Count the separate sinks you’d like kashered. A double-basin sink usually counts as one. Unsure? Give us a call and we’ll confirm.',
       `<div class="opts three">`+S.map(([v,t,p])=>
         `<button class="opt stack ${state.sinkCount===v?'sel':''}" data-v="${v}" data-field="sinks">
            <div class="toprow"><div class="oicon">⌾</div><span class="price">${p}</span></div>
-           <div class="otxt"><b>${t}</b></div></button>`).join('')+`</div>`
-      + uploadBlock());
+           <div class="otxt"><b>${t}</b></div></button>`).join('')+`</div>`);
   }
 
   // Block 3: add-ons.
@@ -1158,13 +1153,6 @@ function serviceBlocks(){
   }
 
   return `<div class="blocks">${baseBlock}${sizeBlock}${sinksBlock}${addonsBlock}${islandBlock}</div>`;
-}
-function uploadBlock(){
-  return `<div class="upload">
-    <label class="drop" for="mediaInput"><b>Add a photo or video</b> (optional) — tap to choose or drop a file here</label>
-    <input id="mediaInput" type="file" accept="image/*,video/*" multiple hidden>
-    <ul class="files" id="fileList">${state.media.map((m,i)=>`<li>📎 ${esc(m)}<button class="rm" data-rm="${i}" aria-label="Remove">✕</button></li>`).join('')}</ul>
-  </div>`;
 }
 /* ---- Service hours by weekday (0=Sun … 6=Sat) ----
    open/close in minutes from midnight. lastStart = close - 60 (1-hour job). */
@@ -1356,16 +1344,6 @@ function bindStep(){
       render();   // re-render so the row highlight + estimate update
     });
   });
-
-  // upload
-  const mi = slot.querySelector('#mediaInput');
-  if(mi){
-    mi.addEventListener('change',e=>{
-      [...e.target.files].forEach(f=> state.media.push(f.name));
-      render();
-    });
-    slot.querySelectorAll('[data-rm]').forEach(b=>b.addEventListener('click',()=>{ state.media.splice(+b.dataset.rm,1); render(); }));
-  }
 
   // time slots
   // --- Best-times mode: fetch recommended slots + wire toggles ---
