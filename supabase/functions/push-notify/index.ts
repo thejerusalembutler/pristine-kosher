@@ -49,19 +49,28 @@ Deno.serve(async (req) => {
   if (!subs || !subs.length) return json({ ok: true, sent: 0, note: "no subscriptions" });
 
   let sent = 0, pruned = 0;
+  const diag: any[] = [];
   await Promise.all(subs.map(async (s: any) => {
+    const host = (() => { try { return new URL(s.endpoint).host; } catch { return "?"; } })();
     try {
       const { url, headers, body } = await buildPushRequest({
         endpoint: s.endpoint, p256dh: s.p256dh, auth: s.auth,
         payload, vapidPublic: VAPID_PUBLIC, vapidPrivate: VAPID_PRIVATE, vapidSubject: VAPID_SUBJECT,
       });
       const res = await fetch(url, { method: "POST", headers, body });
+      let errText = "";
+      if (!res.ok) { try { errText = (await res.text()).slice(0, 300); } catch (_) { /* ignore */ } }
+      diag.push({ host, status: res.status, err: errText });
       if (res.status === 404 || res.status === 410) {
         // Subscription is dead — remove it so we stop trying.
         await sb.from("push_subscriptions").delete().eq("id", s.id); pruned++;
       } else if (res.ok) { sent++; }
-    } catch (_) { /* skip this one; never fail the whole batch */ }
+    } catch (e) {
+      diag.push({ host, error: String((e as any)?.message || e) });
+    }
   }));
 
-  return json({ ok: true, sent, pruned });
+  // Log the outcome so we can see WHY a push did or didn't land (Apple/FCM status).
+  console.log("push-notify result:", JSON.stringify({ subs: subs.length, sent, pruned, diag }));
+  return json({ ok: true, sent, pruned, diag });
 });

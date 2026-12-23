@@ -20,4 +20,6 @@ alter table push_subscriptions force row level security;
 create policy "staff read own push subs"   on push_subscriptions for select to authenticated using ( not public.is_worker() and user_id = auth.uid() );
 create policy "staff insert own push subs" on push_subscriptions for insert to authenticated with check ( not public.is_worker() and user_id = auth.uid() );
 create policy "staff delete own push subs" on push_subscriptions for delete to authenticated using ( not public.is_worker() and user_id = auth.uid() );
--- No update policy: a changed subscription is deleted + re-inserted by the app.
+-- The enable button upserts (on_conflict=endpoint, merge-duplicates); an upsert
+-- that lands on an existing row needs UPDATE too, or it 403s on repeat enables.
+create policy "staff update own push subs" on push_subscriptions for update to authenticated using ( not public.is_worker() and user_id = auth.uid() ) with check ( not public.is_worker() and user_id = auth.uid() );
