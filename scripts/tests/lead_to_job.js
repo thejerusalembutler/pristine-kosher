@@ -19,7 +19,7 @@ function assert(name, cond, got){ if(cond){pass++; console.log('  ok  '+name);} 
 let leads=[{lead_id:'L1', name:'Bonnie Charles', phone:'5166600809', email:'b@x.com',
   address:'50 E 28th St, New York, NY 10016, USA', size:'Large kitchen', requested_date:'2027-04-02', notes:'skeptical', follow_up_note:'called in'}];
 let pb=null, tab='leads', rendered=false;
-function pbBlank(){ return {customer_id:null,customer_name:'',phone:'',email:'',address:'',city:'',state:'',base:'counters',size:'medium',sink_count:1,island:'',island_count:1,addons:[],date:'',time:'',notes:'',discount:0,no_deposit:false,last_price:null,last_date:null}; }
+function pbBlank(){ return {customer_id:null,customer_name:'',phone:'',email:'',address:'',city:'',state:'',base:'counters',size:'medium',sink_count:1,island:'',island_count:1,addons:[],date:'',time:'',notes:'',discount:0,payMode:'deposit',last_price:null,last_date:null}; }
 function renderPhoneBooking(){ rendered=true; }
 eval(extract('splitAddress'));
 eval(extract('bookFromLead'));
@@ -45,12 +45,13 @@ bookFromLead('nope'); // unknown lead: no throw, no change
 assert('unknown lead id is a no-op', pb.customer_name==='Bonnie Charles');
 
 // --- static: No-deposit option ---
-assert('pbBlank includes no_deposit:false', /no_deposit:false/.test(html));
-assert('a "No deposit needed" checkbox is in the form', /data-pbf="no_deposit"/.test(html));
-assert('ticking no_deposit re-renders (flips the button label)', /e\.target\.dataset\.pbf==='no_deposit'\)\{ pb\.no_deposit=e\.target\.checked; renderPhoneBooking\(\);/.test(html));
-assert('email is only required when NOT no_deposit', /if\(!pb\.no_deposit && !pb\.email\)\{ msg\.textContent='Add an email/.test(html));
-assert('no_deposit skips the deposit link and returns early', /if\(pb\.no_deposit\)\{[\s\S]{0,320}no deposit\. Confirmation[\s\S]{0,160}return;/.test(html));
-assert('button label reflects no-deposit mode', /pb\.no_deposit\?'Create booking \(no deposit\)':'Create booking & send deposit link'/.test(html));
+assert('pbBlank defaults payMode to deposit', /payMode:'deposit'/.test(html));
+assert('a payment-mode dropdown is in the form', /data-pbf="payMode"/.test(html));
+assert('dropdown offers deposit / none / full options', /value="deposit"[\s\S]{0,120}value="none"[\s\S]{0,160}value="full"/.test(html));
+assert('changing payMode re-renders', /e\.target\.dataset\.pbf==='payMode'\)\{ pb\.payMode=e\.target\.value; renderPhoneBooking\(\);/.test(html));
+assert('email required unless pay-later (payMode none)', /if\(pb\.payMode!=='none' && !pb\.email\)\{ msg\.textContent='Add an email/.test(html));
+assert('pay-later (none) skips the link and returns early', /if\(pb\.payMode==='none'\)\{[\s\S]{0,320}no deposit\. Confirmation[\s\S]{0,160}return;/.test(html));
+assert('full mode sends amount_cents on the pay link', /if\(full\) linkBody\.amount_cents=Math\.round\(pbFinal\(pb,pb\.date\)\*100\);/.test(html));
 
 // --- static: the lead "Book" button + wiring ---
 assert('each lead has a 📅 Book button', /class="leadBook" data-lead="\$\{esc\(l\.lead_id\)\}"/.test(html));
@@ -67,7 +68,7 @@ assert('time saved to time_slot (blank -> null)', /service_date:pb\.date, time_s
 assert('sendBookingConfirmation helper exists', /async function sendBookingConfirmation\(bookingId\)/.test(html));
 assert('it calls send-sms with the confirmation action', /functions\/v1\/send-sms[\s\S]{0,120}action:'confirmation',booking_id:bookingId/.test(html));
 assert('it calls send-email with the confirmation action', /functions\/v1\/send-email[\s\S]{0,120}action:'confirmation',booking_id:bookingId/.test(html));
-assert('the no-deposit booking path sends the confirmation', /if\(pb\.no_deposit\)\{\s*\n\s*await sendBookingConfirmation\(booking\.id\);/.test(html));
+assert('the pay-later booking path sends the confirmation', /if\(pb\.payMode==='none'\)\{\s*\n\s*await sendBookingConfirmation\(booking\.id\);/.test(html));
 
 console.log('\n'+pass+' passed, '+fail+' failed');
 process.exit(fail?1:0);

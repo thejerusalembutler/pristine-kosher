@@ -34,8 +34,12 @@ Deno.serve(async (req) => {
 
     if (b.action === "setup") {
       // b: { payment_method, email, name, booking_id }
+      //   Optional: pay_in_full + amount_cents → charge the FULL price now (off-season
+      //   "pay now") instead of the $100 deposit. Defaults to the $100 deposit.
       const { payment_method, email, name, booking_id } = b; // b.booking (full record) = new flow
       if (!payment_method) return json({ error: "payment_method required" }, 400);
+      const payInFull = !!b.pay_in_full;
+      const chargeCents = payInFull && Number(b.amount_cents) > 0 ? Math.round(Number(b.amount_cents)) : DEPOSIT_CENTS;
 
       // 1. create a customer with the card attached
       const cust = await stripe("customers", {
@@ -45,11 +49,13 @@ Deno.serve(async (req) => {
       if (!cust.ok) return json({ error: cust.data.error?.message || "customer failed" }, 400);
       const customerId = cust.data.id;
 
-      // 2. charge the $100 deposit off the saved card (off_session, since it's now on file)
+      // 2. charge off the saved card (off_session, since it's now on file). The amount is
+      //    the full price for "pay now", otherwise the $100 deposit.
       const pi = await stripe("payment_intents", {
-        amount: String(DEPOSIT_CENTS), currency: "usd", customer: customerId,
+        amount: String(chargeCents), currency: "usd", customer: customerId,
         payment_method, off_session: "true", confirm: "true",
-        description: "Pristine Kosher — booking deposit", "receipt_email": email || "",
+        description: payInFull ? "Pristine Kosher — paid in full" : "Pristine Kosher — booking deposit",
+        "receipt_email": email || "",
       });
       const depositOk = pi.ok && pi.data.status === "succeeded";
 
@@ -75,16 +81,17 @@ Deno.serve(async (req) => {
         Object.assign(rec, {
           status: "new",
           stripe_customer_id: customerId, stripe_payment_method: payment_method,
-          deposit_paid: DEPOSIT_CENTS / 100, deposit_status: "paid", card_last4: last4,
+          deposit_paid: chargeCents / 100, deposit_status: "paid", card_last4: last4,
           deposit_payment_intent: pi.data.id,   // target for a later card refund
+          ...(payInFull ? { paid_in_full: true } : {}),
         });
         const { error: insErr } = await sb.from("bookings").insert(rec);
         if (insErr) {
           await stripe("refunds", { payment_intent: pi.data.id });
           return json({ ok: false, error: "We couldn't save your booking, so your deposit was refunded. Please try again." });
         }
-        // Log the deposit + send the receipt (once; unique index is the backstop).
-        await logDepositAndReceipt(String(rec.id), pi.data.id);
+        // Log the payment + send the receipt (once; unique index is the backstop).
+        await logDepositAndReceipt(String(rec.id), pi.data.id, chargeCents, payInFull);
         // Fire a heads-up email to the office. Best-effort: never let a slow or
         // failed alert affect the customer's booking — swallow any error.
         try {
@@ -116,7 +123,7 @@ Deno.serve(async (req) => {
             body: JSON.stringify({ action: "confirmation", booking_id: rec.id }),
           });
         } catch (_) { /* ignore */ }
-        return json({ ok: true, customer: customerId, last4, deposit: DEPOSIT_CENTS / 100, booking_id: rec.id, error: null });
+        return json({ ok: true, customer: customerId, last4, deposit: chargeCents / 100, paid_in_full: payInFull, booking_id: rec.id, error: null });
       }
 
       // 4b. LEGACY flow (booking already exists): attach card + deposit to it
@@ -198,6 +205,10 @@ Deno.serve(async (req) => {
         await sb.from("bookings").update({ stripe_customer_id: customerId }).eq("id", bk.id);
       }
 
+      // Optional full-price link (admin "charge full price now"): amount_cents sets
+      // the charge; otherwise it's the $100 deposit.
+      const linkCents = Number(b.amount_cents) > 0 ? Math.round(Number(b.amount_cents)) : DEPOSIT_CENTS;
+      const linkLabel = Number(b.amount_cents) > 0 ? "Pristine Kosher — payment" : "Pristine Kosher — booking deposit";
       const site = Deno.env.get("SITE_URL") || "https://pristinekosher.com";
       const session = await stripe("checkout/sessions", {
         mode: "payment",
@@ -205,8 +216,8 @@ Deno.serve(async (req) => {
         success_url: `${site}/thank-you.html?paid=1`,
         cancel_url: `${site}/thank-you.html?paid=0`,
         "line_items[0][price_data][currency]": "usd",
-        "line_items[0][price_data][product_data][name]": "Pristine Kosher — booking deposit",
-        "line_items[0][price_data][unit_amount]": "10000",
+        "line_items[0][price_data][product_data][name]": linkLabel,
+        "line_items[0][price_data][unit_amount]": String(linkCents),
         "line_items[0][quantity]": "1",
         "payment_intent_data[setup_future_usage]": "off_session", // saves the card on file
         "metadata[booking_id]": bk.id,
@@ -274,10 +285,10 @@ async function sendReceipt(bookingId: string, amount: number, method: string, ki
 
 // Insert the deposit payment row ONCE (unique index is the backstop) and, only
 // when the insert actually happened, send the deposit receipt.
-async function logDepositAndReceipt(bookingId: string, paymentIntent: string) {
+async function logDepositAndReceipt(bookingId: string, paymentIntent: string, cents = DEPOSIT_CENTS, paidInFull = false) {
   const { error } = await sb.from("payments").insert({
-    booking_id: bookingId, kind: "payment", amount: DEPOSIT_CENTS / 100,
-    method: "deposit", is_stripe: true, stripe_payment_intent: paymentIntent,
+    booking_id: bookingId, kind: "payment", amount: cents / 100,
+    method: paidInFull ? "card" : "deposit", is_stripe: true, stripe_payment_intent: paymentIntent,
   });
-  if (!error) await sendReceipt(bookingId, DEPOSIT_CENTS / 100, "deposit");
+  if (!error) await sendReceipt(bookingId, cents / 100, paidInFull ? "payment" : "deposit");
 }

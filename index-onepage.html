@@ -602,6 +602,7 @@ const blank = ()=>({
   date:'', flex:null, time:null,   // time = "HH:MM" 24h anchor slot
   name:'', phone:'', email:'', address:'', notes:'', referral:'', resort:'', resortOther:'',
   refCode:'', refCodeValid:false,   // referral code the friend entered (pending approval)
+  payNow:false,                     // off-season: customer chose "Pay now" (full price) vs pay-later
   lat:null, lng:null,              // captured from address autocomplete
   _timeMode:'best',                // 'best' recommended times, or 'all' full grid
   _calMonth:null                   // the month the big calendar is showing
@@ -668,9 +669,10 @@ function buildSteps(){
   }
   s.push({id:'contact',label:'Your details'});
   s.push({id:'review',label:'Review & book'});
-  // Pesach (Mar–Apr) takes the $100 deposit; off-season is "book now, pay later"
-  // — no card step, the office collects payment later.
-  if(isPesach()) s.push({id:'payment',label:'Confirm with card'});
+  // Pesach (Mar–Apr) takes the $100 deposit; off-season defaults to "book now,
+  // pay later" (no card step). Off-season, the customer can opt into "Pay now"
+  // (full price) at Review, which adds the card step.
+  if(isPesach() || state.payNow) s.push({id:'payment',label:'Confirm with card'});
   return s;
 }
 let STEPS = buildSteps();
@@ -892,16 +894,26 @@ function render(){
         ${(state.refCode&&state.refCodeValid)?`<div class="note" style="background:var(--sun-soft);color:var(--ink)">🎁 <span>Referral code <b>${esc((state.refCode||'').toUpperCase())}</b> submitted. Once we verify you’re a new customer, <b>$10 comes off your remaining balance</b> — your deposit stays the same.</span></div>`:''}
         <div class="note">🛈 <span>${isPesach()
           ? 'Next you’ll add a card to confirm — a <b>$100 deposit</b> secures your booking, and the balance is charged after the job. This is a starting estimate; a team member confirms your final price.'
-          : 'No deposit needed — <b>book now, pay later</b>. We’ll confirm your booking and a team member will arrange payment. This is a starting estimate; we’ll confirm your final price.'}</span></div>`;
+          : 'This is a starting estimate; a team member confirms your final price. Choose how you’d like to pay below.'}</span></div>`
+      // Off-season: offer "Pay now (full price)" as an alternative to the
+      // pay-later button (#next). Tapping it goes to the card step and charges
+      // the full flat total.
+      + (isPesach() ? '' : `<button type="button" id="payNowBtn" class="btn primary" style="width:100%;margin-top:14px">Pay now (${money(total())})</button>
+        <div class="muted" style="text-align:center;font-size:13px;margin-top:8px">or use <b>Book now — pay later</b> below</div>`);
   }
 
   else if(s.id==='payment'){
+    const full=state.payNow;   // off-season "pay now" charges the full price, not a deposit
     html = head('Confirm your booking',
-      'Add a card to lock in your appointment. We charge a <b>$100 deposit</b> now; the rest is charged after your kitchen is kashered.')
+      full
+        ? 'Add a card to pay in full now. Your booking is confirmed once payment goes through.'
+        : 'Add a card to lock in your appointment. We charge a <b>$100 deposit</b> now; the rest is charged after your kitchen is kashered.')
       + `<div class="review" style="margin-bottom:16px">
-          <div class="rrow"><span class="k">Deposit today</span><span class="v">$100</span></div>
-          <div class="rrow"><span class="k">Estimated total</span><span class="v">${money(total())}</span></div>
-          <div class="rrow"><span class="k">Balance after job</span><span class="v">${money(Math.max(0,total()-100))}</span></div>
+          ${full
+            ? `<div class="rrow"><span class="k">Pay today (in full)</span><span class="v">${money(total())}</span></div>`
+            : `<div class="rrow"><span class="k">Deposit today</span><span class="v">$100</span></div>
+               <div class="rrow"><span class="k">Estimated total</span><span class="v">${money(total())}</span></div>
+               <div class="rrow"><span class="k">Balance after job</span><span class="v">${money(Math.max(0,total()-100))}</span></div>`}
           ${(state.refCode&&state.refCodeValid)?`<div class="rrow" style="background:var(--sun-soft)"><span class="k">Referral $10 (pending verification)</span><span class="v">−$10 if approved</span></div>`:''}
         </div>
         <div class="field"><label>Card details</label>
@@ -1428,6 +1440,17 @@ function bindStep(){
       }catch(_){ state.refCodeValid=false; if(msg){msg.style.color='var(--orange)';msg.textContent='Couldn’t check the code — you can still book.';} }
     });
   }
+  // Off-season "Pay now" (full price): turn on pay-now mode, add the card step, go to it.
+  const payNowBtn=slot.querySelector('#payNowBtn');
+  if(payNowBtn){
+    payNowBtn.addEventListener('click',()=>{
+      if(!stepValid()) return;
+      state.payNow=true; STEPS=buildSteps();
+      const pIdx=STEPS.findIndex(x=>x.id==='payment');
+      step = pIdx>=0 ? pIdx : Math.min(step+1,STEPS.length-1);
+      render();
+    });
+  }
   attachAddressAutocomplete();   // Google address dropdown on the address field
   slot.querySelectorAll('[data-goto]').forEach(b=>b.addEventListener('click',()=>{ jumpTo(b.dataset.goto); }));
 }
@@ -1455,7 +1478,7 @@ function paintNav(){
   $('#next').disabled = !stepValid();
   const id = STEPS[step].id;
   $('#next').textContent = id==='review' ? (isPesach() ? 'Continue to payment →' : 'Book now — pay later')
-    : id==='payment' ? 'Pay $100 & book' : 'Continue';
+    : id==='payment' ? (state.payNow ? `Pay ${money(total())} & book` : 'Pay $100 & book') : 'Continue';
   $('#back').classList.toggle('hidden', step===0);
 }
 async function go(dir){
@@ -1500,10 +1523,13 @@ async function handlePayment(){
     //    only if that succeeds (so no booking ever exists without a saved card).
     const record = buildBookingRecord();
     const bookingId = record.id;
+    // Off-season "pay now" charges the full price; otherwise the $100 deposit.
+    const payInFull = !!state.payNow;
     const res = await fetch(`${SUPABASE_URL}/functions/v1/stripe-pay`,{
       method:'POST',
       headers:{ apikey:SUPABASE_KEY, Authorization:`Bearer ${SUPABASE_KEY}`, 'Content-Type':'application/json' },
-      body: JSON.stringify({ action:'setup', payment_method:paymentMethod.id, email:state.email, name:state.name, booking:record })
+      body: JSON.stringify({ action:'setup', payment_method:paymentMethod.id, email:state.email, name:state.name, booking:record,
+        ...(payInFull ? { pay_in_full:true, amount_cents: Math.round(total()*100) } : {}) })
     });
     const data = await res.json();
     if(!data.ok){ if(err) err.textContent = data.error || 'Payment failed — please try another card.'; btn.disabled=false; paintNav(); return; }
@@ -1541,7 +1567,9 @@ async function handlePayment(){
           fetch(`${SUPABASE_URL}/functions/v1/workiz-push-payment`, {
             method:'POST',
             headers:{ apikey:SUPABASE_KEY, Authorization:`Bearer ${SUPABASE_KEY}`, 'Content-Type':'application/json' },
-            body: JSON.stringify({ booking_id:bookingId, event:'deposit', amount:100 })
+            body: JSON.stringify({ booking_id:bookingId,
+              event: payInFull ? 'payment' : 'deposit',
+              amount: payInFull ? total() : 100 })
           }).catch(()=>{});
         }
       }).catch(()=>{});
@@ -1616,6 +1644,8 @@ function renderDone(){
     <h1>Thanks, ${esc(state.name.split(' ')[0]||'there')} — consider it handled.</h1>
     <p class="sub" style="max-width:460px">${isPesach()
       ? `Your <b>$100 deposit</b> is paid${state._last4?` (card ending ${esc(state._last4)})`:''} and your booking is confirmed. A receipt is on its way to your email. A team member will confirm your final price (estimate: <b>${money(total())}</b>) and time — the balance is charged after your kitchen is kashered.`
+      : state.payNow
+      ? `You’re <b>paid in full</b> — ${money(total())}${state._last4?` (card ending ${esc(state._last4)})`:''}. Your booking is confirmed and a receipt is on its way to your email. A team member will confirm your time.`
       : `Your booking is confirmed — <b>no deposit needed</b>. A confirmation is on its way to your email. A team member will confirm your final price (estimate: <b>${money(total())}</b>) and time, and arrange payment with you.`}</p>
 
     <div id="referBox" style="max-width:460px;width:100%;margin:22px 0 6px;background:var(--sun-soft);border:1.5px solid var(--sun);border-radius:16px;padding:20px;text-align:left">

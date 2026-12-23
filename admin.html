@@ -1127,7 +1127,7 @@ function pbPrice(b,d){
   return t;
 }
 let pb=null;
-function pbBlank(){ return {customer_id:null,customer_name:'',phone:'',email:'',address:'',city:'',state:'',base:'counters',size:'medium',sink_count:1,island:'',island_count:1,addons:[],date:'',time:'',notes:'',discount:0,no_deposit:false,last_price:null,last_date:null}; }
+function pbBlank(){ return {customer_id:null,customer_name:'',phone:'',email:'',address:'',city:'',state:'',base:'counters',size:'medium',sink_count:1,island:'',island_count:1,addons:[],date:'',time:'',notes:'',discount:0,payMode:'deposit',last_price:null,last_date:null}; }
 // Final price = calculated price minus the dollar discount, never below 0.
 function pbFinal(b,d){ return Math.max(0, pbPrice(b,d) - (Number(b.discount)||0)); }
 function renderPhoneBooking(){
@@ -1213,11 +1213,13 @@ function renderPhoneBooking(){
           <span style="font-weight:700">Final total</span><span id="pbFinalAmt" style="font-size:22px;font-weight:800">$${fin}</span>
         </div>
       </div>
-      <label class="opt" style="display:flex;align-items:center;gap:8px;margin:0 0 12px;font-size:14px;cursor:pointer">
-        <input type="checkbox" data-pbf="no_deposit" ${pb.no_deposit?'checked':''} style="width:16px;height:16px">
-        No deposit needed (just book it — don't send a deposit link)
-      </label>
-      <button id="pbSubmit" class="chip" style="width:100%;background:var(--teal);color:#fff;border-color:var(--teal);font-size:16px;padding:12px">${pb.no_deposit?'Create booking (no deposit)':'Create booking & send deposit link'}</button>
+      <label class="muted" style="font-size:13px">Payment</label>
+      <select data-pbf="payMode" style="width:100%;padding:9px 12px;border:1.5px solid var(--line);border-radius:9px;font-family:inherit;margin-bottom:12px">
+        <option value="deposit" ${pb.payMode==='deposit'?'selected':''}>Send a $100 deposit link</option>
+        <option value="none" ${pb.payMode==='none'?'selected':''}>No deposit — book now, pay later</option>
+        <option value="full" ${pb.payMode==='full'?'selected':''}>Charge full price now (send a pay link for $${fin})</option>
+      </select>
+      <button id="pbSubmit" class="chip" style="width:100%;background:var(--teal);color:#fff;border-color:var(--teal);font-size:16px;padding:12px">${pb.payMode==='none'?'Create booking (no deposit)':pb.payMode==='full'?`Create booking & send full pay link ($${fin})`:'Create booking & send deposit link'}</button>
       <div id="pbMsg" class="muted" style="margin-top:10px;text-align:center"></div>
       <div id="pbLinkBox" style="margin-top:12px"></div>
     `:''}
@@ -1253,8 +1255,8 @@ let pbResults={};
 async function pbSubmit(){
   const msg=$('#pbMsg'), btn=$('#pbSubmit');
   if(!pb.customer_name){ msg.textContent='Add a customer name first.'; return; }
-  // Email is only required when we're sending a deposit link. "No deposit" skips it.
-  if(!pb.no_deposit && !pb.email){ msg.textContent='Add an email — the deposit link is emailed to the customer.'; return; }
+  // A pay link (deposit or full) is emailed, so it needs an email. "Pay later" skips it.
+  if(pb.payMode!=='none' && !pb.email){ msg.textContent='Add an email — the pay link is emailed to the customer.'; return; }
   if(!pb.date){ msg.textContent='Pick a kashering date.'; return; }
   btn.disabled=true; btn.textContent='Creating…'; msg.textContent='';
   const est=pbPrice(pb,pb.date);
@@ -1273,38 +1275,42 @@ async function pbSubmit(){
     ins=await fetch(`${SUPABASE_URL}/rest/v1/bookings`,{method:'POST',headers:H({'Content-Type':'application/json',Prefer:'return=representation'}),body:JSON.stringify(rec)}).then(r=>r.json());
   }catch(e){ ins=null; }
   const booking=Array.isArray(ins)?ins[0]:ins;
-  const submitLabel=pb.no_deposit?'Create booking (no deposit)':'Create booking & send deposit link';
+  const labelFor=m=>m==='none'?'Create booking (no deposit)':m==='full'?`Create booking & send full pay link ($${pbFinal(pb,pb.date)})`:'Create booking & send deposit link';
+  const submitLabel=labelFor(pb.payMode);
   if(!booking||!booking.id){ btn.disabled=false; btn.textContent=submitLabel; msg.textContent='Could not save the booking. '+((ins&&ins.message)||''); return; }
   // 2) push to Workiz
   try{ await fetch(`${SUPABASE_URL}/functions/v1/workiz-push-job`,{method:'POST',headers:H({'Content-Type':'application/json'}),body:JSON.stringify({booking_id:booking.id})}); }catch(_){}
-  // 3) "No deposit needed": we're done — the job exists and is in Workiz. Skip the
-  // deposit link, but STILL send the customer a booking-confirmation text + email
-  // (same as a web booking) so they know it's booked. Best-effort.
-  if(pb.no_deposit){
+  // 3) "Pay later": done — job exists + in Workiz. Skip the pay link, but still send
+  // the customer a booking confirmation text + email so they know it's booked.
+  if(pb.payMode==='none'){
     await sendBookingConfirmation(booking.id);
     btn.disabled=false; btn.textContent=submitLabel;
     msg.innerHTML='✓ Booked — no deposit. Confirmation text + email sent to the customer.';
     const box=$('#pbLinkBox'); if(box) box.innerHTML='';
     return;
   }
-  // 3b) create + email the deposit link (normal flow)
+  // 3b) create + email a pay link: $100 deposit, or the FULL price when "pay now".
+  const full=pb.payMode==='full';
+  const linkBody={action:'deposit_link', booking_id:booking.id};
+  if(full) linkBody.amount_cents=Math.round(pbFinal(pb,pb.date)*100);
   let link; try{
-    link=await fetch(`${SUPABASE_URL}/functions/v1/stripe-pay`,{method:'POST',headers:H({'Content-Type':'application/json'}),body:JSON.stringify({action:'deposit_link',booking_id:booking.id})}).then(r=>r.json());
+    link=await fetch(`${SUPABASE_URL}/functions/v1/stripe-pay`,{method:'POST',headers:H({'Content-Type':'application/json'}),body:JSON.stringify(linkBody)}).then(r=>r.json());
   }catch(e){ link=null; }
   btn.disabled=false; btn.textContent=submitLabel;
   const box=$('#pbLinkBox');
   if(link&&link.ok&&link.checkout_url){
-    msg.innerHTML=`✓ Booked. Deposit link emailed to ${esc(pb.email)}.`;
+    const amtLabel=full?`full price $${pbFinal(pb,pb.date)}`:'$100 deposit';
+    msg.innerHTML=`✓ Booked. Pay link (${amtLabel}) emailed to ${esc(pb.email)}.`;
     if(box) box.innerHTML=`
       <div style="padding:12px;border:1.5px solid var(--teal);border-radius:10px;background:#fff">
-        <div class="muted" style="font-size:12.5px;margin-bottom:6px">Pay link ($100 deposit) — copy & text/WhatsApp it:</div>
+        <div class="muted" style="font-size:12.5px;margin-bottom:6px">Pay link (${amtLabel}) — copy & text/WhatsApp it:</div>
         <div style="display:flex;gap:8px;align-items:center">
           <input id="pbPayLink" readonly value="${esc(link.checkout_url)}" style="flex:1;min-width:0;padding:8px 10px;border:1.5px solid var(--line);border-radius:8px;font-family:inherit;font-size:13px">
           <button class="chip" id="pbCopyLink" style="white-space:nowrap">Copy</button>
         </div>
       </div>`;
   }else{
-    msg.textContent='Booking saved and sent to Workiz, but the deposit link failed: '+((link&&link.error)||'unknown')+'. You can resend from the booking.';
+    msg.textContent='Booking saved and sent to Workiz, but the pay link failed: '+((link&&link.error)||'unknown')+'. You can resend from the booking.';
     if(box) box.innerHTML='';
   }
 }
@@ -3267,7 +3273,7 @@ $('#view').addEventListener('change',async e=>{
   else if(e.target.id==='schedMarket'){ schedMarket=e.target.value; drawSched(); }
   else if(e.target.id==='wSel'){ selWorker=e.target.value; wData=null; await loadWorkerData(); render(); }
   else if(e.target.id==='wDate'){ wDate=e.target.value||todayStr(); await loadWorkerData(); render(); }
-  else if(e.target.dataset.pbf==='no_deposit'){ pb.no_deposit=e.target.checked; renderPhoneBooking(); }
+  else if(e.target.dataset.pbf==='payMode'){ pb.payMode=e.target.value; renderPhoneBooking(); }
   else if(e.target.dataset.pbf==='date'){ pb.date=e.target.value; renderPhoneBooking(); }
   else if(e.target.dataset.pbf==='time'){ pb.time=e.target.value; renderPhoneBooking(); }
   else if(e.target.dataset.pbaddon){ const k=e.target.dataset.pbaddon, n=Number(e.target.value); pb.addons=pb.addons.filter(x=>x!==k); for(let i=0;i<n;i++) pb.addons.push(k); renderPhoneBooking(); }
