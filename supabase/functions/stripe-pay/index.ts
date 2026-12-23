@@ -135,6 +135,49 @@ Deno.serve(async (req) => {
         error: depositOk ? null : (pi.data.error?.message || "deposit charge failed") });
     }
 
+    // "Book now, pay later" — off-season self-bookings where no deposit is taken.
+    // Creates the booking with NO Stripe customer and NO charge, then sends the same
+    // staff alert + customer confirmation as a paid booking. The office collects
+    // payment later. We still only allow this off-season (guarded on the client; the
+    // deposit path is unchanged for Pesach/March–April).
+    if (b.action === "book_no_deposit") {
+      if (!b.booking) return json({ ok: false, error: "booking required" }, 400);
+      const ALLOWED = ["id","customer_name","phone","email","address","city","state","market","base","size",
+        "sink_count","island","island_count","addons","service_date","time_slot","flexibility","estimate",
+        "notes","referral_source","lat","lng"];
+      const rec: Record<string, unknown> = {};
+      for (const k of ALLOWED) if (k in b.booking) rec[k] = b.booking[k];
+      Object.assign(rec, { status: "new", deposit_paid: 0, deposit_status: "none" });
+      const { error: insErr } = await sb.from("bookings").insert(rec);
+      if (insErr) return json({ ok: false, error: "We couldn't save your booking. Please try again." });
+      const SR = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+      const base = Deno.env.get("SUPABASE_URL");
+      // Office heads-up (best-effort).
+      try {
+        await fetch(`${base}/functions/v1/send-email`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json", Authorization: `Bearer ${SR}` },
+          body: JSON.stringify({ action: "staff_alert", booking_id: rec.id }),
+        });
+      } catch (_) { /* booking already saved */ }
+      // Customer confirmation: SMS + email (best-effort).
+      try {
+        if (rec.phone) await fetch(`${base}/functions/v1/send-sms`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json", Authorization: `Bearer ${SR}` },
+          body: JSON.stringify({ action: "confirmation", booking_id: rec.id }),
+        });
+      } catch (_) { /* ignore */ }
+      try {
+        if (rec.email) await fetch(`${base}/functions/v1/send-email`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json", Authorization: `Bearer ${SR}` },
+          body: JSON.stringify({ action: "confirmation", booking_id: rec.id }),
+        });
+      } catch (_) { /* ignore */ }
+      return json({ ok: true, booking_id: rec.id, deposit: 0, error: null });
+    }
+
     if (b.action === "deposit_link") {
       // b: { booking_id }. Create a hosted Stripe Checkout page that charges the
       // $100 deposit AND saves the card for later (setup_future_usage=off_session),
