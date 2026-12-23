@@ -236,6 +236,7 @@
   .msgconv.unread .msgconv-name{font-weight:800}
   .msgconv.unread .msgconv-prev{color:var(--ink)}
   .msgdot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--teal);margin-right:6px;vertical-align:middle}
+  .msgdot.followup{background:#f59e0b}
   /* Per-row actions (pin / mark unread): hidden until hover to keep the list clean. */
   .msgconv-actions{display:none;gap:12px;margin-top:6px}
   .msgconv:hover .msgconv-actions{display:flex}
@@ -2197,7 +2198,7 @@ function renderMessages(){
         const noteHtml=flagged&&note?`<div class="msgconv-note" style="font-size:.78rem;color:var(--teal-dark);margin-top:2px">🔖 ${esc(note)}</div>`:'';
         return `<button class="msgconv${c.key===msgSel?' on':''}${unread?' unread':''}" data-msgconv="${esc(c.key)}">
           <div class="msgconv-top">
-            <span class="msgconv-name">${unread?'<span class="msgdot" title="Unread" aria-label="Unread"></span>':''}${pinned?'📌 ':''}${flagged?'🔖 ':''}${esc(name)}</span>
+            <span class="msgconv-name">${unread?'<span class="msgdot" title="Unread" aria-label="Unread"></span>':''}${flagged?'<span class="msgdot followup" title="Needs follow-up" aria-label="Needs follow-up"></span>':''}${pinned?'📌 ':''}${esc(name)}</span>
             <span class="msgconv-when">${esc(msgWhen(c.last))}</span>
           </div>
           <div class="msgconv-prev">${esc(preview).slice(0,80)}</div>
@@ -3010,7 +3011,7 @@ function openCreateBooking(){ pb=pbBlank(); renderPhoneBooking(); }
 $('#view').addEventListener('click',async e=>{
   // Include the in-row inbox controls (spans) so a click on Pin / Mark-unread
   // resolves to the control, not the parent conversation button.
-  const t=e.target.closest('button,a,[data-msgpin],[data-msgunread]'); if(!t) return;
+  const t=e.target.closest('button,a,[data-msgpin],[data-msgfollowup],[data-msgunread]'); if(!t) return;
   if(t.id==='importWorkiz'){ await runWorkizImport(); return; }
   if(t.id==='addCustomer'){ openAddCustomer(); return; }
   // --- Areas tab ---

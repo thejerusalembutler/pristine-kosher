@@ -47,11 +47,16 @@ assert('dropdown has All / Unread / Follow-up options', /opt\('all','All'\)/.tes
 
 // --- UI: per-conversation follow-up action + indicator ---
 assert('a "Follow up" action span next to Pin', /data-msgfollowup="\$\{esc\(c\.key\)\}"/.test(html));
-assert('flagged convos show a bookmark indicator', /\$\{flagged\?'🔖 ':''\}/.test(html));
+assert('flagged convos show an orange follow-up dot next to the name', /flagged\?'<span class="msgdot followup"/.test(html));
+assert('an orange .msgdot.followup style exists', /\.msgdot\.followup\{background:#f59e0b\}/.test(html));
 assert('the note shows under the preview when present', /msgconv-note/.test(html));
 
 // --- click + empty-state wiring ---
 assert('click delegation routes msgfollowup to toggleFollowup', /if\(t\.dataset\.msgfollowup!==undefined\)\{[^}]*toggleFollowup\(t\.dataset\.msgfollowup\)/.test(html));
+// REGRESSION: the click resolver's closest() whitelist must include the
+// follow-up span, or the click bubbles to the conversation button and just
+// opens the thread (the "nothing happens" bug).
+assert('click resolver whitelist includes [data-msgfollowup]', /closest\('button,a,\[data-msgpin\],\[data-msgfollowup\],\[data-msgunread\]'\)/.test(html));
 assert('empty-state message reflects the followup filter', /No conversations flagged for follow-up\./.test(html));
 
 console.log('\n'+pass+' passed, '+fail+' failed');
