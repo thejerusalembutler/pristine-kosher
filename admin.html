@@ -2207,6 +2207,35 @@ function renderMessages(){
   const sc=$('#msgThreadScroll'); if(sc) sc.scrollTop=sc.scrollHeight;
 }
 
+// Best-known NAME for a phone number, pulled from any lead, the pending new-thread,
+// or an existing conversation. Empty string if we have no name.
+function nameForNumber(phone){
+  const k=msgDigits(phone);
+  const lead=(leads||[]).find(l=>msgDigits(l.phone)===k && l.name);
+  if(lead&&lead.name) return lead.name;
+  if(msgNewThread&&msgDigits(msgNewThread.key)===k&&msgNewThread.name) return msgNewThread.name;
+  const conv=msgConversations().find(c=>c.key===k);
+  if(conv&&conv.name) return conv.name;
+  return '';
+}
+// Auto-save a real person as a customer the first time YOU text them. We only save
+// when there's a NAME (so spam/robots/abandoned junk with no name are never saved)
+// and the number isn't already a customer. Fire-and-forget; failure never blocks.
+async function maybeAutoSaveContact(phone){
+  try{
+    if(!phone) return;
+    await ensureCustCache();
+    if(customerForThread(phone)) return;          // already a customer
+    const name=nameForNumber(phone);
+    if(!name) return;                              // no name => likely spam; skip
+    const rec={ full_name:name, phone, source:'messaged_lead', marketing_ok:false };
+    const r=await fetch(`${SUPABASE_URL}/rest/v1/customers`,{method:'POST',
+      headers:H({'Content-Type':'application/json',Prefer:'return=representation'}),body:JSON.stringify(rec)});
+    if(r.ok){ const arr=await r.json().catch(()=>[]); const created=Array.isArray(arr)?arr[0]:arr;
+      if(created&&created.id&&custCache){ custCache.unshift({id:created.id,full_name:name,phone,phone2:'',email:'',city:null,state:null}); }
+    }
+  }catch(_){ /* never block messaging on auto-save */ }
+}
 // Send a text via the live send-sms 'send' action. Logs server-side; we also
 // reload the thread so the sent message appears.
 async function sendText(phone,message){
@@ -2227,7 +2256,7 @@ async function sendReply(){
   btn.disabled=true; const old=btn.textContent; btn.textContent='Sending…'; if(st){st.textContent='';st.style.color='var(--muted)';}
   const res=await sendText(phone,text);
   btn.disabled=false; btn.textContent=old;
-  if(res.ok){ ta.value=''; await loadMessages(); renderMessages(); }
+  if(res.ok){ ta.value=''; await maybeAutoSaveContact(phone); await loadMessages(); renderMessages(); }
   else if(st){ st.textContent=res.reason==='opted_out'?'This customer opted out — not sent.':('Could not send'+(res.error?': '+res.error:'. Try again.')); st.style.color='var(--red)'; }
 }
 // One-tap: text the selected conversation the booking link (BOOKING_TEXT). Reuses
