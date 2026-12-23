@@ -76,6 +76,51 @@ Deno.serve(async (req) => {
 
     if (error) return json({ ok: false, error: error.message }, 500);
 
+    // "Any contact who gives us a name is ours forever." The moment a named lead
+    // comes in, make sure they're a permanent customer — don't wait for a reply
+    // or a manual Save. A NAME is the spam guard (robots/abandoned junk rarely
+    // leave a real one), so nameless leads stay leads only. Match on the phone's
+    // digits so we never duplicate an existing customer; a known customer who
+    // just gave a new email/address gets those filled in (we never overwrite
+    // what's already there). Fire-and-forget: capturing the lead must not fail
+    // if this does.
+    try {
+      const name = row.name as string | null;
+      if (name && (phone || email)) {
+        const digits = (phone || "").replace(/[^0-9]/g, "").replace(/^1(\d{10})$/, "$1");
+        let match: Record<string, unknown> | null = null;
+        if (digits) {
+          // Find an existing customer whose phone or 2nd phone has the same digits.
+          const { data: cands } = await sb
+            .from("customers")
+            .select("id,full_name,email,secondary_email,address,phone,phone2")
+            .or(`phone.ilike.%${digits.slice(-7)}%,phone2.ilike.%${digits.slice(-7)}%`)
+            .limit(50);
+          const norm = (p: unknown) => String(p ?? "").replace(/[^0-9]/g, "").replace(/^1(\d{10})$/, "$1");
+          match = (cands || []).find((c) => norm(c.phone) === digits || norm(c.phone2) === digits) || null;
+        }
+        if (match) {
+          // Known customer: only fill blanks, never clobber existing info.
+          const patch: Record<string, unknown> = {};
+          if (email && !match.email && !match.secondary_email) patch.email = email;
+          if (row.address && !match.address) patch.address = row.address;
+          if (Object.keys(patch).length) {
+            await sb.from("customers").update(patch).eq("id", match.id as string);
+          }
+        } else {
+          // New person: save them as a customer now.
+          await sb.from("customers").insert({
+            full_name: name,
+            phone: phone,
+            email: email,
+            address: row.address,
+            source: `lead:${(row.source as string) || "website"}`,
+            marketing_ok: false,
+          });
+        }
+      }
+    } catch (_) { /* never block lead capture on contact-saving */ }
+
     // Alert on-duty staff about a NEW website abandoned-cart lead (cell + Mac push,
     // via push-notify). Not phone leads (the secretary made those). Fire-and-forget:
     // a failure here must never affect saving the lead.

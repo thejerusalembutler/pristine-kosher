@@ -2843,6 +2843,7 @@ function renderLeads(){
         <a class="msgreply-btn" href="${esc(leadBookingLink(l))}" target="_blank" rel="noopener" style="padding:7px 12px;text-decoration:none">Complete booking →</a>
         <button class="leadNote" data-lead="${esc(l.lead_id)}" title="Add/edit follow-up note" style="border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:999px;padding:5px 11px;font-size:12.5px;font-weight:700;cursor:pointer">📝 Note</button>
         <button class="leadDone" data-lead="${esc(l.lead_id)}" title="Mark done / remove" style="border:1px solid var(--line);background:var(--card);color:var(--muted);border-radius:999px;padding:5px 11px;font-size:12.5px;font-weight:700;cursor:pointer">Done</button>
+        <button class="leadJunk" data-lead="${esc(l.lead_id)}" title="Delete this junk/spam lead for good" style="border:1px solid var(--line);background:var(--card);color:var(--red);border-radius:999px;padding:5px 11px;font-size:12.5px;font-weight:700;cursor:pointer">🗑 Junk</button>
       </div>
     </div>`;
   }).join('') || '<div class="muted" style="padding:14px 0">No open leads right now. Abandoned website bookings and phone leads will appear here. 🎉</div>';
@@ -2856,6 +2857,7 @@ function renderLeads(){
 
   const addBtn=$('#addPhoneLead'); if(addBtn) addBtn.addEventListener('click', openAddPhoneLead);
   $('#view').querySelectorAll('.leadDone').forEach(b=>b.addEventListener('click',()=>markLeadDone(b.dataset.lead)));
+  $('#view').querySelectorAll('.leadJunk').forEach(b=>b.addEventListener('click',()=>deleteLead(b.dataset.lead)));
   $('#view').querySelectorAll('.leadNote').forEach(b=>b.addEventListener('click',()=>addLeadNote(b.dataset.lead)));
 }
 // Secretary adds a phone lead manually.
@@ -2886,6 +2888,17 @@ async function markLeadDone(leadId){
     body:JSON.stringify({lead_id:leadId, phone:(l&&l.phone)||'', email:(l&&l.email)||'', status:'dismissed'})});
   const d=await r.json().catch(()=>({}));
   if(d&&d.ok){ leads=(leads||[]).filter(x=>x.lead_id!==leadId); render(); } else { alert('Could not update the lead.'); }
+}
+// Permanently delete a junk/spam lead (unlike "Done", which only hides it).
+// Deletes the booking_leads row outright; staff have delete permission.
+async function deleteLead(leadId){
+  if(!confirm('Delete this junk lead for good? This cannot be undone.')) return;
+  try{
+    const r=await fetch(`${SUPABASE_URL}/rest/v1/booking_leads?lead_id=eq.${encodeURIComponent(leadId)}`,{
+      method:'DELETE', headers:H({Prefer:'return=minimal'})});
+    if(r.ok){ leads=(leads||[]).filter(x=>x.lead_id!==leadId); render(); }
+    else { alert('Could not delete the lead.'); }
+  }catch(e){ alert('Could not delete the lead.'); }
 }
 
 // ---------------- Referrals (approve → applies the $10 + tracks $20 credit) ----------------
