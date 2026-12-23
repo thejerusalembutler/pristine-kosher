@@ -2342,6 +2342,11 @@ async function enablePushAlerts(){
   try{
     const perm=await Notification.requestPermission();
     if(perm!=='granted'){ set('Notifications are blocked. Allow them in your browser settings, then try again.', 'var(--orange)'); return; }
+    // Make SURE the service worker is registered AND active before subscribing.
+    // On iPhone, subscribing before the worker controls the page throws — so we
+    // register explicitly here too (idempotent) and wait for ready.
+    set('Turning on…');
+    try{ await navigator.serviceWorker.register('/sw.js', { scope: '/' }); }catch(_){ }
     const reg=await navigator.serviceWorker.ready;
     let sub=await reg.pushManager.getSubscription();
     if(!sub){
@@ -3326,7 +3331,10 @@ PKAuth.protect(start);
 // PWA: register the shared service worker so the office app is installable
 // and opens even on a flaky connection. It never caches data/API calls.
 if ('serviceWorker' in navigator) {
-  window.addEventListener('load', () => { navigator.serviceWorker.register('sw.js').catch(() => {}); });
+  // Register with an explicit root path + scope. On an iPhone Home Screen app a
+  // relative 'sw.js' can register at the wrong scope and fail to control the page,
+  // which makes pushManager.subscribe() fail. '/sw.js' with scope '/' fixes that.
+  window.addEventListener('load', () => { navigator.serviceWorker.register('/sw.js', { scope: '/' }).catch(() => {}); });
 }
 </script>
 </body>
