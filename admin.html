@@ -1431,7 +1431,12 @@ async function saveNewCustomer(close){
   // show immediately in the list
   if(custCache) custCache.unshift({id:created.id,full_name:name,phone:phone||'',phone2:phone2||'',email:email||'',city:null,state:null});
   close();
+  // Re-render the current view so the new name shows right away. In particular,
+  // saving from a message thread must refresh Messages so the thread swaps the
+  // phone number for the saved name (customerForThread now finds this customer).
   if(tab==='customers') drawCustList();
+  else if(tab==='messages') renderMessages();
+  else render();
   alert(`✓ Saved ${name}${alsoLead?' (also added as a lead to follow up).':'.'}`);
 }
 
@@ -2135,7 +2140,10 @@ function renderMessages(){
   const listHtml=`<div class="msglist-head" style="display:flex;align-items:center;flex-wrap:wrap;gap:4px;padding:6px 6px 2px">${newBtn}${filterBtn}</div>`+(convs.length
     ? convs.map(c=>{
         const last=c.items[c.items.length-1]||{};
-        const name=c.name||c.phone||c.key;
+        // Prefer a saved customer's name (so Save-contact updates the list), then
+        // the name stored on the message, then the number.
+        const savedName=(customerForThread(c.key)||{}).full_name||'';
+        const name=savedName||c.name||c.phone||c.key;
         const preview=(last.direction==='out'?'You: ':'')+(last.body||'');
         const unread=convIsUnread(c,convReads);
         const pinned=convPins.has(c.key);
@@ -2172,7 +2180,9 @@ function renderMessages(){
   const smartBtn=sel?(threadCust
     ? `<button class="msgcall-btn" data-newjobthread="${esc(threadCust.id)}" title="Start a new job for this customer">＋ New job</button>`
     : `<button class="msgcall-btn" data-savecontact="${esc(sel.key)}" title="Save this number as a customer">＋ Save contact</button>`):'';
-  const header=sel?`<div class="msgthread-head"><b>${esc(sel.name||sel.phone||sel.key)}</b>${sel.name?`<span class="muted"> · ${esc(sel.phone||'')}</span>`:''}${smartBtn}${!replyDisabled?`<button class="msgcall-btn" data-msgbooking="${esc(sel.key)}" title="Text the booking link">🔗 Send booking link</button>`:''}${sel&&isVerifiedVoiceReady()?`<button class="msgcall-btn" data-msgcall="${esc(sel.phone||sel.key)}" title="Call this number">📞 Call</button>`:''}</div>`:'';
+  // Prefer the saved customer's name in the header (so Save-contact updates it).
+  const headName=(threadCust&&threadCust.full_name)||sel&&sel.name||'';
+  const header=sel?`<div class="msgthread-head"><b>${esc(headName||sel.phone||sel.key)}</b>${headName?`<span class="muted"> · ${esc(sel.phone||sel.key||'')}</span>`:''}${smartBtn}${!replyDisabled?`<button class="msgcall-btn" data-msgbooking="${esc(sel.key)}" title="Text the booking link">🔗 Send booking link</button>`:''}${sel&&isVerifiedVoiceReady()?`<button class="msgcall-btn" data-msgcall="${esc(sel.phone||sel.key)}" title="Call this number">📞 Call</button>`:''}</div>`:'';
 
   const replyBox=sel?`<div class="msgreply">
       ${optedOut?`<div class="msgreply-note">🚫 This customer opted out of texts (replied STOP). Sending is disabled. They can text START to opt back in.</div>`:''}
