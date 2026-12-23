@@ -2237,13 +2237,19 @@ function fmtPhone(p){
 }
 function isVerifiedVoiceReady(){ return !!(window.Twilio&&window.Twilio.Device&&voiceDevice&&voiceState!=='error'); }
 // Fetch a Voice access token (staff-gated) and set up the Device once.
+// Fetch a fresh Voice access token from the staff-gated function. Returned
+// tokens last 1 hour; we refresh before they expire (see tokenWillExpire below).
+async function fetchVoiceToken(){
+  const r=await fetch(`${SUPABASE_URL}/functions/v1/voice-token`,{method:'POST',headers:H({'Content-Type':'application/json'}),body:'{}'});
+  if(!r.ok) throw new Error('voice-token '+r.status);
+  const {token}=await r.json();
+  return token;
+}
 async function voiceInit(){
   if(voiceInitTried) return; voiceInitTried=true;
   if(!(window.Twilio&&window.Twilio.Device)){ voiceState='error'; return; }
   try{
-    const r=await fetch(`${SUPABASE_URL}/functions/v1/voice-token`,{method:'POST',headers:H({'Content-Type':'application/json'}),body:'{}'});
-    if(!r.ok){ voiceState='error'; return; }
-    const {token}=await r.json();
+    const token=await fetchVoiceToken();
     voiceDevice=new Twilio.Device(token,{codecPreferences:['opus','pcmu']});
     voiceDevice.on('incoming',c=>{ voiceConn=c; voiceState='incoming';
       // The Voice SDK carries the caller's number here; stash it for the call bar.
@@ -2254,6 +2260,17 @@ async function voiceInit(){
     });
     voiceDevice.on('error',()=>{ voiceState='error'; renderIfCalls(); });
     voiceDevice.on('registered',()=>{ if(voiceState==='idle') renderIfCalls(); });
+    // Voice tokens expire after 1 hour. Without this, a page left open goes
+    // silently un-registered and stops ringing (cell still rings — that's a plain
+    // number). Refresh the token in place a bit before it expires so the browser
+    // keeps receiving calls all day. If a refresh fails, try re-registering.
+    voiceDevice.on('tokenWillExpire',async()=>{
+      try{ voiceDevice.updateToken(await fetchVoiceToken()); }
+      catch(e){ try{ await voiceDevice.register(); }catch(_){} }
+    });
+    // Belt-and-suspenders: if we ever get kicked to unregistered while taking
+    // calls, re-register so we don't stay silently off.
+    voiceDevice.on('unregistered',()=>{ if(myPhone()&&myPhone().ring_on&&voiceState==='idle'){ try{ voiceDevice.register(); }catch(_){} } });
     await voiceDevice.register();
   }catch(e){ voiceState='error'; }
 }
