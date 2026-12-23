@@ -9,7 +9,11 @@ import { requireTwilioSignature, twilioWebhookUrl } from "../_shared/sms-util.ts
 
 const AUTH_TOKEN = Deno.env.get("TWILIO_AUTH_TOKEN") || "";
 const FN_BASE = Deno.env.get("PUBLIC_FN_BASE") || "";
-const NOTICE = "This call is being recorded for quality and training.";
+// Spoken to the STAFF leg that answers (cell or browser), before the bridge.
+// Leads with "Pristine Kosher call" so a staff member answering on a cell knows
+// it's a business call even though the on-screen caller ID is the customer's
+// number (we can't brand the cell's caller ID without carriers blocking it).
+const NOTICE = "Pristine Kosher call. This call is being recorded for quality and training.";
 
 function xml(body: string, status = 200) {
   return new Response(`<?xml version="1.0" encoding="UTF-8"?>${body}`, {

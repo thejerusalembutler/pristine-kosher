@@ -17,10 +17,6 @@ import { requireTwilioSignature, twilioWebhookUrl, e164 } from "../_shared/sms-u
 const sb = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
 const AUTH_TOKEN = Deno.env.get("TWILIO_AUTH_TOKEN") || "";
 const FN_BASE = Deno.env.get("PUBLIC_FN_BASE") || "";
-// The business number. Used as the caller ID on the dialed legs so a staff
-// member's CELL shows the business number (which they save as "Pristine Kosher")
-// instead of the customer's number — making a Pristine call obvious on a cell.
-const FROM = Deno.env.get("TWILIO_FROM_NUMBER") || "";
 
 const NOTICE = "Thank you for calling Pristine Kosher. This call may be recorded for quality. Please hold.";
 
@@ -72,18 +68,18 @@ Deno.serve(async (req) => {
   // Build the ring targets: each "on" staff member's browser client, plus their
   // cell if they set one. The leg url plays the notice to whichever party answers.
   //
-  // Caller ID is set PER LEG, on purpose:
-  //  - CELL leg: callerId = the business number, so the staff member's phone shows
-  //    the 845 number (saved as "Pristine Kosher") instead of the customer's number.
-  //  - BROWSER (Client) leg: NO callerId override, so the in-app bar shows the real
-  //    customer number/name. A single callerId on <Dial> would wrongly force 845
-  //    onto the browser too, hiding who's calling.
-  const cellCallerId = FROM ? ` callerId="${esc(FROM)}"` : "";
+  // We DO NOT override the caller ID on any leg. We tried setting the cell leg's
+  // callerId to the business number (so a cell would show "Pristine Kosher"), but
+  // carriers blocked those calls as spoofing: a call to your own cell claiming to
+  // come from your own business number came back "Busy" in 0 seconds and the phone
+  // never rang (STIR/Shaken attestation "B"). So the cell rings with the customer's
+  // number shown, and the staff member instead HEARS "Pristine Kosher call" from
+  // the notice (voice-notice) the instant they answer — see voice-notice NOTICE.
   const legs: string[] = [];
   for (const s of roster) {
     legs.push(`<Client${noticeUrl}>staff_${esc(s.user_id)}</Client>`);
     const cell = e164(s.cell || "");
-    if (cell) legs.push(`<Number${noticeUrl}${cellCallerId}>${esc(cell)}</Number>`);
+    if (cell) legs.push(`<Number${noticeUrl}>${esc(cell)}</Number>`);
   }
 
   if (!legs.length) {
