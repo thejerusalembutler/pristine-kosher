@@ -3239,12 +3239,29 @@ document.addEventListener('keydown',e=>{ if(e.key==='Escape'&&$('#drawer').class
 
 $('#signout').addEventListener('click',e=>{ e.preventDefault(); PKAuth.logout(); });
 
+// Map a URL hash (#messages / #leads) from a tapped notification to its tab.
+function applyHashTab(){
+  const h=(location.hash||'').replace('#','').toLowerCase();
+  if(h==='messages'||h==='leads') tab=h;
+}
+// If the app is already open and a notification is tapped, the hash changes —
+// switch tabs (and load Messages data if needed) without a full reload.
+window.addEventListener('hashchange', async ()=>{
+  const prev=tab; applyHashTab();
+  if(tab!==prev){
+    if(tab==='messages'&&!msgLoaded){ await loadMessages(); await ensureCustCache(); }
+    render();
+  }
+});
 async function start(){
   // Staff only: a logged-in WORKER must not use this page (the database also refuses them the data).
   const isW=await fetch(`${SUPABASE_URL}/rest/v1/rpc/is_worker`,{method:'POST',headers:H({'Content-Type':'application/json'}),body:'{}'});
   if(!isW.ok||(await isW.json())===true){ $('#blocked').style.display='block'; return; }
   try{ const u=await (await fetch(`${SUPABASE_URL}/auth/v1/user`,{headers:H()})).json(); staffEmail=u.email||''; staffUserId=u.id||''; }catch(e){}
   $('#app').style.display='block';
+  // Deep links from push/app-icon: #messages or #leads opens that tab. Lets a
+  // tapped notification land on the right place.
+  applyHashTab();
   await loadAll(); render();
   loadLoginStatuses().then(()=>{ if(tab==='workers'&&!selWorker) render(); });  // badges fill in after
   // Reveal the admin-only Money tab once we know whether this user is an admin.

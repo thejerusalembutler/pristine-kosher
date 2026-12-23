@@ -56,14 +56,17 @@ Deno.serve(async (req) => {
   }
   if (!VAPID_PUBLIC || !VAPID_PRIVATE) return json({ error: "push not configured" }, 503);
 
-  let input: { from?: string; name?: string; preview?: string } = {};
+  let input: { from?: string; name?: string; preview?: string; kind?: string } = {};
   try { input = await req.json(); } catch (_) { /* empty */ }
-  const who = (input.name && input.name.trim()) || input.from || "Unknown number";
+  const isLead = input.kind === "lead";
+  const who = (input.name && input.name.trim()) || input.from || (isLead ? "New lead" : "Unknown number");
   const preview = (input.preview || "").slice(0, 120);
+  // Phrase the on-screen notification + its deep link per kind.
+  const pushBody = isLead ? `${who} — ${preview}` : `${who}: ${preview}`;
   const payload = JSON.stringify({
     title: "Pristine Kosher",
-    body: `${who}: ${preview}`.slice(0, 180),
-    url: "/admin.html#messages",
+    body: pushBody.slice(0, 180),
+    url: isLead ? "/admin.html#leads" : "/admin.html#messages",
   });
 
   // On-duty staff only (with their cells, for the text-to-cell fallback).
@@ -76,7 +79,9 @@ Deno.serve(async (req) => {
   // Works on any phone (the iPhone web-push path is unreliable). Skip a cell that
   // matches the customer's own number (never text the customer their own message).
   const fromE = e164(input.from || "");
-  const smsBody = `New Pristine text from ${who}: ${preview}`.slice(0, 300);
+  const smsBody = (isLead
+    ? `New Pristine lead — ${who}: ${preview}`
+    : `New Pristine text from ${who}: ${preview}`).slice(0, 300);
   let smsSent = 0;
   const seenCells = new Set<string>();
   await Promise.all(onDuty.map(async (r: any) => {

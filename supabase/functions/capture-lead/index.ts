@@ -63,11 +63,38 @@ Deno.serve(async (req) => {
     const booking_id = clean(b.booking_id);
     if (booking_id) row.booking_id = booking_id;
 
+    // Is this a brand-new lead_id? (The booking page re-POSTs the same lead_id as
+    // the person advances, so we must alert ONCE — on first appearance — not on
+    // every update.) Check before the upsert.
+    const { data: existing } = await sb
+      .from("booking_leads").select("lead_id").eq("lead_id", lead_id).maybeSingle();
+    const isNew = !existing;
+
     const { error } = await sb
       .from("booking_leads")
       .upsert(row, { onConflict: "lead_id" });
 
     if (error) return json({ ok: false, error: error.message }, 500);
+
+    // Alert on-duty staff about a NEW website abandoned-cart lead (cell + Mac push,
+    // via push-notify). Not phone leads (the secretary made those). Fire-and-forget:
+    // a failure here must never affect saving the lead.
+    try {
+      const FN_BASE = Deno.env.get("PUBLIC_FN_BASE") || "";
+      const internalSecret = Deno.env.get("CRON_SECRET") || "";
+      const src = (row.source as string) || "website";
+      if (isNew && src === "website" && (row.status ?? "open") !== "dismissed" && FN_BASE && internalSecret) {
+        const nm = (row.name as string) || (phone as string) || (email as string) || "someone";
+        const want = [row.market, row.size, row.requested_date].filter(Boolean).join(" · ");
+        const preview = want ? `wants ${want}` : "didn't finish a booking";
+        fetch(`${FN_BASE}/push-notify`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "x-internal-secret": internalSecret },
+          body: JSON.stringify({ kind: "lead", from: (phone as string) || "", name: `New lead: ${nm}`, preview }),
+        }).catch(() => {});
+      }
+    } catch (_) { /* never block lead capture on alerting */ }
+
     return json({ ok: true });
   } catch (e) {
     return json({ ok: false, error: String(e) }, 500);
