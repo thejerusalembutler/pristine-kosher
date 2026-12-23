@@ -434,7 +434,9 @@ let msgs=[], msgSel=null, msgLoaded=false, optOuts=new Set();
 let msgNewThread=null;
 // Shared (team-wide) inbox state, loaded alongside messages (see loadMessages).
 // convReads: { [phoneKey]: last_read_at_ISO };  convPins: Set of pinned phone keys.
-let convReads={}, convPins=new Set(), msgUnreadOnly=false;
+// convFollowups: Map of phoneKey -> note string ('' if flagged with no note).
+// msgFilter: which conversations the list shows — 'all' | 'unread' | 'followup'.
+let convReads={}, convPins=new Set(), convFollowups=new Map(), msgFilter='all';
 // A2P approved 2026-12-18 and live verification SMS confirmed delivered, so
 // customer-care texting from the Message Center is ON.
 const SMS_SENDING_LIVE=true;
@@ -2003,6 +2005,11 @@ async function loadMessages(){
     const rp=await fetch(`${SUPABASE_URL}/rest/v1/conversation_pins?select=phone`,{headers:H()});
     if(rp.ok){ convPins=new Set((await rp.json()).map(x=>x.phone)); }
   }catch(e){}
+  // Shared follow-ups: a Map of phone key -> note ('' when flagged with no note).
+  try{
+    const rf=await fetch(`${SUPABASE_URL}/rest/v1/conversation_followups?select=phone,note`,{headers:H()});
+    if(rf.ok){ const m=new Map(); (await rf.json()).forEach(x=>{ m.set(x.phone, x.note||''); }); convFollowups=m; }
+  }catch(e){}
   msgLoaded=true;
 }
 // Is this conversation key opted out of texts?
@@ -2065,6 +2072,34 @@ async function togglePin(key){
   }catch(e){}
   await loadMessages(); renderMessages();  // re-sort pinned-first from server truth
 }
+// Flag / unflag a conversation for follow-up, with an optional note/tag.
+// Clicking when NOT flagged: ask for a note (blank is fine) and flag it.
+// Clicking when already flagged: ask to edit the note; an empty box removes the flag.
+async function toggleFollowup(key){
+  const k=msgDigits(key); if(!k) return;
+  const was=convFollowups.has(k);
+  const current=was?convFollowups.get(k):'';
+  const prompt=was
+    ? 'Edit follow-up note (clear the box to remove the follow-up):'
+    : 'Add a follow-up note or tag (optional — leave blank to just flag it):';
+  const ans=window.prompt(prompt, current);
+  if(ans===null) return;                  // user hit Cancel: no change
+  const note=ans.trim();
+  try{
+    if(was && note===''){                 // flagged + cleared note = remove the flag
+      await fetch(`${SUPABASE_URL}/rest/v1/conversation_followups?phone=eq.${encodeURIComponent(k)}`,{
+        method:'DELETE', headers:H({Prefer:'return=minimal'})});
+    } else {                              // add or update (upsert on the phone key)
+      await fetch(`${SUPABASE_URL}/rest/v1/conversation_followups`,{
+        method:'POST',
+        headers:H({'Content-Type':'application/json',Prefer:'resolution=merge-duplicates,return=minimal'}),
+        body:JSON.stringify({phone:k, note, updated_at:new Date().toISOString()})});
+    }
+  }catch(e){}
+  await loadMessages(); renderMessages();  // reflect server truth + re-apply filter
+}
+// Change which conversations the inbox list shows: 'all' | 'unread' | 'followup'.
+function setMsgFilter(v){ msgFilter=(v==='unread'||v==='followup')?v:'all'; renderMessages(); }
 // Canonical phone key for grouping: digits only, with a leading US country code
 // "1" dropped so "(301) 555-0001", "3015550001" and "+13015550001" all match.
 function msgDigits(p){
@@ -2120,8 +2155,12 @@ function renderMessages(){
   // Pinned-first ordering, shared across staff.
   const allConvs=sortConversations(msgConversations(), convPins);
   const unreadCount=allConvs.filter(c=>convIsUnread(c,convReads)).length;
-  // Apply the one-tap "Unread only" filter to the visible list (selection unaffected).
-  const convs=msgUnreadOnly?allConvs.filter(c=>convIsUnread(c,convReads)):allConvs;
+  const followupCount=allConvs.filter(c=>convFollowups.has(c.key)).length;
+  // Apply the dropdown filter to the visible list (which conversation is selected
+  // is unaffected). 'all' shows everything; 'unread' and 'followup' narrow it.
+  const convs=msgFilter==='unread'?allConvs.filter(c=>convIsUnread(c,convReads))
+    :msgFilter==='followup'?allConvs.filter(c=>convFollowups.has(c.key))
+    :allConvs;
   if(msgSel===null && allConvs.length) msgSel=allConvs[0].key;  // auto-select only; does NOT mark read
   let sel=allConvs.find(c=>c.key===msgSel)||null;
   // No existing conversation for the selected number? Synthesize an empty but
@@ -2136,7 +2175,12 @@ function renderMessages(){
   }
 
   const newBtn=`<button class="msgnew-btn" id="msgNewBtn">＋ New message</button>`;
-  const filterBtn=`<button class="msgnew-btn${msgUnreadOnly?' on':''}" id="msgUnreadFilter" style="margin-left:6px;background:${msgUnreadOnly?'var(--teal)':'var(--card)'};color:${msgUnreadOnly?'#fff':'var(--teal-dark)'};border:1.5px solid var(--teal)">${msgUnreadOnly?'Showing unread':'Unread'}${unreadCount?` (${unreadCount})`:''}</button>`;
+  const opt=(val,label)=>`<option value="${val}"${msgFilter===val?' selected':''}>${label}</option>`;
+  const filterBtn=`<select id="msgFilterSel" onchange="setMsgFilter(this.value)" style="margin-left:6px;padding:5px 8px;border-radius:7px;border:1.5px solid var(--teal);background:var(--card);color:var(--teal-dark);font-size:.85rem">`
+    +opt('all','All')
+    +opt('unread',`Unread${unreadCount?` (${unreadCount})`:''}`)
+    +opt('followup',`Follow-up${followupCount?` (${followupCount})`:''}`)
+    +`</select>`;
   const listHtml=`<div class="msglist-head" style="display:flex;align-items:center;flex-wrap:wrap;gap:4px;padding:6px 6px 2px">${newBtn}${filterBtn}</div>`+(convs.length
     ? convs.map(c=>{
         const last=c.items[c.items.length-1]||{};
@@ -2147,19 +2191,25 @@ function renderMessages(){
         const preview=(last.direction==='out'?'You: ':'')+(last.body||'');
         const unread=convIsUnread(c,convReads);
         const pinned=convPins.has(c.key);
+        const flagged=convFollowups.has(c.key);
+        const note=flagged?convFollowups.get(c.key):'';
+        // Show the follow-up note (if any) as a small line under the preview.
+        const noteHtml=flagged&&note?`<div class="msgconv-note" style="font-size:.78rem;color:var(--teal-dark);margin-top:2px">🔖 ${esc(note)}</div>`:'';
         return `<button class="msgconv${c.key===msgSel?' on':''}${unread?' unread':''}" data-msgconv="${esc(c.key)}">
           <div class="msgconv-top">
-            <span class="msgconv-name">${unread?'<span class="msgdot" title="Unread" aria-label="Unread"></span>':''}${pinned?'📌 ':''}${esc(name)}</span>
+            <span class="msgconv-name">${unread?'<span class="msgdot" title="Unread" aria-label="Unread"></span>':''}${pinned?'📌 ':''}${flagged?'🔖 ':''}${esc(name)}</span>
             <span class="msgconv-when">${esc(msgWhen(c.last))}</span>
           </div>
           <div class="msgconv-prev">${esc(preview).slice(0,80)}</div>
+          ${noteHtml}
           <div class="msgconv-actions">
             <span class="msgconv-act" data-msgpin="${esc(c.key)}" title="${pinned?'Unpin':'Pin to top'}">${pinned?'Unpin':'📌 Pin'}</span>
+            <span class="msgconv-act" data-msgfollowup="${esc(c.key)}" title="${flagged?'Edit or remove follow-up':'Flag for follow-up (add a note)'}">${flagged?'🔖 Edit follow-up':'🔖 Follow up'}</span>
             <span class="msgconv-act" data-msgunread="${esc(c.key)}" title="Mark as unread">Mark unread</span>
           </div>
         </button>`;
       }).join('')
-    : `<div class="muted" style="padding:16px">${msgUnreadOnly?'No unread conversations.':'No messages yet.'}</div>`);
+    : `<div class="muted" style="padding:16px">${msgFilter==='unread'?'No unread conversations.':msgFilter==='followup'?'No conversations flagged for follow-up.':'No messages yet.'}</div>`);
 
   const threadHtml=sel
     ? sel.items.map(m=>{
@@ -2986,8 +3036,8 @@ $('#view').addEventListener('click',async e=>{
   // Per-conversation controls sit INSIDE the conversation button; handle them first
   // and stop, so the click doesn't also select/open the conversation.
   if(t.dataset.msgpin!==undefined){ e.preventDefault(); e.stopPropagation(); togglePin(t.dataset.msgpin); return; }
+  if(t.dataset.msgfollowup!==undefined){ e.preventDefault(); e.stopPropagation(); toggleFollowup(t.dataset.msgfollowup); return; }
   if(t.dataset.msgunread!==undefined){ e.preventDefault(); e.stopPropagation(); markConversationUnread(t.dataset.msgunread); return; }
-  if(t.id==='msgUnreadFilter'){ msgUnreadOnly=!msgUnreadOnly; renderMessages(); return; }
   if(t.dataset.msgconv!==undefined){ msgSel=t.dataset.msgconv; msgNewThread=null; markConversationRead(t.dataset.msgconv); renderMessages(); return; }
   if(t.dataset.newjobthread!==undefined){ openJobForCustomer(t.dataset.newjobthread); return; }
   if(t.dataset.savecontact!==undefined){ const k=t.dataset.savecontact; const c=msgConversations().find(x=>x.key===k); const nt=(msgNewThread&&msgNewThread.key===k)?msgNewThread:null; openAddCustomer({phone:(c&&(c.phone||c.key))||(nt&&nt.phone)||k, name:(c&&c.name)||(nt&&nt.name)||''}); return; }
