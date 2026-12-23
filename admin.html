@@ -429,6 +429,9 @@ let selWorker='', wDate=todayStr(), wData=null, staffEmail='', staffUserId='';
 let staffPhones=[];   // roster of staff phone settings (who's on + their cells)
 // Message center: all SMS in/out, grouped into conversations by phone.
 let msgs=[], msgSel=null, msgLoaded=false, optOuts=new Set();
+// When opening Messages for a number with NO text history (e.g. a website lead),
+// this holds {key, phone, name} so renderMessages can show an empty, usable thread.
+let msgNewThread=null;
 // Shared (team-wide) inbox state, loaded alongside messages (see loadMessages).
 // convReads: { [phoneKey]: last_read_at_ISO };  convPins: Set of pinned phone keys.
 let convReads={}, convPins=new Set(), msgUnreadOnly=false;
@@ -2115,7 +2118,17 @@ function renderMessages(){
   // Apply the one-tap "Unread only" filter to the visible list (selection unaffected).
   const convs=msgUnreadOnly?allConvs.filter(c=>convIsUnread(c,convReads)):allConvs;
   if(msgSel===null && allConvs.length) msgSel=allConvs[0].key;  // auto-select only; does NOT mark read
-  const sel=allConvs.find(c=>c.key===msgSel)||null;
+  let sel=allConvs.find(c=>c.key===msgSel)||null;
+  // No existing conversation for the selected number? Synthesize an empty but
+  // fully usable thread so the reply box and header show and the first text can be
+  // sent. This is what makes the Leads "💬 Message" button open a real panel
+  // instead of a blank "pick a conversation" screen for a lead who never texted.
+  if(!sel && msgSel && msgSel!=='(unknown)'){
+    const cust=customerForThread(msgSel);
+    const name=(msgNewThread&&msgNewThread.key===msgSel&&msgNewThread.name)||(cust&&cust.full_name)||'';
+    const phone=(msgNewThread&&msgNewThread.key===msgSel&&msgNewThread.phone)||(cust&&cust.phone)||msgSel;
+    sel={key:msgSel, phone, name, items:[], last:null};
+  }
 
   const newBtn=`<button class="msgnew-btn" id="msgNewBtn">＋ New message</button>`;
   const filterBtn=`<button class="msgnew-btn${msgUnreadOnly?' on':''}" id="msgUnreadFilter" style="margin-left:6px;background:${msgUnreadOnly?'var(--teal)':'var(--card)'};color:${msgUnreadOnly?'#fff':'var(--teal-dark)'};border:1.5px solid var(--teal)">${msgUnreadOnly?'Showing unread':'Unread'}${unreadCount?` (${unreadCount})`:''}</button>`;
@@ -2195,8 +2208,12 @@ async function sendText(phone,message){
 async function sendReply(){
   const ta=$('#msgReplyText'), btn=$('#msgReplySend'), st=$('#msgSendStatus');
   if(!ta||!ta.value.trim()) return;
-  const convs=msgConversations(); const sel=convs.find(c=>c.key===msgSel); if(!sel) return;
-  const phone=sel.phone||sel.key, text=ta.value.trim();
+  // Use the existing conversation if there is one; otherwise this is the first text
+  // to a new number (e.g. a lead) — fall back to the selected key / stashed phone.
+  const convs=msgConversations(); const sel=convs.find(c=>c.key===msgSel);
+  const phone=(sel&&(sel.phone||sel.key))||(msgNewThread&&msgNewThread.key===msgSel&&msgNewThread.phone)||msgSel;
+  if(!phone) return;
+  const text=ta.value.trim();
   btn.disabled=true; const old=btn.textContent; btn.textContent='Sending…'; if(st){st.textContent='';st.style.color='var(--muted)';}
   const res=await sendText(phone,text);
   btn.disabled=false; btn.textContent=old;
@@ -2207,8 +2224,9 @@ async function sendReply(){
 // the normal send path, so opt-out and logging are inherited; shows a transient
 // state on the button and reloads the thread so the sent text appears.
 async function sendBookingLink(key, btn){
-  const convs=msgConversations(); const sel=convs.find(c=>c.key===key); if(!sel) return;
-  const phone=sel.phone||sel.key;
+  const convs=msgConversations(); const sel=convs.find(c=>c.key===key);
+  const phone=(sel&&(sel.phone||sel.key))||(msgNewThread&&msgNewThread.key===key&&msgNewThread.phone)||key;
+  if(!phone) return;
   let old; if(btn){ old=btn.textContent; btn.disabled=true; btn.textContent='Sending…'; }
   const res=await sendText(phone,BOOKING_TEXT);
   if(btn){ btn.disabled=false; btn.textContent=res.ok?'✓ Sent':(old||'🔗 Send booking link'); }
@@ -2496,12 +2514,18 @@ async function callNumber(n){
     else alert(d.error||'Could not start the call. Make sure your cell is saved under Calls → My phone.');
   }catch(e){ alert('Could not reach the server.'); }
 }
-// Open (or start) the Messages conversation for a number.
-async function openMessageTo(phone){
+// Open (or start) the Messages conversation for a number. `name` (optional) lets
+// a brand-new number — e.g. a website lead with no text history — show a name and
+// get saved correctly. Stashed in msgNewThread so renderMessages can synthesize
+// an empty-but-usable conversation when none exists yet.
+async function openMessageTo(phone, name){
   if(!phone) return;
   tab='messages';
-  if(!msgLoaded) await loadMessages();
-  msgSel=msgDigits(phone);
+  if(!msgLoaded){ await loadMessages(); }
+  await ensureCustCache();                 // so a known customer's name/details show
+  const key=msgDigits(phone);
+  msgSel=key;
+  msgNewThread={key, phone, name:(name||'')};  // used only if this number has no history
   render();
 }
 async function callViaCell(){
@@ -2872,15 +2896,15 @@ $('#view').addEventListener('click',async e=>{
   if(t.dataset.msgpin!==undefined){ e.preventDefault(); e.stopPropagation(); togglePin(t.dataset.msgpin); return; }
   if(t.dataset.msgunread!==undefined){ e.preventDefault(); e.stopPropagation(); markConversationUnread(t.dataset.msgunread); return; }
   if(t.id==='msgUnreadFilter'){ msgUnreadOnly=!msgUnreadOnly; renderMessages(); return; }
-  if(t.dataset.msgconv!==undefined){ msgSel=t.dataset.msgconv; markConversationRead(t.dataset.msgconv); renderMessages(); return; }
+  if(t.dataset.msgconv!==undefined){ msgSel=t.dataset.msgconv; msgNewThread=null; markConversationRead(t.dataset.msgconv); renderMessages(); return; }
   if(t.dataset.newjobthread!==undefined){ openJobForCustomer(t.dataset.newjobthread); return; }
-  if(t.dataset.savecontact!==undefined){ const c=msgConversations().find(x=>x.key===t.dataset.savecontact); openAddCustomer({phone:(c&&(c.phone||c.key))||'', name:(c&&c.name)||''}); return; }
+  if(t.dataset.savecontact!==undefined){ const k=t.dataset.savecontact; const c=msgConversations().find(x=>x.key===k); const nt=(msgNewThread&&msgNewThread.key===k)?msgNewThread:null; openAddCustomer({phone:(c&&(c.phone||c.key))||(nt&&nt.phone)||k, name:(c&&c.name)||(nt&&nt.name)||''}); return; }
   if(t.dataset.msgbooking!==undefined){ sendBookingLink(t.dataset.msgbooking, t); return; }
   if(t.dataset.msgsend!==undefined){ sendReply(); return; }
   if(t.id==='msgNewBtn'){ newMessage(); return; }
   if(t.dataset.msgcall!==undefined){ startCall(t.dataset.msgcall); return; }
   if(t.dataset.callnum!==undefined){ e.preventDefault(); e.stopPropagation(); callNumber(decodeURIComponent(t.dataset.callnum)); return; }
-  if(t.dataset.msgnum!==undefined){ e.preventDefault(); e.stopPropagation(); openMessageTo(decodeURIComponent(t.dataset.msgnum)); return; }
+  if(t.dataset.msgnum!==undefined){ e.preventDefault(); e.stopPropagation(); openMessageTo(decodeURIComponent(t.dataset.msgnum), t.dataset.msgname?decodeURIComponent(t.dataset.msgname):''); return; }
   if(t.id==='dialGo'){ const n=($('#dialNum')&&$('#dialNum').value||'').trim(); if(n) startCall(n); return; }
   if(t.id==='dialCell'){ callViaCell(); return; }
   if(t.dataset.dpad!==undefined){ const inp=$('#dialNum'); if(inp){ if(t.dataset.dpad==='back') inp.value=inp.value.slice(0,-1); else inp.value+=t.dataset.dpad; } return; }
