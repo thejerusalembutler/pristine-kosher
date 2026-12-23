@@ -1127,7 +1127,7 @@ function pbPrice(b,d){
   return t;
 }
 let pb=null;
-function pbBlank(){ return {customer_id:null,customer_name:'',phone:'',email:'',address:'',city:'',state:'',base:'counters',size:'medium',sink_count:1,island:'',island_count:1,addons:[],date:'',notes:'',discount:0,last_price:null,last_date:null}; }
+function pbBlank(){ return {customer_id:null,customer_name:'',phone:'',email:'',address:'',city:'',state:'',base:'counters',size:'medium',sink_count:1,island:'',island_count:1,addons:[],date:'',notes:'',discount:0,no_deposit:false,last_price:null,last_date:null}; }
 // Final price = calculated price minus the dollar discount, never below 0.
 function pbFinal(b,d){ return Math.max(0, pbPrice(b,d) - (Number(b.discount)||0)); }
 function renderPhoneBooking(){
@@ -1209,7 +1209,11 @@ function renderPhoneBooking(){
           <span style="font-weight:700">Final total</span><span id="pbFinalAmt" style="font-size:22px;font-weight:800">$${fin}</span>
         </div>
       </div>
-      <button id="pbSubmit" class="chip" style="width:100%;background:var(--teal);color:#fff;border-color:var(--teal);font-size:16px;padding:12px">Create booking & send deposit link</button>
+      <label class="opt" style="display:flex;align-items:center;gap:8px;margin:0 0 12px;font-size:14px;cursor:pointer">
+        <input type="checkbox" data-pbf="no_deposit" ${pb.no_deposit?'checked':''} style="width:16px;height:16px">
+        No deposit needed (just book it — don't send a deposit link)
+      </label>
+      <button id="pbSubmit" class="chip" style="width:100%;background:var(--teal);color:#fff;border-color:var(--teal);font-size:16px;padding:12px">${pb.no_deposit?'Create booking (no deposit)':'Create booking & send deposit link'}</button>
       <div id="pbMsg" class="muted" style="margin-top:10px;text-align:center"></div>
       <div id="pbLinkBox" style="margin-top:12px"></div>
     `:''}
@@ -1245,12 +1249,13 @@ let pbResults={};
 async function pbSubmit(){
   const msg=$('#pbMsg'), btn=$('#pbSubmit');
   if(!pb.customer_name){ msg.textContent='Add a customer name first.'; return; }
-  if(!pb.email){ msg.textContent='Add an email — the deposit link is emailed to the customer.'; return; }
+  // Email is only required when we're sending a deposit link. "No deposit" skips it.
+  if(!pb.no_deposit && !pb.email){ msg.textContent='Add an email — the deposit link is emailed to the customer.'; return; }
   if(!pb.date){ msg.textContent='Pick a kashering date.'; return; }
   btn.disabled=true; btn.textContent='Creating…'; msg.textContent='';
   const est=pbPrice(pb,pb.date);
   const rec={
-    customer_name:pb.customer_name, phone:pb.phone||'', email:pb.email, address:pb.address||'',
+    customer_name:pb.customer_name, phone:pb.phone||'', email:pb.email||'', address:pb.address||'',
     city:pb.city||null, state:pb.state||null,
     base:pb.base, size:pb.base==='counters'?pb.size:null, sink_count:pb.base==='sinks'?pb.sink_count:null,
     island:(pb.base==='counters'&&pbIsPesach(pb.date))?pb.island||null:null,
@@ -1264,14 +1269,23 @@ async function pbSubmit(){
     ins=await fetch(`${SUPABASE_URL}/rest/v1/bookings`,{method:'POST',headers:H({'Content-Type':'application/json',Prefer:'return=representation'}),body:JSON.stringify(rec)}).then(r=>r.json());
   }catch(e){ ins=null; }
   const booking=Array.isArray(ins)?ins[0]:ins;
-  if(!booking||!booking.id){ btn.disabled=false; btn.textContent='Create booking & send deposit link'; msg.textContent='Could not save the booking. '+((ins&&ins.message)||''); return; }
+  const submitLabel=pb.no_deposit?'Create booking (no deposit)':'Create booking & send deposit link';
+  if(!booking||!booking.id){ btn.disabled=false; btn.textContent=submitLabel; msg.textContent='Could not save the booking. '+((ins&&ins.message)||''); return; }
   // 2) push to Workiz
   try{ await fetch(`${SUPABASE_URL}/functions/v1/workiz-push-job`,{method:'POST',headers:H({'Content-Type':'application/json'}),body:JSON.stringify({booking_id:booking.id})}); }catch(_){}
-  // 3) create + email the deposit link
+  // 3) "No deposit needed": we're done — the job exists and is in Workiz. Skip the
+  // deposit link entirely (you can still take payment later from the booking).
+  if(pb.no_deposit){
+    btn.disabled=false; btn.textContent=submitLabel;
+    msg.innerHTML='✓ Booked — no deposit sent. The job is saved and sent to Workiz.';
+    const box=$('#pbLinkBox'); if(box) box.innerHTML='';
+    return;
+  }
+  // 3b) create + email the deposit link (normal flow)
   let link; try{
     link=await fetch(`${SUPABASE_URL}/functions/v1/stripe-pay`,{method:'POST',headers:H({'Content-Type':'application/json'}),body:JSON.stringify({action:'deposit_link',booking_id:booking.id})}).then(r=>r.json());
   }catch(e){ link=null; }
-  btn.disabled=false; btn.textContent='Create booking & send deposit link';
+  btn.disabled=false; btn.textContent=submitLabel;
   const box=$('#pbLinkBox');
   if(link&&link.ok&&link.checkout_url){
     msg.innerHTML=`✓ Booked. Deposit link emailed to ${esc(pb.email)}.`;
@@ -2848,6 +2862,7 @@ function renderLeads(){
       <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;justify-content:flex-end">
         ${contactButtons(l.phone, l.name)}
         <a class="msgreply-btn" href="${esc(leadBookingLink(l))}" target="_blank" rel="noopener" style="padding:7px 12px;text-decoration:none">Complete booking →</a>
+        <button class="leadBook" data-lead="${esc(l.lead_id)}" title="Turn this lead into a job (pre-fills everything)" style="border:1px solid var(--teal);background:var(--teal);color:#fff;border-radius:999px;padding:5px 11px;font-size:12.5px;font-weight:700;cursor:pointer">📅 Book</button>
         <button class="leadNote" data-lead="${esc(l.lead_id)}" title="Add/edit follow-up note" style="border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:999px;padding:5px 11px;font-size:12.5px;font-weight:700;cursor:pointer">📝 Note</button>
         <button class="leadDone" data-lead="${esc(l.lead_id)}" title="Mark done / remove" style="border:1px solid var(--line);background:var(--card);color:var(--muted);border-radius:999px;padding:5px 11px;font-size:12.5px;font-weight:700;cursor:pointer">Done</button>
         <button class="leadJunk" data-lead="${esc(l.lead_id)}" title="Delete this junk/spam lead for good" style="border:1px solid var(--line);background:var(--card);color:var(--red);border-radius:999px;padding:5px 11px;font-size:12.5px;font-weight:700;cursor:pointer">🗑 Junk</button>
@@ -2863,6 +2878,7 @@ function renderLeads(){
     <div class="a2list" style="margin-top:12px">${rows}</div>`;
 
   const addBtn=$('#addPhoneLead'); if(addBtn) addBtn.addEventListener('click', openAddPhoneLead);
+  $('#view').querySelectorAll('.leadBook').forEach(b=>b.addEventListener('click',()=>bookFromLead(b.dataset.lead)));
   $('#view').querySelectorAll('.leadDone').forEach(b=>b.addEventListener('click',()=>markLeadDone(b.dataset.lead)));
   $('#view').querySelectorAll('.leadJunk').forEach(b=>b.addEventListener('click',()=>deleteLead(b.dataset.lead)));
   $('#view').querySelectorAll('.leadNote').forEach(b=>b.addEventListener('click',()=>addLeadNote(b.dataset.lead)));
@@ -2895,6 +2911,23 @@ async function markLeadDone(leadId){
     body:JSON.stringify({lead_id:leadId, phone:(l&&l.phone)||'', email:(l&&l.email)||'', status:'dismissed'})});
   const d=await r.json().catch(()=>({}));
   if(d&&d.ok){ leads=(leads||[]).filter(x=>x.lead_id!==leadId); render(); } else { alert('Could not update the lead.'); }
+}
+// Turn a lead straight into a job: open New phone booking pre-filled with all the
+// lead's info (name/phone/email/address + size/date/notes where we have them).
+// Maps the lead's free-text size onto our picker when it clearly matches; anything
+// unclear is left at the default for you to adjust in the form.
+function bookFromLead(leadId){
+  const l=(leads||[]).find(x=>x.lead_id===leadId); if(!l) return;
+  const sz=String(l.size||'').toLowerCase();
+  const size = sz.includes('small')?'small' : sz.includes('large')?'large' : (sz.includes('medium')||sz.includes('standard'))?'medium' : 'medium';
+  const date = l.requested_date && /^\d{4}-\d{2}-\d{2}/.test(String(l.requested_date)) ? String(l.requested_date).slice(0,10) : '';
+  pb=Object.assign(pbBlank(), {
+    customer_name:l.name||'', phone:l.phone||'', email:l.email||'', address:l.address||'',
+    size, date,
+    notes:[l.notes, l.follow_up_note].filter(Boolean).join(' — ')
+  });
+  tab='customers';           // phone booking renders inside the customers view
+  renderPhoneBooking();
 }
 // Permanently delete a junk/spam lead (unlike "Done", which only hides it).
 // Deletes the booking_leads row outright; staff have delete permission.
@@ -3183,6 +3216,7 @@ $('#view').addEventListener('change',async e=>{
   else if(e.target.id==='schedMarket'){ schedMarket=e.target.value; drawSched(); }
   else if(e.target.id==='wSel'){ selWorker=e.target.value; wData=null; await loadWorkerData(); render(); }
   else if(e.target.id==='wDate'){ wDate=e.target.value||todayStr(); await loadWorkerData(); render(); }
+  else if(e.target.dataset.pbf==='no_deposit'){ pb.no_deposit=e.target.checked; renderPhoneBooking(); }
   else if(e.target.dataset.pbf==='date'){ pb.date=e.target.value; renderPhoneBooking(); }
   else if(e.target.dataset.pbaddon){ const k=e.target.dataset.pbaddon, n=Number(e.target.value); pb.addons=pb.addons.filter(x=>x!==k); for(let i=0;i<n;i++) pb.addons.push(k); renderPhoneBooking(); }
   else if(e.target.dataset.pbislandqty!==undefined){ pb.island_count=Number(e.target.value); renderPhoneBooking(); }

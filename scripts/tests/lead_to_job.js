@@ -1,0 +1,49 @@
+// Test: turn a lead straight into a job (phone booking), and a "No deposit needed"
+// option that books + pushes to Workiz without sending a deposit link.
+// Run: node scripts/tests/lead_to_job.js
+const fs=require('fs');
+const path=require('path');
+const html=fs.readFileSync(path.join(__dirname,'..','..','admin.html'),'utf8');
+function extract(name){
+  const marker=(html.includes('async function '+name+'(')?'async function ':'function ')+name+'(';
+  const start=html.indexOf(marker);
+  if(start<0) throw new Error('could not find '+name);
+  let i=html.indexOf('{',start), depth=0, end=-1;
+  for(;i<html.length;i++){ if(html[i]==='{')depth++; else if(html[i]==='}'){depth--; if(depth===0){end=i+1;break;}} }
+  return html.slice(start,end);
+}
+let pass=0, fail=0;
+function assert(name, cond, got){ if(cond){pass++; console.log('  ok  '+name);} else {fail++; console.log('  FAIL '+name+(got!==undefined?'  (got: '+JSON.stringify(got)+')':''));} }
+
+// --- behavioral: bookFromLead maps a lead onto the pb form ---
+let leads=[{lead_id:'L1', name:'Bonnie Charles', phone:'5166600809', email:'b@x.com',
+  address:'50 E 28th St, NY', size:'Large kitchen', requested_date:'2027-04-02', notes:'skeptical', follow_up_note:'called in'}];
+let pb=null, tab='leads', rendered=false;
+function pbBlank(){ return {customer_id:null,customer_name:'',phone:'',email:'',address:'',city:'',state:'',base:'counters',size:'medium',sink_count:1,island:'',island_count:1,addons:[],date:'',notes:'',discount:0,no_deposit:false,last_price:null,last_date:null}; }
+function renderPhoneBooking(){ rendered=true; }
+eval(extract('bookFromLead'));
+
+bookFromLead('L1');
+assert('pre-fills the name', pb.customer_name==='Bonnie Charles', pb.customer_name);
+assert('pre-fills phone/email/address', pb.phone==='5166600809' && pb.email==='b@x.com' && /50 E 28th/.test(pb.address));
+assert('maps size "Large kitchen" -> large', pb.size==='large', pb.size);
+assert('carries the requested date', pb.date==='2027-04-02', pb.date);
+assert('joins notes + follow-up note', pb.notes==='skeptical — called in', pb.notes);
+assert('switches to the customers view so the booking renders', tab==='customers' && rendered===true);
+bookFromLead('nope'); // unknown lead: no throw, no change
+assert('unknown lead id is a no-op', pb.customer_name==='Bonnie Charles');
+
+// --- static: No-deposit option ---
+assert('pbBlank includes no_deposit:false', /no_deposit:false/.test(html));
+assert('a "No deposit needed" checkbox is in the form', /data-pbf="no_deposit"/.test(html));
+assert('ticking no_deposit re-renders (flips the button label)', /e\.target\.dataset\.pbf==='no_deposit'\)\{ pb\.no_deposit=e\.target\.checked; renderPhoneBooking\(\);/.test(html));
+assert('email is only required when NOT no_deposit', /if\(!pb\.no_deposit && !pb\.email\)\{ msg\.textContent='Add an email/.test(html));
+assert('no_deposit skips the deposit link and returns early', /if\(pb\.no_deposit\)\{[\s\S]{0,220}no deposit sent[\s\S]{0,120}return;/.test(html));
+assert('button label reflects no-deposit mode', /pb\.no_deposit\?'Create booking \(no deposit\)':'Create booking & send deposit link'/.test(html));
+
+// --- static: the lead "Book" button + wiring ---
+assert('each lead has a 📅 Book button', /class="leadBook" data-lead="\$\{esc\(l\.lead_id\)\}"/.test(html));
+assert('Book button is wired to bookFromLead', /querySelectorAll\('\.leadBook'\)\.forEach\(b=>b\.addEventListener\('click',\(\)=>bookFromLead\(b\.dataset\.lead\)\)\)/.test(html));
+
+console.log('\n'+pass+' passed, '+fail+' failed');
+process.exit(fail?1:0);
