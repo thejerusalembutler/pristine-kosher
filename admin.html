@@ -1127,7 +1127,7 @@ function pbPrice(b,d){
   return t;
 }
 let pb=null;
-function pbBlank(){ return {customer_id:null,customer_name:'',phone:'',email:'',address:'',city:'',state:'',base:'counters',size:'medium',sink_count:1,island:'',island_count:1,addons:[],date:'',notes:'',discount:0,no_deposit:false,last_price:null,last_date:null}; }
+function pbBlank(){ return {customer_id:null,customer_name:'',phone:'',email:'',address:'',city:'',state:'',base:'counters',size:'medium',sink_count:1,island:'',island_count:1,addons:[],date:'',time:'',notes:'',discount:0,no_deposit:false,last_price:null,last_date:null}; }
 // Final price = calculated price minus the dollar discount, never below 0.
 function pbFinal(b,d){ return Math.max(0, pbPrice(b,d) - (Number(b.discount)||0)); }
 function renderPhoneBooking(){
@@ -1170,6 +1170,10 @@ function renderPhoneBooking(){
       <label class="muted" style="font-size:13px">Kashering date</label>
       <input type="date" data-pbf="date" value="${esc(pb.date)}" style="width:100%;padding:9px 12px;border:1.5px solid var(--line);border-radius:9px;font-family:inherit;margin-bottom:6px">
       <div class="muted" style="font-size:12.5px;margin-bottom:14px">${pb.date?(pes?'📅 Pesach season — per-item pricing':'📅 Off-season — flat price by size'):'Pick a date to set pricing'}</div>
+
+      <label class="muted" style="font-size:13px">Time (optional)</label>
+      <input type="time" data-pbf="time" value="${esc(pb.time||'')}" style="width:100%;padding:9px 12px;border:1.5px solid var(--line);border-radius:9px;font-family:inherit;margin-bottom:6px">
+      <div class="muted" style="font-size:12.5px;margin-bottom:14px">${pb.time?('🕐 Sent with the job at '+tlabel(pb.time)):'Leave blank to confirm a time closer to the appointment.'}</div>
 
       <label class="muted" style="font-size:13px">Kitchen</label>
       <div style="display:flex;gap:8px;margin:6px 0 12px">
@@ -1260,7 +1264,7 @@ async function pbSubmit(){
     base:pb.base, size:pb.base==='counters'?pb.size:null, sink_count:pb.base==='sinks'?pb.sink_count:null,
     island:(pb.base==='counters'&&pbIsPesach(pb.date))?pb.island||null:null,
     island_count:pb.island?pb.island_count:null,
-    addons:pbIsPesach(pb.date)?pb.addons:[], service_date:pb.date, estimate:est, notes:pb.notes||'',
+    addons:pbIsPesach(pb.date)?pb.addons:[], service_date:pb.date, time_slot:pb.time||null, estimate:est, notes:pb.notes||'',
     discount_type:(Number(pb.discount)>0)?'amount':null, discount_value:(Number(pb.discount)>0)?Number(pb.discount):null,
     status:'new', source:'phone', customer_id:pb.customer_id||null
   };
@@ -2921,13 +2925,34 @@ function bookFromLead(leadId){
   const sz=String(l.size||'').toLowerCase();
   const size = sz.includes('small')?'small' : sz.includes('large')?'large' : (sz.includes('medium')||sz.includes('standard'))?'medium' : 'medium';
   const date = l.requested_date && /^\d{4}-\d{2}-\d{2}/.test(String(l.requested_date)) ? String(l.requested_date).slice(0,10) : '';
+  const a=splitAddress(l.address||'');
   pb=Object.assign(pbBlank(), {
-    customer_name:l.name||'', phone:l.phone||'', email:l.email||'', address:l.address||'',
+    customer_name:l.name||'', phone:l.phone||'', email:l.email||'',
+    address:a.street, city:a.city, state:a.state,
     size, date,
     notes:[l.notes, l.follow_up_note].filter(Boolean).join(' — ')
   });
   tab='customers';           // phone booking renders inside the customers view
   renderPhoneBooking();
+}
+// Split a combined address ("1344 E 28th St, Brooklyn, NY 11210, USA") into
+// street / city / state for the booking form. Google-style addresses are comma
+// separated and the 2nd-to-last meaningful part is "STATE ZIP". If it doesn't
+// match that shape, keep the whole thing in street so nothing is lost.
+function splitAddress(full){
+  const s=String(full||'').trim();
+  if(!s) return {street:'', city:'', state:''};
+  let parts=s.split(',').map(x=>x.trim()).filter(Boolean);
+  if(parts.length && /^(usa|united states)$/i.test(parts[parts.length-1])) parts.pop(); // drop trailing country
+  // Look for a "STATE ZIP" (e.g. "NY 11210") or bare 2-letter state in the last part.
+  let state='', city='', street='';
+  if(parts.length>=3){
+    const last=parts[parts.length-1];
+    const m=last.match(/^([A-Za-z]{2})\b/);
+    if(m){ state=m[1].toUpperCase(); city=parts[parts.length-2]||''; street=parts.slice(0,parts.length-2).join(', '); }
+    else { street=parts.join(', '); }
+  } else { street=parts.join(', '); }
+  return {street, city, state};
 }
 // Permanently delete a junk/spam lead (unlike "Done", which only hides it).
 // Deletes the booking_leads row outright; staff have delete permission.
@@ -3218,6 +3243,7 @@ $('#view').addEventListener('change',async e=>{
   else if(e.target.id==='wDate'){ wDate=e.target.value||todayStr(); await loadWorkerData(); render(); }
   else if(e.target.dataset.pbf==='no_deposit'){ pb.no_deposit=e.target.checked; renderPhoneBooking(); }
   else if(e.target.dataset.pbf==='date'){ pb.date=e.target.value; renderPhoneBooking(); }
+  else if(e.target.dataset.pbf==='time'){ pb.time=e.target.value; renderPhoneBooking(); }
   else if(e.target.dataset.pbaddon){ const k=e.target.dataset.pbaddon, n=Number(e.target.value); pb.addons=pb.addons.filter(x=>x!==k); for(let i=0;i<n;i++) pb.addons.push(k); renderPhoneBooking(); }
   else if(e.target.dataset.pbislandqty!==undefined){ pb.island_count=Number(e.target.value); renderPhoneBooking(); }
 });
