@@ -2493,6 +2493,21 @@ function hangupCall(){
   voiceState='idle'; voiceConn=null; voiceFrom=''; renderVoiceBar();
 }
 async function loadCallsAndRefresh(){ await loadCalls(); if(tab==='calls') renderCalls(); }
+
+// --- Auto-refresh the inbox so new texts appear without a manual page refresh ---
+// A light poll (every 10s) runs only while the Messages tab is open. It SKIPS a
+// refresh whenever you're mid-reply (the reply box has text or is focused), so a
+// background reload never wipes what you're typing. Started/stopped as you enter
+// and leave the Messages tab (see the tab switcher + start()).
+let msgPollTimer=null;
+async function pollMessages(){
+  if(tab!=='messages' || document.hidden) return;   // only when actually viewing the inbox
+  const ta=$('#msgReplyText');
+  if(ta && (ta.value.trim() || document.activeElement===ta)) return; // don't interrupt a reply
+  try{ await loadMessages(); if(tab==='messages') renderMessages(); }catch(_){ /* try again next tick */ }
+}
+function startMsgPoll(){ if(msgPollTimer) return; msgPollTimer=setInterval(pollMessages, 10000); }
+function stopMsgPoll(){ if(msgPollTimer){ clearInterval(msgPollTimer); msgPollTimer=null; } }
 // A persistent small call bar so staff can answer/hangup from any tab.
 function renderVoiceBar(){
   let bar=$('#voicebar');
@@ -3094,7 +3109,7 @@ function render(){
 }
 $('#tabs').addEventListener('click',async e=>{
   const create=e.target.closest('#createBooking'); if(create){ openCreateBooking(); return; }
-  const b=e.target.closest('.tabbtn'); if(!b) return; tab=b.dataset.tab; if(tab==='workers'&&selWorker&&!wData) await loadWorkerData(); if(tab==='messages'&&!msgLoaded){ await loadMessages(); await ensureCustCache(); } if(tab==='calls'){ await loadCalls(); voiceInit(); } if(tab==='money'&&moneyPayments===null){ render(); await loadMoney(); } render();
+  const b=e.target.closest('.tabbtn'); if(!b) return; tab=b.dataset.tab; if(tab==='workers'&&selWorker&&!wData) await loadWorkerData(); if(tab==='messages'&&!msgLoaded){ await loadMessages(); await ensureCustCache(); } if(tab==='calls'){ await loadCalls(); voiceInit(); } if(tab==='money'&&moneyPayments===null){ render(); await loadMoney(); } if(tab==='messages') startMsgPoll(); else stopMsgPoll(); render();
 });
 function openCreateBooking(){ pb=pbBlank(); renderPhoneBooking(); }
 $('#view').addEventListener('click',async e=>{
@@ -3421,6 +3436,7 @@ window.addEventListener('hashchange', async ()=>{
   const prev=tab; applyHashTab();
   if(tab!==prev){
     if(tab==='messages'&&!msgLoaded){ await loadMessages(); await ensureCustCache(); }
+    if(tab==='messages') startMsgPoll(); else stopMsgPoll();
     render();
   }
 });
@@ -3434,6 +3450,7 @@ async function start(){
   // tapped notification land on the right place.
   applyHashTab();
   await loadAll(); render();
+  if(tab==='messages') startMsgPoll();   // auto-refresh the inbox if we land on it
   loadLoginStatuses().then(()=>{ if(tab==='workers'&&!selWorker) render(); });  // badges fill in after
   // Reveal the admin-only Money tab once we know whether this user is an admin.
   loadStaffPhones().then(()=>{ if(iAmAdmin()){ const mt=$('#moneyTab'); if(mt) mt.style.display=''; } voiceEnsureRegistered(); });
