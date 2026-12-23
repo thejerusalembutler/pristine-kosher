@@ -110,6 +110,27 @@ async function recordAnswerer(parentCallSid: string, dialCallSid: string) {
   }).eq("call_sid", parentCallSid);
 }
 
+// Record this inbound call in the `calls` table so it shows in the backend with
+// the caller's number — ESPECIALLY missed calls, which otherwise leave no trace
+// (the recording callback only fires for voicemails and carries no From number).
+// Upsert by the parent CallSid so this merges with any voicemail row for the same
+// call. `missed` = nobody answered; `answered` = a staff leg picked up.
+async function logInboundCall(callSid: string, from: string, to: string, missed: boolean) {
+  if (!callSid) return;
+  const row: Record<string, unknown> = {
+    call_sid: callSid,
+    direction: "in",
+    status: missed ? "missed" : "answered",
+  };
+  if (from) row.from_number = from;
+  if (to) row.to_number = to;
+  try {
+    const { data: existing } = await sb.from("calls").select("id").eq("call_sid", callSid).maybeSingle();
+    if (existing) await sb.from("calls").update(row).eq("call_sid", callSid);
+    else await sb.from("calls").insert(row);
+  } catch (_) { /* best effort — never break the call flow */ }
+}
+
 Deno.serve(async (req) => {
   if (req.method !== "POST") return xml(`<Response/>`, 405);
   const form = await req.formData();
@@ -124,10 +145,12 @@ Deno.serve(async (req) => {
   const p = params(form);
   const dialStatus = (p.DialCallStatus || "").toLowerCase();
   const caller = p.From || ""; // the customer who called in
+  const toNum = p.To || "";    // the business number they dialed
 
   // "completed" = someone answered and the call finished normally → no missed text.
   // Anything else (no-answer / busy / failed / canceled) = missed → text the caller.
   if (dialStatus && dialStatus !== "completed" && caller) {
+    await logInboundCall(p.CallSid || "", caller, toNum, true);  // log the MISSED call first
     await textCaller(caller);
     return xml(
       `<Response><Say>Sorry we could not take your call. We have sent you a text ` +
@@ -138,6 +161,7 @@ Deno.serve(async (req) => {
   // Answered: record WHO picked up on the call log. The answered child leg is
   // DialCallSid; its "To" is either client:staff_<uuid> (browser) or a +1cell.
   if (dialStatus === "completed") {
+    await logInboundCall(p.CallSid || "", caller, toNum, false);  // log the caller # + answered status
     try { await recordAnswerer(p.CallSid || "", p.DialCallSid || ""); } catch (_) { /* best effort */ }
   }
   // Answered (or no status to act on): end the TwiML cleanly.

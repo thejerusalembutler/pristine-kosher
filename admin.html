@@ -2614,20 +2614,27 @@ function renderCalls(){
     const byName=c.answered_by_name||c.answered_by_email||'';
     const how=c.answered_how==='cell'?' (cell)':(c.answered_how==='browser'?' (browser)':'');
     const by=byName?`${esc(byName)}<div class="muted" style="font-size:11px">${c.direction==='in'?'answered':'placed'}${how}</div>`:'<span class="muted" style="font-size:12px">—</span>';
-    return `<tr>
+    // Missed calls stand out, and get Call-back / Text buttons on the caller's number.
+    const missed=(c.status||'').toLowerCase()==='missed';
+    const statusCell=missed?'<span style="color:var(--red);font-weight:800">⚠ Missed</span>':esc(c.status||'');
+    // The number to reach them: the customer's side of the call.
+    const backNum=c.direction==='in'?(c.from_number||''):(c.to_number||'');
+    const back=backNum?contactButtons(backNum, c.customer_name||''):'<span class="muted" style="font-size:12px">—</span>';
+    return `<tr${missed?' style="background:rgba(220,38,38,.06)"':''}>
       <td>${esc(callWhen(c.created_at))}</td>
       <td>${dir}</td>
       <td>${esc(who)}${other&&who!==other?`<div class="muted" style="font-size:11.5px">${esc(other)}</div>`:''}</td>
+      <td>${back}</td>
       <td>${by}</td>
-      <td>${esc(c.status||'')}</td>
+      <td>${statusCell}</td>
       <td>${esc(dur(c.duration_sec))}</td>
       <td>${rec}</td>
     </tr>`;
-  }).join(''):`<tr><td colspan="7" class="muted" style="padding:16px">No calls yet.</td></tr>`;
+  }).join(''):`<tr><td colspan="8" class="muted" style="padding:16px">No calls yet.</td></tr>`;
   $('#view').innerHTML=settings+adminPanel+dialer+`<div class="panel" style="padding:0">
     <div class="h2" style="margin:14px">Recent calls</div>
     <div style="overflow-x:auto"><table class="callstbl">
-      <thead><tr><th>When</th><th>Dir</th><th>Who</th><th>By</th><th>Status</th><th>Length</th><th>Recording</th></tr></thead>
+      <thead><tr><th>When</th><th>Dir</th><th>Who</th><th>Call back</th><th>By</th><th>Status</th><th>Length</th><th>Recording</th></tr></thead>
       <tbody>${rows}</tbody>
     </table></div>
     <div id="recPlayer" style="padding:12px"></div>
