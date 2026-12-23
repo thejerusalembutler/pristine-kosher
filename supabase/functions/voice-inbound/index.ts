@@ -17,8 +17,60 @@ import { requireTwilioSignature, twilioWebhookUrl, e164 } from "../_shared/sms-u
 const sb = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
 const AUTH_TOKEN = Deno.env.get("TWILIO_AUTH_TOKEN") || "";
 const FN_BASE = Deno.env.get("PUBLIC_FN_BASE") || "";
+const SID = Deno.env.get("TWILIO_ACCOUNT_SID") || "";
+const FROM = Deno.env.get("TWILIO_FROM_NUMBER") || "";
+const MSG_SVC = Deno.env.get("TWILIO_MESSAGING_SERVICE_SID") || "";
 
 const NOTICE = "Thank you for calling Pristine Kosher. This call may be recorded for quality. Please hold.";
+
+// Same wording as voice-dial-result's missed-call text (Workiz "Missed Call").
+const MISSED_TEXT =
+  "Hi there, sorry we missed your call. We will call you back as soon as possible. " +
+  "You can book our services online using this link: pristinekosher.com";
+
+// When a call goes STRAIGHT to voicemail (no staff on duty), voice-dial-result
+// never runs — so this is where we log the call with the caller's number AND send
+// the same "sorry we missed your call" text, so it shows in the backend and the
+// Message Center just like a rung-but-missed call. Best-effort; never blocks the
+// TwiML response (the caller must still reach voicemail).
+async function logAndTextVoicemail(callSid: string, from: string, to: string) {
+  // Log the call so the caller's number shows in the Calls tab.
+  if (callSid) {
+    const row: Record<string, unknown> = { call_sid: callSid, direction: "in", status: "voicemail" };
+    if (from) row.from_number = from;
+    if (to) row.to_number = to;
+    try {
+      const { data: existing } = await sb.from("calls").select("id").eq("call_sid", callSid).maybeSingle();
+      if (existing) await sb.from("calls").update(row).eq("call_sid", callSid);
+      else await sb.from("calls").insert(row);
+    } catch (_) { /* best effort */ }
+  }
+  // Text the caller back (opt-out backstop + Messaging Service), logged to messages.
+  const dest = e164(from);
+  if (!dest || !SID || !AUTH_TOKEN || (!FROM && !MSG_SVC)) return;
+  try {
+    const { data: opt } = await sb.from("sms_opt_outs").select("phone").eq("phone", dest).maybeSingle();
+    if (opt) return; // opted out — never text
+  } catch (_) { /* carrier still blocks STOP */ }
+  const pp: Record<string, string> = { To: dest, Body: MISSED_TEXT };
+  if (MSG_SVC) pp.MessagingServiceSid = MSG_SVC; else pp.From = FROM;
+  try {
+    const res = await fetch(`https://api.twilio.com/2010-04-01/Accounts/${SID}/Messages.json`, {
+      method: "POST",
+      headers: { Authorization: `Basic ${btoa(`${SID}:${AUTH_TOKEN}`)}`, "Content-Type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams(pp).toString(),
+    });
+    const data = await res.json();
+    if (res.ok) {
+      let name: string | null = null;
+      try {
+        const { data: c } = await sb.from("customers").select("full_name").eq("phone", dest).limit(1).maybeSingle();
+        if (c?.full_name) name = c.full_name;
+      } catch (_) { /* name optional */ }
+      try { await sb.from("messages").insert({ phone: dest, direction: "out", body: MISSED_TEXT, customer_name: name, twilio_sid: data.sid }); } catch (_) {}
+    }
+  } catch (_) { /* best effort */ }
+}
 
 function xml(body: string, status = 200) {
   return new Response(`<?xml version="1.0" encoding="UTF-8"?>${body}`, {
@@ -83,7 +135,12 @@ Deno.serve(async (req) => {
   }
 
   if (!legs.length) {
-    // No one is on: tracked voicemail (caller heard the notice; status is logged).
+    // No one is on: tracked voicemail. voice-dial-result never runs for this path,
+    // so log the caller's number and send the "sorry we missed your call" text
+    // right here (best-effort, before returning the voicemail TwiML).
+    const p = params(form);
+    await logAndTextVoicemail(p.CallSid || "", p.From || "", p.To || "");
+    // Tracked voicemail (caller heard the notice; recording status is logged).
     return xml(
       `<Response><Say>${esc(NOTICE)}</Say>` +
         `<Say>Our office is not available to take the call. Please leave a message after the tone.</Say>` +
