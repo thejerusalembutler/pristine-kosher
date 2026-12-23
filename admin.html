@@ -2317,6 +2317,47 @@ function renderIfCalls(){ if(tab==='calls') renderCalls(); renderVoiceBar(); }
 // everywhere in the admin, not only on the Calls tab. Safe to call repeatedly:
 // voiceInit() no-ops after the first try (voiceInitTried).
 function voiceEnsureRegistered(){ if(myPhone()&&myPhone().ring_on){ voiceInit(); } }
+
+// ---- Web Push: "alert me when a customer texts" ----
+// Public VAPID key (safe to ship; the private half is a server secret). Must match
+// the VAPID_PUBLIC_KEY secret in Supabase, or the browser refuses the subscription.
+const VAPID_PUBLIC_KEY='BPQC4PBkGybCngP8FfTXxbX6BL_TyjrIyLRIC7rcuFhu8ztkDkqqpDmFa0Ibm5iF-wZ_JhsoXZ83Z31zUhvFFoE';
+function urlBase64ToUint8Array(b64){
+  const pad='='.repeat((4-b64.length%4)%4);
+  const base=(b64+pad).replace(/-/g,'+').replace(/_/g,'/');
+  const raw=atob(base); const out=new Uint8Array(raw.length);
+  for(let i=0;i<raw.length;i++) out[i]=raw.charCodeAt(i);
+  return out;
+}
+// True on iPhone/iPad Safari when NOT running as an installed (home-screen) app.
+function iosNeedsInstall(){
+  const ios=/iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+  const standalone=window.navigator.standalone===true || window.matchMedia('(display-mode: standalone)').matches;
+  return ios && !standalone;
+}
+async function enablePushAlerts(){
+  const msg=$('#pushMsg'); const set=(t,c)=>{ if(msg){ msg.textContent=t; msg.style.color=c||'var(--muted)'; } };
+  if(!('serviceWorker' in navigator) || !('PushManager' in window)){ set('This device/browser can’t show push alerts.', 'var(--orange)'); return; }
+  if(iosNeedsInstall()){ set('On iPhone: tap Share → “Add to Home Screen”, open the app from there, then turn this on.', 'var(--orange)'); return; }
+  try{
+    const perm=await Notification.requestPermission();
+    if(perm!=='granted'){ set('Notifications are blocked. Allow them in your browser settings, then try again.', 'var(--orange)'); return; }
+    const reg=await navigator.serviceWorker.ready;
+    let sub=await reg.pushManager.getSubscription();
+    if(!sub){
+      sub=await reg.pushManager.subscribe({ userVisibleOnly:true, applicationServerKey:urlBase64ToUint8Array(VAPID_PUBLIC_KEY) });
+    }
+    const j=sub.toJSON();
+    // Save (or refresh) this device's subscription. on_conflict=endpoint keeps one row per device.
+    const r=await fetch(`${SUPABASE_URL}/rest/v1/push_subscriptions?on_conflict=endpoint`,{
+      method:'POST',
+      headers:H({'Content-Type':'application/json',Prefer:'resolution=merge-duplicates,return=minimal'}),
+      body:JSON.stringify({ user_id:staffUserId, endpoint:sub.endpoint, p256dh:j.keys.p256dh, auth:j.keys.auth })
+    });
+    if(r.ok) set('✓ Alerts on for this device.', 'var(--teal-dark)');
+    else set('Saved on your device, but couldn’t register with the server. Try again.', 'var(--orange)');
+  }catch(e){ set('Could not turn on alerts: '+(e&&e.message||'unknown error'), 'var(--red)'); }
+}
 async function startCall(number){
   if(!isVerifiedVoiceReady()){ alert('Calling is still setting up — try again in a moment.'); return; }
   if(voiceState==='oncall') return;
@@ -2426,6 +2467,13 @@ function renderCalls(){
     <div class="muted" style="font-size:12px;margin-top:8px">
       When "taking calls" is on, incoming calls ring your browser${mine&&mine.cell?' and your cell':''}.
       ${onCount?`${onCount} staff currently taking calls.`:'No staff are taking calls right now — callers get voicemail.'}
+    </div>
+    <div style="margin-top:10px;display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+      <button id="pushEnable" class="msgreply-btn" style="padding:9px 14px">🔔 Alert me on this device</button>
+      <span id="pushMsg" class="muted" style="font-size:12px"></span>
+    </div>
+    <div class="muted" style="font-size:11.5px;margin-top:4px">
+      Get a phone alert when a customer texts Pristine (while you're taking calls). On iPhone, add this app to your Home Screen first.
     </div>
   </div>`;
   // --- admin roster: toggle ANY staff member's phone (admins only) ---
@@ -2919,6 +2967,7 @@ $('#view').addEventListener('click',async e=>{
   if(t.id==='dialCell'){ callViaCell(); return; }
   if(t.dataset.dpad!==undefined){ const inp=$('#dialNum'); if(inp){ if(t.dataset.dpad==='back') inp.value=inp.value.slice(0,-1); else inp.value+=t.dataset.dpad; } return; }
   if(t.id==='myCellSave'){ const c=($('#myCell')&&$('#myCell').value||'').trim(); const msg=$('#myPhoneMsg'); if(msg)msg.textContent='Saving…'; const ok=await saveMyPhone(c,undefined); if(msg)msg.textContent=ok?'✓ Saved':'Could not save'; return; }
+  if(t.id==='pushEnable'){ enablePushAlerts(); return; }
   if(t.id==='allRingOn'||t.id==='allRingOff'){ const m=$('#adminRingMsg'); if(m)m.textContent='Updating…'; await setAllRing(t.id==='allRingOn'); return; }
   if(t.dataset.rec!==undefined){ playRecording(t.dataset.rec); return; }
   if(t.dataset.jobOpen!==undefined){ e.preventDefault(); openJob(t.dataset.jobOpen); }
