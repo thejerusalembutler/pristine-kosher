@@ -2255,6 +2255,15 @@ async function voiceInit(){
       // The Voice SDK carries the caller's number here; stash it for the call bar.
       try{ voiceFrom=(c&&c.parameters&&c.parameters.From)||''; }catch(_){ voiceFrom=''; }
       ensureCustCache();                 // so we can show the caller's name if known
+      // Clear the call bar whenever THIS incoming call ends on its own — caller
+      // hangs up ('cancel'), it's rejected/declined ('reject'), or it otherwise
+      // disconnects. Without these the bar stayed stuck showing "incoming" after
+      // the call was already over. Guard on === c so a stale handler from an old
+      // call can't wipe a newer one.
+      const clearIfThis=()=>{ if(voiceConn===c){ voiceState='idle'; voiceConn=null; voiceFrom=''; renderIfCalls(); } };
+      c.on('cancel',clearIfThis);
+      c.on('reject',clearIfThis);
+      c.on('disconnect',clearIfThis);
       renderIfCalls();
       // auto-accept not forced; staff clicks Answer in the call bar
     });
@@ -2292,7 +2301,14 @@ async function startCall(number){
   }catch(e){ alert('Could not start the call.'); voiceState='idle'; }
 }
 function answerCall(){ if(voiceConn&&voiceState==='incoming'){ voiceConn.accept(); voiceState='oncall'; voiceConn.on('disconnect',()=>{ voiceState='idle'; voiceConn=null; renderIfCalls(); setTimeout(loadCallsAndRefresh,1500); }); renderVoiceBar(); } }
-function hangupCall(){ if(voiceConn){ voiceConn.disconnect(); } if(voiceDevice&&voiceState==='incoming'){ try{voiceDevice.disconnectAll();}catch(e){} } voiceState='idle'; voiceConn=null; renderVoiceBar(); }
+function hangupCall(){
+  // Decline a still-ringing call with reject() (the correct way); hang up an
+  // answered call with disconnect(). Then clear the bar either way.
+  if(voiceConn){
+    try{ if(voiceState==='incoming'){ voiceConn.reject(); } else { voiceConn.disconnect(); } }catch(e){}
+  }
+  voiceState='idle'; voiceConn=null; voiceFrom=''; renderVoiceBar();
+}
 async function loadCallsAndRefresh(){ await loadCalls(); if(tab==='calls') renderCalls(); }
 // A persistent small call bar so staff can answer/hangup from any tab.
 function renderVoiceBar(){
