@@ -27,5 +27,11 @@ assert('thread header prefers the saved customer name',
 assert('header title uses headName',
   /<b>\$\{esc\(headName\|\|sel\.phone\|\|sel\.key\)\}<\/b>/.test(html));
 
+// Save contact pre-fills the Add-customer name box from a lead's known name.
+// A conversation that only RECEIVED a text has no c.name, so without the
+// nameForNumber(k) fallback the box opened blank for a known lead.
+assert('Save contact falls back to nameForNumber for the prefilled name',
+  /openAddCustomer\(\{phone:[^}]*name:\(c&&c\.name\)\|\|\(nt&&nt\.name\)\|\|nameForNumber\(k\)\|\|''\}\)/.test(html));
+
 console.log('\n'+pass+' passed, '+fail+' failed');
 process.exit(fail?1:0);

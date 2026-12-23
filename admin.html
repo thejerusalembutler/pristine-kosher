@@ -3041,7 +3041,7 @@ $('#view').addEventListener('click',async e=>{
   if(t.dataset.msgunread!==undefined){ e.preventDefault(); e.stopPropagation(); markConversationUnread(t.dataset.msgunread); return; }
   if(t.dataset.msgconv!==undefined){ msgSel=t.dataset.msgconv; msgNewThread=null; markConversationRead(t.dataset.msgconv); renderMessages(); return; }
   if(t.dataset.newjobthread!==undefined){ openJobForCustomer(t.dataset.newjobthread); return; }
-  if(t.dataset.savecontact!==undefined){ const k=t.dataset.savecontact; const c=msgConversations().find(x=>x.key===k); const nt=(msgNewThread&&msgNewThread.key===k)?msgNewThread:null; openAddCustomer({phone:(c&&(c.phone||c.key))||(nt&&nt.phone)||k, name:(c&&c.name)||(nt&&nt.name)||''}); return; }
+  if(t.dataset.savecontact!==undefined){ const k=t.dataset.savecontact; const c=msgConversations().find(x=>x.key===k); const nt=(msgNewThread&&msgNewThread.key===k)?msgNewThread:null; openAddCustomer({phone:(c&&(c.phone||c.key))||(nt&&nt.phone)||k, name:(c&&c.name)||(nt&&nt.name)||nameForNumber(k)||''}); return; }
   if(t.dataset.msgbooking!==undefined){ sendBookingLink(t.dataset.msgbooking, t); return; }
   if(t.dataset.msgsend!==undefined){ sendReply(); return; }
   if(t.id==='msgNewBtn'){ newMessage(); return; }
