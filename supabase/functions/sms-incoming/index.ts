@@ -51,6 +51,20 @@ Deno.serve(async (req) => {
     if (c?.full_name) name = c.full_name;
     await sb.from("messages").insert({ phone: from, direction: "in", body, customer_name: name, twilio_sid: sid });
 
+    // Alert on-duty staff on their phones (Web Push). Fire-and-forget: wrapped so
+    // a push failure can NEVER delay or break inbound logging / the TwiML reply.
+    try {
+      const internalSecret = Deno.env.get("CRON_SECRET") || "";
+      if (FN_BASE && internalSecret) {
+        // Don't await the push itself beyond kicking it off; swallow all errors.
+        fetch(`${FN_BASE}/push-notify`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "x-internal-secret": internalSecret },
+          body: JSON.stringify({ from, name, preview: body.slice(0, 120) }),
+        }).catch(() => {});
+      }
+    } catch (_) { /* never block inbound on alerting */ }
+
     // ---- opt-out keywords (compliance) ----
     // Twilio already blocks STOP at the carrier level; we ALSO record it so our
     // UI reflects it and the send paths refuse (server backstop). START re-opts-in.
