@@ -49,7 +49,7 @@ assert('pbBlank includes no_deposit:false', /no_deposit:false/.test(html));
 assert('a "No deposit needed" checkbox is in the form', /data-pbf="no_deposit"/.test(html));
 assert('ticking no_deposit re-renders (flips the button label)', /e\.target\.dataset\.pbf==='no_deposit'\)\{ pb\.no_deposit=e\.target\.checked; renderPhoneBooking\(\);/.test(html));
 assert('email is only required when NOT no_deposit', /if\(!pb\.no_deposit && !pb\.email\)\{ msg\.textContent='Add an email/.test(html));
-assert('no_deposit skips the deposit link and returns early', /if\(pb\.no_deposit\)\{[\s\S]{0,220}no deposit sent[\s\S]{0,120}return;/.test(html));
+assert('no_deposit skips the deposit link and returns early', /if\(pb\.no_deposit\)\{[\s\S]{0,320}no deposit\. Confirmation[\s\S]{0,160}return;/.test(html));
 assert('button label reflects no-deposit mode', /pb\.no_deposit\?'Create booking \(no deposit\)':'Create booking & send deposit link'/.test(html));
 
 // --- static: the lead "Book" button + wiring ---
@@ -62,6 +62,12 @@ assert('an optional time input is in the form', /<input type="time" data-pbf="ti
 assert('blank time shows the confirm-later hint', /Leave blank to confirm a time closer to the appointment\./.test(html));
 assert('ticking a time re-renders', /e\.target\.dataset\.pbf==='time'\)\{ pb\.time=e\.target\.value; renderPhoneBooking\(\);/.test(html));
 assert('time saved to time_slot (blank -> null)', /service_date:pb\.date, time_slot:pb\.time\|\|null/.test(html));
+
+// --- static: no-deposit booking sends a customer confirmation text + email ---
+assert('sendBookingConfirmation helper exists', /async function sendBookingConfirmation\(bookingId\)/.test(html));
+assert('it calls send-sms with the confirmation action', /functions\/v1\/send-sms[\s\S]{0,120}action:'confirmation',booking_id:bookingId/.test(html));
+assert('it calls send-email with the confirmation action', /functions\/v1\/send-email[\s\S]{0,120}action:'confirmation',booking_id:bookingId/.test(html));
+assert('the no-deposit booking path sends the confirmation', /if\(pb\.no_deposit\)\{\s*\n\s*await sendBookingConfirmation\(booking\.id\);/.test(html));
 
 console.log('\n'+pass+' passed, '+fail+' failed');
 process.exit(fail?1:0);

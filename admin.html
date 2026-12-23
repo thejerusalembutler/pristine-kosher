@@ -1278,10 +1278,12 @@ async function pbSubmit(){
   // 2) push to Workiz
   try{ await fetch(`${SUPABASE_URL}/functions/v1/workiz-push-job`,{method:'POST',headers:H({'Content-Type':'application/json'}),body:JSON.stringify({booking_id:booking.id})}); }catch(_){}
   // 3) "No deposit needed": we're done — the job exists and is in Workiz. Skip the
-  // deposit link entirely (you can still take payment later from the booking).
+  // deposit link, but STILL send the customer a booking-confirmation text + email
+  // (same as a web booking) so they know it's booked. Best-effort.
   if(pb.no_deposit){
+    await sendBookingConfirmation(booking.id);
     btn.disabled=false; btn.textContent=submitLabel;
-    msg.innerHTML='✓ Booked — no deposit sent. The job is saved and sent to Workiz.';
+    msg.innerHTML='✓ Booked — no deposit. Confirmation text + email sent to the customer.';
     const box=$('#pbLinkBox'); if(box) box.innerHTML='';
     return;
   }
@@ -1305,6 +1307,15 @@ async function pbSubmit(){
     msg.textContent='Booking saved and sent to Workiz, but the deposit link failed: '+((link&&link.error)||'unknown')+'. You can resend from the booking.';
     if(box) box.innerHTML='';
   }
+}
+// Send the customer a booking-confirmation text + email for a given booking.
+// Reuses the same 'confirmation' action the website booking uses. Best-effort:
+// a messaging hiccup never blocks the booking. send-sms logs the text to the
+// customer's message history automatically, so it shows in the Message Center.
+async function sendBookingConfirmation(bookingId){
+  if(!bookingId) return;
+  try{ await fetch(`${SUPABASE_URL}/functions/v1/send-sms`,{method:'POST',headers:H({'Content-Type':'application/json'}),body:JSON.stringify({action:'confirmation',booking_id:bookingId})}); }catch(_){}
+  try{ await fetch(`${SUPABASE_URL}/functions/v1/send-email`,{method:'POST',headers:H({'Content-Type':'application/json'}),body:JSON.stringify({action:'confirmation',booking_id:bookingId})}); }catch(_){}
 }
 
 async function pbPrefillLastOrder(customerId){
