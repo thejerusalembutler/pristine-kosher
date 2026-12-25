@@ -713,6 +713,8 @@ function visibleOpen(){
 // Jobs view mode: 'board' (New/Scheduled/Done columns) or 'list' (the full
 // filterable list). Board is the friendly default; List keeps every power filter.
 let jobsView='board', jobsStageFilter='';
+// To Review column filter: '' (all) | 'money' | 'change' | 'fix'.
+let reviewFilter='';
 // Full customer-file page state: which customer, and which tab of theirs.
 let currentCustomerId=null, currentCustomerTab='jobs';
 function renderJobsBoard(){
@@ -728,12 +730,13 @@ function renderJobsBoard(){
   const card=(j,stage)=>{
     const area=esc(jobArea(j)||'');
     const date=j.service_date?esc(dlabel(j.service_date))+(j.time_slot?' · '+esc(tlabel(j.time_slot)):''):'<span style="color:var(--orange)">No date yet</span>';
-    // For the review column, say WHY it needs attention.
+    // For the review column, say WHY it needs attention (one marker per reason).
     let reason='';
     if(stage==='review'){
-      const owed=owedOf(j), bits=[];
-      if(owed>0) bits.push(`💰 ${d0(owed)} to collect`);
-      if(hasUnreviewedRev(j.id)) bits.push('📝 change to approve');
+      const rs=reviewReasons(j), bits=[];
+      if(rs.has('money')) bits.push(`💰 ${d0(owedOf(j))} to collect`);
+      if(rs.has('change')) bits.push(rs.has('flagged')?'📝 change to approve ⚑':'📝 change to approve');
+      if(rs.has('fix')) bits.push('🔧 fix request');
       reason=`<div class="jm" style="color:var(--blue);font-weight:600">${bits.join(' · ')}</div>`;
     }
     const action = stage==='new'
@@ -748,11 +751,24 @@ function renderJobsBoard(){
       <div class="jm">${area?area+' · ':''}${date}</div>${reason}
       <div class="ja">${action}</div></div>`;
   };
+  // Counts of each review reason (for the filter chips + badges).
+  const revAll=byStage.review;
+  const revCount={ money:0, change:0, fix:0 };
+  revAll.forEach(j=>{ const rs=reviewReasons(j); if(rs.has('money'))revCount.money++; if(rs.has('change'))revCount.change++; if(rs.has('fix'))revCount.fix++; });
+  const reviewChips=()=>{
+    const c=(key,label,n)=>`<button class="chip ${reviewFilter===key?'on':''}" data-reviewfilter="${key}">${label} (${n})</button>`;
+    return `<div style="display:flex;gap:5px;flex-wrap:wrap;margin:0 0 10px">
+      ${c('','All',revAll.length)}${c('money','💰 Money',revCount.money)}${c('change','📝 Changes',revCount.change)}${c('fix','🔧 Fixes',revCount.fix)}
+    </div>`;
+  };
   const col=(key,ico,label,sub)=>{
-    const list=byStage[key];
+    let list=byStage[key];
+    // The To Review column can be filtered to one reason.
+    if(key==='review' && reviewFilter) list=list.filter(j=>reviewReasons(j).has(reviewFilter));
+    const chips=key==='review'?reviewChips():'';
     const body=list.length?list.slice(0,60).map(j=>card(j,key)).join(''):'<div class="jobcolempty">Nothing here</div>';
     return `<div class="jobcol"><h4>${ico} ${label}<span class="cnt">${list.length}</span></h4>`
-      +`<div class="muted" style="font-size:11.5px;margin:-6px 0 10px">${sub}</div>${body}</div>`;
+      +`<div class="muted" style="font-size:11.5px;margin:-6px 0 10px">${sub}</div>${chips}${body}</div>`;
   };
   $('#view').innerHTML=`
     <div style="margin-bottom:12px">
@@ -3651,15 +3667,28 @@ function homeUnread(){
   let convs=[]; try{ convs=msgConversations(); }catch(_){ return []; }
   return convs.filter(c=>convIsUnread(c, convReads));
 }
+// Why a finished job needs the office's attention. Returns a set of reason keys:
+//   'money'  — money still owed
+//   'change' — a worker made a change that hasn't been approved
+//   'fix'    — a worker flagged something for the office to fix
+// 'flagged' is added when a change is an off-standard price (needs a closer look).
+function reviewReasons(j){
+  const r=new Set();
+  if(owedOf(j)>0) r.add('money');
+  if(hasUnreviewedRev(j.id)){ r.add('change'); if(hasFlaggedRev(j.id)) r.add('flagged'); }
+  if(j.fix_request) r.add('fix');
+  return r;
+}
+function hasFlaggedRev(id){ return revisions.some(r=>r.booking_id===id&&!r.reviewed_at&&r.flagged); }
 // Job lifecycle stage for a booking: 'new' | 'scheduled' | 'review' | 'filed'.
 // NEW = came in but not fully scheduled (missing a worker, a date, or a time).
 // SCHEDULED = has a worker AND a date AND a time slot, and isn't finished.
-// REVIEW = finished but still needs the office: money to collect or a change to approve.
-// FILED = finished AND fully handled (paid, nothing pending) — drops off the board.
+// REVIEW = finished but still needs the office: money, a change to approve, or a fix.
+// FILED = finished AND fully handled (nothing pending) — drops off the board.
 function jobStage(j){
   const st=String(j.status||'').toLowerCase();
   const done = st==='done'||st==='completed'||j.filed_at;
-  if(done) return (owedOf(j)>0 || hasUnreviewedRev(j.id)) ? 'review' : 'filed';
+  if(done) return reviewReasons(j).size ? 'review' : 'filed';
   if(j.assigned_worker_id && j.service_date && j.time_slot) return 'scheduled';
   return 'new';
 }
@@ -3773,6 +3802,7 @@ $('#view').addEventListener('click',async e=>{
   // --- Home + Board + sidebar-shortcut clicks ---
   if(t.dataset.gotab!==undefined){ e.preventDefault(); if(t.dataset.stage!==undefined){ jobsView='board'; } await goTab(t.dataset.gotab); return; }
   if(t.dataset.jobsview!==undefined){ jobsView=t.dataset.jobsview==='list'?'list':'board'; renderOpen(); return; }
+  if(t.dataset.reviewfilter!==undefined){ reviewFilter=t.dataset.reviewfilter; renderJobsBoard(); return; }   // To Review: filter by reason
   if(t.dataset.markdone!==undefined){ e.preventDefault(); markJobDone(t.dataset.markdone, true); return; }   // done + review request
   if(t.dataset.markdoneNoreview!==undefined){ e.preventDefault(); markJobDone(t.dataset.markdoneNoreview, false); return; }   // done, NO review
   if(t.dataset.openconv!==undefined){ await goTab('messages'); msgSel=t.dataset.openconv; msgNewThread=null; markConversationRead(t.dataset.openconv); renderMessages(); return; }
