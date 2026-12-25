@@ -78,6 +78,7 @@
   .jobcard .ja{font-size:12px;color:var(--muted);line-height:1.35}
   .jobcard .jtag{display:inline-block;font-size:11px;font-weight:700;background:var(--mist);border:1px solid var(--line);border-radius:99px;padding:1px 8px;margin-top:5px;color:var(--muted)}
   .jobcard .warn{color:var(--orange)}
+  .jobcard .jtag.sent{background:var(--teal);color:#fff;border-color:var(--teal)}
   .jobcard.locked{border-color:var(--teal);background:var(--teal-soft);cursor:default}
   .jobcard .lockbtn{float:right;background:none;border:none;cursor:pointer;font-size:14px;line-height:1;padding:0 0 0 6px;opacity:.6}
   .jobcard .lockbtn:hover,.jobcard .lockbtn.on{opacity:1}
@@ -209,7 +210,8 @@
   <button class="btn ghost" id="clearBtn" title="Move all jobs back to Unassigned (keeps locked jobs)">↩ Clear all</button>
 
   <div class="sep"></div>
-  <button class="btn" id="confirmBtn" disabled>Confirm assignments</button>
+  <button class="btn ghost" id="confirmBtn" disabled>Confirm (tentative)</button>
+  <button class="btn" id="dispatchBtn" title="Officially send the day's jobs to workers and text them">📤 Dispatch to workers</button>
 
   <div class="summary" id="summary"></div>
 </div>
@@ -316,7 +318,7 @@ async function boot(){
 async function loadDay(){
   const date=$('#date').value;
   $('#board').innerHTML='<div class="msg">Loading the day\u2019s jobs…</div>';
-  const cols='id,job_number,customer_name,phone,address,city,state,area_id,market,service_area,time_slot,assigned_worker_id,base,size,estimate,adjustment,lat,lng,status';
+  const cols='id,job_number,customer_name,phone,address,city,state,area_id,market,service_area,time_slot,assigned_worker_id,dispatched_at,base,size,estimate,adjustment,lat,lng,status';
   dayJobs=await get(`bookings?select=${cols}&service_date=eq.${date}&status=neq.declined&order=time_slot.asc`);
 
   // baseline + working assignment from the DB
@@ -381,7 +383,7 @@ function jobCard(j,worker,stopNum,legMin){
     <div class="jt">${num}${j.time_slot?esc(fmt12(j.time_slot)):'No time'}${lockBtn}</div>
     <div class="jn">${j.job_number?`#${esc(j.job_number)} `:''}${esc(j.customer_name||'Job')}</div>
     <div class="ja">${esc(addr||bucket)}</div>
-    <div><span class="jtag">${esc(bucket)}</span>${price?` <span class="jtag">${esc(price)}</span>`:''}${noGeo?` <span class="jtag warn">no map pin</span>`:''}${early?` <span class="jtag warn">⚠ before ${esc(fmt12(worker.available_from))}</span>`:''}</div>
+    <div><span class="jtag">${esc(bucket)}</span>${price?` <span class="jtag">${esc(price)}</span>`:''}${noGeo?` <span class="jtag warn">no map pin</span>`:''}${early?` <span class="jtag warn">⚠ before ${esc(fmt12(worker.available_from))}</span>`:''}${j.dispatched_at?` <span class="jtag sent">✈ Sent</span>`:''}</div>
     ${leg}
   </div>`;
 }
@@ -525,9 +527,47 @@ async function confirmAssignments(){
       else fail++;
     }catch(_){ fail++; }
   }
-  $('#confirmBtn').textContent='Confirm assignments';
-  toast(fail? `Saved ${ok}, ${fail} failed — try again` : `✓ Saved ${ok} assignment${ok===1?'':'s'}`);
+  $('#confirmBtn').textContent='Confirm (tentative)';
+  toast(fail? `Saved ${ok}, ${fail} failed — try again` : `✓ Saved ${ok} assignment${ok===1?'':'s'} (tentative — workers not notified yet)`);
   updateSummary();
+}
+
+// ---------- dispatch: officially release the day's jobs to workers + text them ----------
+// A job is tentative (hidden from the worker app) until dispatched. Dispatch sets
+// dispatched_at AND fires the worker SMS. Only acts on SAVED assignments.
+async function dispatchDay(){
+  // must save any pending changes first — we dispatch what's committed to the DB
+  const pending=Object.keys(assign).filter(id=>assign[id]!==baseline[id]).length;
+  if(pending){ toast('Confirm your changes first, then dispatch'); return; }
+  // jobs assigned to a worker on this board, for this date, not yet dispatched
+  const toSend=dayJobs.filter(j=>assign[j.id] && !j.dispatched_at);
+  if(!toSend.length){ toast('Nothing new to dispatch — all assigned jobs are already sent'); return; }
+  const byWorker={}; toSend.forEach(j=>{ const w=colWorkers.find(x=>x.id===assign[j.id]); const nm=w?w.name:'worker'; (byWorker[nm]=byWorker[nm]||0)++; });
+  const summary=Object.entries(byWorker).map(([n,c])=>`${n}: ${c}`).join(', ');
+  if(!confirm(`Dispatch ${toSend.length} job${toSend.length===1?'':'s'} and TEXT the workers now?\n\n${summary}\n\nThis makes the jobs visible in the worker app and sends each worker their job details.`)) return;
+  const btn=$('#dispatchBtn'); btn.disabled=true; btn.textContent='Dispatching…';
+  const stamp=new Date().toISOString();
+  let ok=0, fail=0, texted=0;
+  for(const j of toSend){
+    try{
+      // 1) mark dispatched (makes it visible to the worker app)
+      const r=await fetch(`${SUPABASE_URL}/rest/v1/bookings?id=eq.${encodeURIComponent(j.id)}`,
+        {method:'PATCH',headers:H({'Content-Type':'application/json',Prefer:'return=minimal'}),
+         body:JSON.stringify({dispatched_at:stamp})});
+      if(!r.ok){ fail++; continue; }
+      j.dispatched_at=stamp; ok++;
+      // 2) text the worker their job (existing send-sms 'assigned' action; skips unverified numbers)
+      try{
+        const sr=await fetch(`${SUPABASE_URL}/functions/v1/send-sms`,{method:'POST',headers:H({'Content-Type':'application/json'}),
+          body:JSON.stringify({action:'assigned', worker_id:assign[j.id], booking_id:j.id})});
+        const sd=await sr.json().catch(()=>({})); if(sr.ok&&sd.sent) texted++;
+      }catch(_){ /* text failure doesn't undo the dispatch */ }
+    }catch(_){ fail++; }
+    await new Promise(res=>setTimeout(res,120));
+  }
+  btn.disabled=false; btn.textContent='📤 Dispatch to workers';
+  renderBoard();
+  toast(`📤 Dispatched ${ok} job${ok===1?'':'s'} · texted ${texted} worker-message${texted===1?'':'s'}${fail?` · ${fail} failed`:''}`);
 }
 
 function toast(msg){ const t=$('#toast'); t.textContent=msg; t.classList.add('show'); clearTimeout(t._t); t._t=setTimeout(()=>t.classList.remove('show'),2600); }
@@ -961,6 +1001,7 @@ async function saveLimits(){
 $('#date').addEventListener('change', loadDay);
 $('#addWorker').addEventListener('change', e=>{ const v=e.target.value; e.target.value=''; addColumn(v); });
 $('#confirmBtn').addEventListener('click', confirmAssignments);
+$('#dispatchBtn').addEventListener('click', dispatchDay);
 $('#geoBtn').addEventListener('click', geocodeWorkers);
 $('#autoBtn').addEventListener('click', autoAssign);
 $('#optBtn').addEventListener('click', optimizeRoutes);

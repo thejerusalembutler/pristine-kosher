@@ -488,7 +488,10 @@ async function loadEarned(){
 async function loadJobs(){
   if(!me){ return; }
   const date=$('#date').value;
-  const r=await fetch(`${SUPABASE_URL}/rest/v1/bookings?select=*&assigned_worker_id=eq.${me.id}&service_date=eq.${date}&order=time_slot.asc`,{headers:H()});
+  // Only DISPATCHED jobs are shown to the worker. A job assigned on the dispatch
+  // board stays invisible here until the office presses "Dispatch to workers"
+  // (which sets dispatched_at). Tentative assignments never reach the worker.
+  const r=await fetch(`${SUPABASE_URL}/rest/v1/bookings?select=*&assigned_worker_id=eq.${me.id}&service_date=eq.${date}&dispatched_at=not.is.null&order=time_slot.asc`,{headers:H()});
   jobs=r.ok?await r.json():[];
   revs={};
   if(jobs.length){
