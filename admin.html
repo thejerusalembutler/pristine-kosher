@@ -2215,8 +2215,17 @@ function jeFindJob(id){ return (openJobs||[]).find(j=>j.id===id) || (filedJobs||
 // (e.g. imported Workiz jobs whose items don't map onto our pickers).
 function jeBasePrice(){ if(!je) return 0; const calc=pbPrice(je, je.service_date); return calc>0 ? calc : (Number(je.estimate)||0); }
 function jeTotal(){ if(!je) return 0; return Math.max(0, jeBasePrice() - (Number(je.discount_value)||0)); }
-function openJobDrawer(id){
-  const src=jeFindJob(id);
+async function openJobDrawer(id){
+  let src=jeFindJob(id);
+  // Not in the loaded lists (e.g. opened from a customer page whose jobs were
+  // fetched directly)? Pull it by id so Open always works.
+  if(!src){
+    try{
+      const r=await fetch(`${SUPABASE_URL}/rest/v1/bookings?id=eq.${id}&select=*`,{headers:H()});
+      const rows=await r.json().catch(()=>[]);
+      src=Array.isArray(rows)&&rows[0];
+    }catch(_){}
+  }
   if(!src){ alert('Could not find that job. Try reloading.'); return; }
   // working copy so edits are cancellable until saved
   je=JSON.parse(JSON.stringify(src));
@@ -2313,6 +2322,9 @@ function renderJobDrawer(){
       <div class="dfield"><label>Address</label><input data-jef="address" value="${esc(je.address||'')}"></div>
       <button class="dbtn ghost" id="jeSaveBasics">Save date/time & customer</button>
       <div class="dmsg muted" id="jeBasicsMsg"></div>
+      ${je.phone?`<button class="dbtn ghost" id="jeTextUpdate" style="margin-top:8px" title="Text the customer the current date, time and address">📲 Text customer the update</button>
+      <div class="muted" style="font-size:11.5px;margin-top:2px">Save your changes first, then send. Texts them the saved date, time &amp; address.</div>
+      <div class="dmsg muted" id="jeTextUpdateMsg"></div>`:''}
 
       ${je.completed
         ? `<div class="dsec">Status</div><div class="muted" style="font-size:13px">✓ This job is marked done${je.completed_at?` on ${esc(dlabel((''+je.completed_at).slice(0,10)))}`:''}. The customer gets a review request automatically.</div>`
@@ -2397,6 +2409,19 @@ async function maybeNotifyJobChanged(bookingId){
     if(r.ok&&d.ok) alert('✓ Customer texted the updated time.');
     else alert('Could not send the update text'+(d.error?': '+d.error:'')+'.');
   }catch(e){ alert('Could not reach the server to send the update text.'); }
+}
+// Explicit "Text customer the update" button in the job drawer. Sends the saved
+// date/time/address to the customer (and logs it to their message history).
+async function sendJobUpdate(btn){
+  const msg=$('#jeTextUpdateMsg');
+  if(!confirm('Text this customer their updated job details (date, time & address)?\n\nMake sure you saved your changes first.')) return;
+  if(btn){ btn.disabled=true; btn.textContent='Sending…'; }
+  try{
+    const r=await fetch(`${SUPABASE_URL}/functions/v1/send-sms`,{method:'POST',headers:H({'Content-Type':'application/json'}),body:JSON.stringify({action:'changed',booking_id:je.id})});
+    const d=await r.json().catch(()=>({}));
+    if(msg){ msg.textContent=(r.ok&&d.ok)?'✓ Update texted to the customer.':('Could not send'+(d.error?': '+d.error:'')+'.'); msg.style.color=(r.ok&&d.ok)?'var(--green)':'var(--orange)'; }
+  }catch(e){ if(msg){ msg.textContent='Could not reach the server.'; msg.style.color='var(--orange)'; } }
+  if(btn){ btn.disabled=false; btn.textContent='📲 Text customer the update'; }
 }
 
 /* ---------- Message center ---------- */
@@ -3864,6 +3889,7 @@ $('#drawer').addEventListener('click',async e=>{
   if(!je) return;
   if(t.id==='jeSaveItems'){ t.disabled=true; await jePatch(jobItemsPayload(je), $('#jeItemsMsg')); t.disabled=false; refreshListsSilently(); }
   else if(t.id==='jeSaveBasics'){ t.disabled=true; await jePatch(jobBasicsPayload(je), $('#jeBasicsMsg')); t.disabled=false; refreshListsSilently(); }
+  else if(t.id==='jeTextUpdate'){ sendJobUpdate(t); }
   else if(t.id==='jeMarkDone'){ jeMarkDone(t); }
   else if(t.id==='jeDelete'){ jeDelete(); }
   else if(t.classList.contains('noteAdd')){ const w=t.closest('.notesWrap'); if(w) addNoteFrom(w); }
