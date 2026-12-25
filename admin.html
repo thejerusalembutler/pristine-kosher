@@ -182,6 +182,63 @@
   .a2tabs .a2create{flex:none;margin-left:auto;font-family:inherit;font-size:14px;font-weight:800;padding:11px 18px;border:none;border-radius:9px;background:var(--ink);color:var(--paper);cursor:pointer;white-space:nowrap}
   .a2tabs .a2create:hover{background:var(--teal-dark);color:#fff}
   @media(max-width:640px){ .a2tabs .a2create{width:100%;margin-left:0;order:-1} }
+  /* --- Left sidebar (Workiz-style) --- */
+  #adminShell{display:flex;align-items:flex-start;gap:0}
+  #sideNav{position:sticky;top:0;align-self:flex-start;flex:0 0 212px;width:212px;height:100vh;overflow-y:auto;background:var(--card);border-right:1px solid var(--line);padding:14px 10px 20px;box-sizing:border-box}
+  #sideNav .navitem{display:flex;align-items:center;gap:10px;width:100%;text-align:left;font-family:inherit;font-size:14.5px;font-weight:600;color:var(--ink);background:none;border:none;border-radius:9px;padding:10px 12px;margin-bottom:2px;cursor:pointer;position:relative}
+  #sideNav .navitem:hover:not(.on){background:var(--teal-soft);color:var(--teal-dark)}
+  #sideNav .navitem.on{background:var(--teal);color:#fff;font-weight:700}
+  #sideNav .navitem .ico{font-size:16px;width:20px;text-align:center;flex:none}
+  #sideNav .navitem .badge{margin-left:auto}
+  #sideNav .navitem.on .badge{background:#fff;color:var(--teal-dark)}
+  #sideNav .navitem .badge.zero{display:none}
+  #sideNav .navsec{font-size:10.5px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);font-weight:800;margin:14px 10px 5px}
+  #sideNav .navlink{display:flex;align-items:center;gap:10px;font-size:13.5px;color:var(--muted);text-decoration:none;padding:9px 12px;border-radius:9px}
+  #sideNav .navlink:hover{background:var(--mist);color:var(--teal-dark)}
+  #sideMain{flex:1 1 auto;min-width:0;padding:0 18px}
+  @media(max-width:860px){
+    #adminShell{display:block}
+    #sideNav{position:static;width:auto;height:auto;flex:none;display:flex;flex-wrap:wrap;gap:4px;border-right:none;border-bottom:1px solid var(--line)}
+    #sideNav .navitem{width:auto;flex:1 0 auto;justify-content:center}
+    #sideNav .navsec,#sideNav .navlink{display:none}
+    #sideMain{padding:0}
+  }
+  /* --- Persistent "+" button --- */
+  #plusFab{position:fixed;bottom:76px;right:18px;z-index:60;width:52px;height:52px;border-radius:50%;border:none;background:var(--ink);color:var(--paper);font-size:28px;font-weight:600;line-height:1;cursor:pointer;box-shadow:0 6px 20px rgba(0,0,0,.25)}
+  #plusFab:hover{background:var(--teal-dark);color:#fff}
+  #plusMenu{position:fixed;bottom:134px;right:18px;z-index:61;background:var(--paper);border:1px solid var(--line);border-radius:12px;box-shadow:0 14px 40px rgba(0,0,0,.25);padding:6px;display:none;min-width:180px}
+  #plusMenu.open{display:block}
+  #plusMenu button{display:flex;align-items:center;gap:9px;width:100%;text-align:left;font-family:inherit;font-size:14.5px;font-weight:600;color:var(--ink);background:none;border:none;border-radius:8px;padding:11px 12px;cursor:pointer}
+  #plusMenu button:hover{background:var(--mist)}
+  /* --- Home split (schedule + unread) --- */
+  #homeSplit{display:grid;grid-template-columns:1fr 1fr;gap:14px;align-items:start}
+  @media(max-width:860px){ #homeSplit{grid-template-columns:1fr} }
+  .homecard{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;box-shadow:var(--shadow)}
+  .homecard h3{margin:0 0 12px;font-size:16px;display:flex;align-items:center;gap:8px}
+  .homecard h3 a{margin-left:auto;font-size:12.5px;font-weight:600;color:var(--teal-dark);text-decoration:none;cursor:pointer}
+  .homerow{display:flex;align-items:center;gap:10px;padding:10px 0;border-top:1px solid var(--line)}
+  .homerow:first-of-type{border-top:none}
+  .homerow .t{font-weight:700;font-size:13.5px;color:var(--teal-dark);white-space:nowrap}
+  .homerow .m{flex:1;min-width:0;font-size:13.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .homeempty{color:var(--muted);font-size:13.5px;padding:8px 0}
+  .homestage{display:flex;gap:10px;margin-top:14px}
+  .homestage button{flex:1;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px;cursor:pointer;font-family:inherit;text-align:center}
+  .homestage button:hover{border-color:var(--teal)}
+  .homestage .n{font-size:24px;font-weight:800;color:var(--ink)}
+  .homestage .l{font-size:12px;color:var(--muted);font-weight:700;margin-top:2px}
+  /* --- Jobs by stage (New / Scheduled / Done columns) --- */
+  .jobcols{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;align-items:start}
+  @media(max-width:860px){ .jobcols{grid-template-columns:1fr} }
+  .jobcol{background:var(--mist);border:1px solid var(--line);border-radius:12px;padding:10px}
+  .jobcol h4{margin:0 0 10px;font-size:13px;display:flex;align-items:center;gap:7px;color:var(--ink)}
+  .jobcol h4 .cnt{margin-left:auto;background:var(--card);border:1px solid var(--line);border-radius:999px;padding:1px 9px;font-size:12px;color:var(--muted)}
+  .jobcard{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:11px;margin-bottom:8px}
+  .jobcard .jh{font-weight:700;font-size:14px}
+  .jobcard .jm{font-size:12.5px;color:var(--muted);margin-top:2px}
+  .jobcard .ja{margin-top:9px;display:flex;gap:7px}
+  .jobcard .ja button{font-family:inherit;font-size:12.5px;font-weight:700;border-radius:8px;padding:7px 11px;cursor:pointer;border:1.5px solid var(--teal);background:var(--teal);color:#fff}
+  .jobcard .ja button.ghost{background:var(--card);color:var(--teal-dark)}
+  .jobcolempty{color:var(--muted);font-size:13px;padding:10px 4px;text-align:center}
   .a2grid{display:grid;grid-template-columns:1.4fr 1fr;gap:14px;align-items:start}
   @media(max-width:880px){ .a2grid{grid-template-columns:1fr} }
   .a2sec h3{margin:0 0 2px;font-size:16px}
@@ -334,7 +391,31 @@
 <div class="page">
   <div id="blocked" class="panel" style="display:none"><b>This page is for office staff.</b><div class="muted" style="margin-top:6px">You are signed in as a worker. <a href="worker.html">Go to your jobs</a> or <a href="#" id="signout">sign out</a>.</div></div>
   <div id="app" style="display:none">
-    <div class="a2bar">
+    <div id="adminShell">
+      <!-- Left sidebar: core sections on top, everything else under "More". -->
+      <nav id="sideNav" aria-label="Sections">
+        <button class="navitem" data-tab="home"><span class="ico">🏠</span>Home</button>
+        <button class="navitem" data-tab="calendarview"><span class="ico">📅</span>Calendar</button>
+        <button class="navitem" data-tab="open"><span class="ico">🧰</span>Jobs <span class="badge zero" id="sOpen">0</span></button>
+        <button class="navitem" data-tab="messages"><span class="ico">💬</span>Messages <span class="badge zero" id="sMsgs">0</span></button>
+        <button class="navitem" data-tab="customers"><span class="ico">👤</span>Customers</button>
+        <div class="navsec">More</div>
+        <button class="navitem" data-tab="today"><span class="ico">📋</span>Today</button>
+        <button class="navitem" data-tab="review"><span class="ico">🔎</span>To Review <span class="badge zero" id="sReview">0</span></button>
+        <button class="navitem" data-tab="money" id="moneyNav" style="display:none"><span class="ico">💵</span>Money</button>
+        <button class="navitem" data-tab="workers"><span class="ico">🧑‍🔧</span>Workers</button>
+        <button class="navitem" data-tab="leads" id="leadsNav"><span class="ico">✨</span>Leads <span class="badge zero" id="sLeads">0</span></button>
+        <button class="navitem" data-tab="areas" id="areasNav"><span class="ico">🗺️</span>Areas <span class="badge zero" id="sAreas">0</span></button>
+        <button class="navitem" data-tab="calls"><span class="ico">📞</span>Calls</button>
+        <button class="navitem" data-tab="referrals" id="referralsNav"><span class="ico">🎁</span>Referrals <span class="badge zero" id="sRefs">0</span></button>
+        <div class="navsec">Pages</div>
+        <a class="navlink" href="calendar.html"><span class="ico">🗓️</span>Full calendar</a>
+        <a class="navlink" href="route.html"><span class="ico">🚗</span>Routes</a>
+        <a class="navlink" href="worker.html"><span class="ico">📱</span>Worker page</a>
+      </nav>
+      <div id="sideMain">
+    <!-- Legacy top tabs kept (hidden) so badge updates + existing handlers still work. -->
+    <div class="a2bar" style="display:none">
       <div class="a2tabs" id="tabs">
         <button class="tabbtn on" data-tab="today">Today</button>
         <button class="tabbtn" data-tab="open">Jobs <span class="badge zero" id="bOpen">0</span></button>
@@ -354,7 +435,15 @@
     <select id="workerLens" style="display:none"><option value="">All workers</option></select>
     <span id="lensHint" style="display:none"></span>
     <div id="view"></div>
+      </div><!-- /#sideMain -->
+    </div><!-- /#adminShell -->
   </div>
+</div>
+<!-- Persistent "+" on every page: add a job or customer from anywhere. -->
+<button id="plusFab" title="Add new" aria-label="Add new">+</button>
+<div id="plusMenu" role="menu">
+  <button type="button" data-plus="job"><span>🧰</span> New job</button>
+  <button type="button" data-plus="customer"><span>👤</span> New customer</button>
 </div>
 <!-- In-app help: a '?' bubble opens a searchable guide to this app. No AI, no cost. -->
 <button id="helpFab" title="Help — how do I…?" aria-label="Help">?</button>
@@ -452,7 +541,7 @@ function unassignedCities(jobs, rules){
 function noCityJobs(jobs){
   return (jobs||[]).filter(j=>!j.area_id && !((j.city||'').trim()));
 }
-let tab='today', chip='all', asg='all', wf='', showDoneNoWorker=false, revFilter='unreviewed';
+let tab='home', chip='all', asg='all', wf='', showDoneNoWorker=false, revFilter='unreviewed';
 let dateFrom='', dateTo='';   // Jobs-tab date range (service_date); empty = off   // asg: all|assigned|unassigned; wf: the top-bar worker lens — a worker id, or '' for all workers; applies to every tab
 let locQuery='';          // location search text (open jobs)
 let selectMode=false;     // open-jobs bulk-select mode: show checkboxes + batch delete
@@ -559,6 +648,12 @@ function renderBadges(){
   // Referrals badge = pending referral uses awaiting approval.
   const nRefs=(refUses||[]).filter(u=>u.status==='pending').length;
   const bRef=$('#bRefs'); if(bRef){ bRef.textContent=nRefs; bRef.classList.toggle('zero',nRefs===0); }
+  // Mirror the counts onto the sidebar items (same numbers, sidebar copies).
+  const setb=(id,n)=>{ const e=$(id); if(e){ e.textContent=n; e.classList.toggle('zero',!n); } };
+  setb('#sOpen',overdue); setb('#sReview',nPay+n); setb('#sAreas',nArea); setb('#sLeads',nLeads); setb('#sRefs',nRefs);
+  // Messages badge = conversations with at least one unread inbound (best-effort).
+  let nUnread=0; try{ nUnread=homeUnread().length; }catch(_){}
+  setb('#sMsgs',nUnread);
 }
 // Keep the top-bar worker dropdown's options and selection in step with the loaded workers.
 function syncLens(){
@@ -589,7 +684,49 @@ function svc(b){
 function visibleOpen(){
   return openJobs.filter(j=>showDoneNoWorker||!(j.status==='done'&&!j.assigned_worker_id));
 }
+// Jobs view mode: 'board' (New/Scheduled/Done columns) or 'list' (the full
+// filterable list). Board is the friendly default; List keeps every power filter.
+let jobsView='board', jobsStageFilter='';
+function renderJobsBoard(){
+  const all=[...(openJobs||[]),...(filedJobs||[])];
+  // de-dupe by id (a job could be in both arrays in edge cases)
+  const seen={}, jobs=[]; for(const j of all){ if(seen[j.id])continue; seen[j.id]=1; jobs.push(j); }
+  const byStage={new:[],scheduled:[],done:[]};
+  jobs.forEach(j=>{ byStage[jobStage(j)].push(j); });
+  byStage.new.sort((a,b)=>(a.service_date||'~').localeCompare(b.service_date||'~'));
+  byStage.scheduled.sort((a,b)=>(a.service_date||'').localeCompare(b.service_date||''));
+  byStage.done.sort((a,b)=>(b.service_date||'').localeCompare(a.service_date||''));
+  const card=(j,stage)=>{
+    const area=esc(jobArea(j)||'');
+    const date=j.service_date?esc(dlabel(j.service_date))+(j.time_slot?' · '+esc(tlabel(j.time_slot)):''):'<span style="color:var(--orange)">No date yet</span>';
+    const action = stage==='new'
+      ? `<button data-job-open="${esc(j.id)}">Schedule →</button>`
+      : stage==='scheduled'
+        ? `<button class="ghost" data-markdone="${esc(j.id)}">Mark done</button><button class="ghost" data-job-open="${esc(j.id)}">Open</button>`
+        : `<button class="ghost" data-job-open="${esc(j.id)}">Open</button>`;
+    return `<div class="jobcard"><div class="jh">${j.job_number?`#${esc(j.job_number)} `:''}${esc(j.customer_name||'')}</div>
+      <div class="jm">${area?area+' · ':''}${date}</div>
+      <div class="ja">${action}</div></div>`;
+  };
+  const col=(key,ico,label)=>{
+    const list=byStage[key];
+    const body=list.length?list.slice(0,60).map(j=>card(j,key)).join(''):'<div class="jobcolempty">Nothing here</div>';
+    return `<div class="jobcol"><h4>${ico} ${label}<span class="cnt">${list.length}</span></h4>${body}</div>`;
+  };
+  $('#view').innerHTML=`
+    <div class="chiprow" style="margin-bottom:12px"><span class="lbl">View</span>
+      <button class="chip on" data-jobsview="board">🗂️ Board</button>
+      <button class="chip" data-jobsview="list">📃 List</button>
+    </div>
+    <div class="jobcols">
+      ${col('new','🆕','New')}
+      ${col('scheduled','📅','Scheduled')}
+      ${col('done','✅','Done')}
+    </div>
+    <p class="muted" style="font-size:12.5px;margin-top:10px">A job comes in as <b>New</b>. Give it a worker and a date → <b>Scheduled</b>. Finish it → <b>Done</b>. Need filters, search, or delete? Switch to <b>List</b>.</p>`;
+}
 function renderOpen(){
+  if(jobsView==='board'){ renderJobsBoard(); return; }
   const base=visibleOpen(), hidden=openJobs.length-base.length;
   // 1) narrow by worker / assigned-or-not, 2) then by time chip (counts on the chips reflect step 1)
   const q=locQuery.trim().toLowerCase();
@@ -645,7 +782,11 @@ function renderOpen(){
     return;
   }
 
-  $('#view').innerHTML=`<div class="filters">
+  $('#view').innerHTML=`<div class="chiprow" style="margin-bottom:12px"><span class="lbl">View</span>
+      <button class="chip" data-jobsview="board">🗂️ Board</button>
+      <button class="chip on" data-jobsview="list">📃 List</button>
+    </div>
+    <div class="filters">
       <div class="chiprow"><span class="lbl">When</span>${chipBtn('all','All open')}${chipBtn('overdue','Overdue','danger')}${chipBtn('today','Today')}${chipBtn('upcoming','Upcoming')}</div>
       ${dateRow}
       ${assignmentRow}
@@ -3155,20 +3296,108 @@ function renderAreas(){
     </div>`;
 }
 
+// ---- Home: today's schedule + unread messages, side by side ----
+// Unread conversations (reuses the inbox's own grouping + unread logic).
+function homeUnread(){
+  let convs=[]; try{ convs=msgConversations(); }catch(_){ return []; }
+  return convs.filter(c=>convIsUnread(c, convReads));
+}
+// Job lifecycle stage for a booking: 'new' | 'scheduled' | 'done'.
+// NEW = came in but not yet scheduled (no worker or no date). SCHEDULED = has a
+// worker AND a date and isn't finished. DONE = marked done / filed.
+function jobStage(j){
+  const st=String(j.status||'').toLowerCase();
+  if(st==='done'||st==='completed'||j.filed_at) return 'done';
+  if(j.assigned_worker_id && j.service_date) return 'scheduled';
+  return 'new';
+}
+function renderHome(){
+  const t=todayStr();
+  const today=(openJobs||[]).filter(j=>j.service_date===t).sort((a,b)=>(a.time_slot||'').localeCompare(b.time_slot||''));
+  const schedRows = today.length ? today.map(j=>{
+    const w=j.assigned_worker_id?esc(workerName(j.assigned_worker_id)):'<span style="color:var(--orange)">Unassigned</span>';
+    return `<div class="homerow" data-job="${esc(j.id)}" style="cursor:pointer">
+      <div class="t">${j.time_slot?esc(tlabel(j.time_slot)):'—'}</div>
+      <div class="m">${j.job_number?`#${esc(j.job_number)} `:''}${esc(j.customer_name||'')} · ${esc(jobArea(j)||'')}</div></div>`;
+  }).join('') : '<div class="homeempty">No jobs scheduled for today. 🎉</div>';
+
+  const unread=homeUnread().slice(0,8);
+  const msgRows = unread.length ? unread.map(c=>{
+    const nm=c.name||nameForNumber(c.key)||c.phone||'Unknown';
+    const last=c.items[c.items.length-1];
+    return `<div class="homerow" data-openconv="${esc(c.key)}" style="cursor:pointer">
+      <div class="m"><b>${esc(nm)}</b> — ${esc((last&&last.body||'').slice(0,60))}</div>
+      <div class="t" style="color:var(--muted)">${esc(msgWhen(c.last))}</div></div>`;
+  }).join('') : '<div class="homeempty">No unread messages. ✅</div>';
+
+  // Job counts by stage (across open + filed).
+  const allJobs=[...(openJobs||[]),...(filedJobs||[])];
+  const nNew=allJobs.filter(j=>jobStage(j)==='new').length;
+  const nSched=allJobs.filter(j=>jobStage(j)==='scheduled').length;
+  const nDone=allJobs.filter(j=>jobStage(j)==='done').length;
+
+  $('#view').innerHTML=`
+    <div id="homeSplit">
+      <div class="homecard">
+        <h3>📅 Today's schedule <a data-gotab="calendarview">see calendar →</a></h3>
+        ${schedRows}
+      </div>
+      <div class="homecard">
+        <h3>💬 Unread messages <a data-gotab="messages">open inbox →</a></h3>
+        ${msgRows}
+      </div>
+    </div>
+    <div class="homestage">
+      <button data-gotab="open" data-stage="new"><div class="n">${nNew}</div><div class="l">🆕 New</div></button>
+      <button data-gotab="open" data-stage="scheduled"><div class="n">${nSched}</div><div class="l">📅 Scheduled</div></button>
+      <button data-gotab="open" data-stage="done"><div class="n">${nDone}</div><div class="l">✅ Done</div></button>
+    </div>`;
+}
+// Simple embedded calendar view = the existing full calendar page, framed.
+function renderCalendarView(){
+  $('#view').innerHTML=`<div style="border:1px solid var(--line);border-radius:12px;overflow:hidden;background:var(--card)">
+    <iframe src="calendar.html" style="width:100%;height:78vh;border:none" title="Calendar"></iframe>
+  </div>`;
+}
 function render(){
-  document.querySelectorAll('#tabs .tabbtn').forEach(b=>b.classList.toggle('on',b.dataset.tab===tab));
-  if(tab==='today') renderToday(); else if(tab==='open') renderOpen(); else if(tab==='review') renderReview(); else if(tab==='workers') renderWorkers(); else if(tab==='customers') renderCustomers(); else if(tab==='messages') renderMessages(); else if(tab==='calls') renderCalls(); else if(tab==='money') renderMoney(); else if(tab==='areas') renderAreas(); else if(tab==='leads') renderLeads(); else if(tab==='referrals') renderReferrals(); else renderToday();
+  // Highlight the active item in BOTH the (legacy, hidden) top tabs and the sidebar.
+  document.querySelectorAll('#tabs .tabbtn,#sideNav .navitem').forEach(b=>b.classList.toggle('on',b.dataset.tab===tab));
+  if(tab==='home') renderHome(); else if(tab==='calendarview') renderCalendarView(); else if(tab==='today') renderToday(); else if(tab==='open') renderOpen(); else if(tab==='review') renderReview(); else if(tab==='workers') renderWorkers(); else if(tab==='customers') renderCustomers(); else if(tab==='messages') renderMessages(); else if(tab==='calls') renderCalls(); else if(tab==='money') renderMoney(); else if(tab==='areas') renderAreas(); else if(tab==='leads') renderLeads(); else if(tab==='referrals') renderReferrals(); else renderToday();
   if(loadFailed) $('#view').insertAdjacentHTML('afterbegin',`<div id="loadWarn" class="panel" style="border-color:var(--red);color:var(--red)"><b>Some information could not be loaded.</b> What you see may be incomplete — please reload the page. If it keeps happening, sign out and back in.${loadDiag.length?`<div style="margin-top:10px;font-family:monospace;font-size:12px;white-space:pre-wrap">DIAG:\n${loadDiag.map(x=>esc(x)).join('\n')}</div>`:''}</div>`);
+}
+// Switch to a section. Shared by the legacy tabs AND the sidebar — one code path,
+// so per-section loading (messages, calls, money, workers) can't drift between them.
+async function goTab(name){
+  if(!name) return;
+  tab=name;
+  if(tab==='workers'&&selWorker&&!wData) await loadWorkerData();
+  if(tab==='messages'&&!msgLoaded){ await loadMessages(); await ensureCustCache(); }
+  if(tab==='home'){ if(!msgLoaded){ await loadMessages(); await ensureCustCache(); } }
+  if(tab==='calls'){ await loadCalls(); voiceInit(); }
+  if(tab==='money'&&moneyPayments===null){ render(); await loadMoney(); }
+  // Keep the live inbox auto-refresh running on the pages that show messages.
+  if(tab==='messages'||tab==='home') startMsgPoll(); else stopMsgPoll();
+  render();
 }
 $('#tabs').addEventListener('click',async e=>{
   const create=e.target.closest('#createBooking'); if(create){ openCreateBooking(); return; }
-  const b=e.target.closest('.tabbtn'); if(!b) return; tab=b.dataset.tab; if(tab==='workers'&&selWorker&&!wData) await loadWorkerData(); if(tab==='messages'&&!msgLoaded){ await loadMessages(); await ensureCustCache(); } if(tab==='calls'){ await loadCalls(); voiceInit(); } if(tab==='money'&&moneyPayments===null){ render(); await loadMoney(); } if(tab==='messages') startMsgPoll(); else stopMsgPoll(); render();
+  const b=e.target.closest('.tabbtn'); if(!b) return; await goTab(b.dataset.tab);
 });
-function openCreateBooking(){ pb=pbBlank(); renderPhoneBooking(); }
+// Sidebar navigation (same behavior as tabs, via goTab).
+document.addEventListener('click',async e=>{
+  const n=e.target.closest('#sideNav .navitem'); if(!n) return; e.preventDefault(); await goTab(n.dataset.tab);
+});
+function openCreateBooking(){ tab='customers'; document.querySelectorAll('#tabs .tabbtn,#sideNav .navitem').forEach(b=>b.classList.toggle('on',b.dataset.tab===tab)); pb=pbBlank(); renderPhoneBooking(); }
 $('#view').addEventListener('click',async e=>{
   // Include the in-row inbox controls (spans) so a click on Pin / Mark-unread
   // resolves to the control, not the parent conversation button.
-  const t=e.target.closest('button,a,[data-msgpin],[data-msgfollowup],[data-msgunread]'); if(!t) return;
+  const t=e.target.closest('button,a,[data-msgpin],[data-msgfollowup],[data-msgunread],[data-job],[data-openconv]'); if(!t) return;
+  // --- Home + Board + sidebar-shortcut clicks ---
+  if(t.dataset.gotab!==undefined){ e.preventDefault(); if(t.dataset.stage!==undefined){ jobsView='board'; } await goTab(t.dataset.gotab); return; }
+  if(t.dataset.jobsview!==undefined){ jobsView=t.dataset.jobsview==='list'?'list':'board'; renderOpen(); return; }
+  if(t.dataset.markdone!==undefined){ e.preventDefault(); openJob(t.dataset.markdone); return; }   // uses the real done/file flow in the drawer
+  if(t.dataset.openconv!==undefined){ await goTab('messages'); msgSel=t.dataset.openconv; msgNewThread=null; markConversationRead(t.dataset.openconv); renderMessages(); return; }
+  if(t.dataset.job!==undefined && t.tagName!=='A' && t.tagName!=='BUTTON'){ openJob(t.dataset.job); return; }
   if(t.id==='importWorkiz'){ await runWorkizImport(); return; }
   if(t.id==='addCustomer'){ openAddCustomer(); return; }
   // --- Areas tab ---
@@ -3513,11 +3742,13 @@ async function start(){
   // Deep links from push/app-icon: #messages or #leads opens that tab. Lets a
   // tapped notification land on the right place.
   applyHashTab();
+  // Home shows unread messages, so load the inbox before the first render.
+  if((tab==='home'||tab==='messages')&&!msgLoaded){ try{ await loadMessages(); await ensureCustCache(); }catch(_){} }
   await loadAll(); render();
-  if(tab==='messages') startMsgPoll();   // auto-refresh the inbox if we land on it
+  if(tab==='messages'||tab==='home') startMsgPoll();   // auto-refresh the inbox
   loadLoginStatuses().then(()=>{ if(tab==='workers'&&!selWorker) render(); });  // badges fill in after
-  // Reveal the admin-only Money tab once we know whether this user is an admin.
-  loadStaffPhones().then(()=>{ if(iAmAdmin()){ const mt=$('#moneyTab'); if(mt) mt.style.display=''; } voiceEnsureRegistered(); });
+  // Reveal the admin-only Money section once we know whether this user is an admin.
+  loadStaffPhones().then(()=>{ if(iAmAdmin()){ const mt=$('#moneyTab'); if(mt) mt.style.display=''; const mn=$('#moneyNav'); if(mn) mn.style.display=''; } voiceEnsureRegistered(); });
 }
 // ---------------- In-app Help (no AI; a written guide to THIS app) ----------------
 // Each entry: category, question, keywords (for search), and a plain answer.
@@ -3646,6 +3877,21 @@ function wireReport(){
   });
 }
 wireHelp();
+
+// ---- Persistent "+" button: add a job or customer from any screen ----
+(function wirePlus(){
+  const fab=$('#plusFab'), menu=$('#plusMenu'); if(!fab||!menu) return;
+  const close=()=>menu.classList.remove('open');
+  fab.addEventListener('click',e=>{ e.stopPropagation(); menu.classList.toggle('open'); });
+  menu.addEventListener('click',e=>{
+    const b=e.target.closest('button[data-plus]'); if(!b) return;
+    close();
+    if(b.dataset.plus==='job') openCreateBooking();
+    else if(b.dataset.plus==='customer') openAddCustomer();
+  });
+  document.addEventListener('click',e=>{ if(!menu.contains(e.target)&&e.target!==fab) close(); });
+  document.addEventListener('keydown',e=>{ if(e.key==='Escape') close(); });
+})();
 
 PKAuth.protect(start);
 // PWA: register the shared service worker so the office app is installable
