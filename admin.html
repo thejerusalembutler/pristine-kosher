@@ -691,6 +691,8 @@ function visibleOpen(){
 // Jobs view mode: 'board' (New/Scheduled/Done columns) or 'list' (the full
 // filterable list). Board is the friendly default; List keeps every power filter.
 let jobsView='board', jobsStageFilter='';
+// Full customer-file page state: which customer, and which tab of theirs.
+let currentCustomerId=null, currentCustomerTab='jobs';
 function renderJobsBoard(){
   const all=[...(openJobs||[]),...(filedJobs||[])];
   // de-dupe by id (a job could be in both arrays in edge cases)
@@ -717,7 +719,10 @@ function renderJobsBoard(){
       : stage==='scheduled'
         ? `<button class="ghost" data-markdone="${esc(j.id)}">Mark done</button><button class="ghost" data-job-open="${esc(j.id)}">Open</button>`
         : `<button data-job-open="${esc(j.id)}">Review →</button>`;
-    return `<div class="jobcard"><div class="jh">${j.job_number?`#${esc(j.job_number)} `:''}${esc(j.customer_name||'')}</div>
+    const nameHtml=j.customer_id
+      ? `<a data-opencust="${esc(j.customer_id)}" style="cursor:pointer">${esc(j.customer_name||'')}</a>`
+      : esc(j.customer_name||'');
+    return `<div class="jobcard"><div class="jh">${j.job_number?`#${esc(j.job_number)} `:''}${nameHtml}</div>
       <div class="jm">${area?area+' · ':''}${date}</div>${reason}
       <div class="ja">${action}</div></div>`;
   };
@@ -742,6 +747,21 @@ function renderJobsBoard(){
       ${col('review','🔎','To Review','Done — collect money / approve changes')}
     </div>
     <p class="muted" style="font-size:12.5px;margin-top:10px">Need filters, search, or delete? Switch to <b>List</b>.</p>`;
+}
+// One-click "Mark done" from a Scheduled board card: closes the job (paid & clean).
+// It then auto-moves to To Review only if money's owed or a worker flagged a change.
+async function markJobDone(id){
+  const j=(openJobs||[]).find(x=>x.id===id)||(filedJobs||[]).find(x=>x.id===id);
+  const who=j&&j.customer_name?j.customer_name:'this job';
+  if(!confirm(`Mark the job for ${who} as done?\n\nIf money is still owed or a worker flagged a change, it moves to "To Review". Otherwise it closes and files under the customer.`)) return;
+  const payload={ completed:true, completed_at:new Date().toISOString(), status:'done' };
+  try{
+    const r=await fetch(`${SUPABASE_URL}/rest/v1/bookings?id=eq.${id}`,{method:'PATCH',headers:H({'Content-Type':'application/json',Prefer:'return=minimal'}),body:JSON.stringify(payload)});
+    if(!r.ok){ alert('Could not mark the job done — please try again.'); return; }
+  }catch(e){ alert('Could not reach the server.'); return; }
+  if(j) Object.assign(j, payload);     // keep local arrays in step so the board updates instantly
+  renderBadges(); refreshListsSilently();
+  renderJobsBoard();
 }
 function renderOpen(){
   if(jobsView==='board'){ renderJobsBoard(); return; }
@@ -1583,14 +1603,13 @@ function drawCustList(){
   cnt.textContent=`${custTotal||rows.length} total`+(q?` · ${rows.length} match`:'');
   if(!rows.length){ list.innerHTML=`<div class="muted" style="padding:14px 0">No customers${q?' match that search':' yet'}.</div>`; return; }
   list.innerHTML=`<div style="display:flex;flex-direction:column">`+rows.slice(0,300).map(c=>`
-    <button class="custrow" data-custid="${esc(c.id)}" style="all:unset;cursor:pointer;display:flex;justify-content:space-between;gap:12px;padding:10px 4px;border-top:1px solid var(--line)">
-      <div style="display:flex;gap:8px"><span id="arrow-${esc(c.id)}" class="muted" style="font-size:13px;line-height:1.5">▸</span>
-        <div><div style="font-weight:600">${esc(c.full_name||'—')} <span id="hint-${esc(c.id)}" class="muted" style="font-weight:400;font-size:12px">— tap to open</span></div>
+    <button class="custrow" data-opencust="${esc(c.id)}" style="all:unset;cursor:pointer;display:flex;justify-content:space-between;gap:12px;padding:10px 4px;border-top:1px solid var(--line)">
+      <div style="display:flex;gap:8px"><span class="muted" style="font-size:13px;line-height:1.5">›</span>
+        <div><div style="font-weight:600">${esc(c.full_name||'—')} <span class="muted" style="font-weight:400;font-size:12px">— open file</span></div>
         <div class="muted" style="font-size:13px">${esc([c.city,c.state].filter(Boolean).join(', ')||'')}</div></div></div>
       <div style="text-align:right;font-size:13px">
         <div>${esc(c.phone||'')}</div><div class="muted">${esc(c.email||'')}</div></div>
-    </button>
-    <div id="orders-${esc(c.id)}" class="custorders" style="display:none;padding:4px 10px 12px;background:#fafbfb;border-top:1px dashed var(--line)"></div>`).join('')+`</div>`+(rows.length>300?`<div class="muted" style="margin-top:10px">Showing first 300 — narrow your search to see others.</div>`:'');
+    </button>`).join('')+`</div>`+(rows.length>300?`<div class="muted" style="margin-top:10px">Showing first 300 — narrow your search to see others.</div>`:'');
 }
 // Download ALL customers as a CSV spreadsheet. Fetches the whole table in pages of 1000.
 async function exportCustomersCsv(){
@@ -1670,8 +1689,7 @@ async function saveNewCustomer(close){
     });
     if(dup){
       if(confirm(`This number is already on file for ${dup.full_name||'an existing customer'}.\n\nClick OK to open that customer instead, or Cancel to add anyway.`)){
-        close(); toggleCustomerOrders(dup.id);
-        const row=document.querySelector(`[data-custid="${dup.id}"]`); if(row) row.scrollIntoView({block:'center'});
+        close(); openCustomer(dup.id);
         return;
       }
       // Cancel = fall through and add anyway.
@@ -1772,32 +1790,24 @@ async function deleteNote(id, wrap){
   }catch(e){ alert('Could not reach the server.'); return; }
   if(wrap) loadNotesInto(wrap);
 }
-async function toggleCustomerOrders(id){
-  const box=document.getElementById('orders-'+id); if(!box) return;
-  const arrow=document.getElementById('arrow-'+id), hint=document.getElementById('hint-'+id);
-  if(box.style.display!=='none'){ box.style.display='none'; if(arrow)arrow.textContent='▸'; if(hint)hint.textContent='— tap to open'; return; }
-  box.style.display='block'; if(arrow)arrow.textContent='▾'; if(hint)hint.textContent='— tap to close';
-  if(box.dataset.loaded){ return; }
-  box.innerHTML=`<span class="muted">Loading jobs…</span>`;
-  // Pull BOTH sources: imported Workiz history (customer_orders) AND the
-  // customer's own bookings in our system — then merge newest-first, de-duped.
+// Build the merged job history for a customer (our bookings + imported Workiz
+// orders, de-duped, newest first). Returns an HTML string. Used by the Jobs tab
+// of the full customer page.
+async function customerJobsHtml(id){
   const [ordersR, bookingsR] = await Promise.all([
     fetch(`${SUPABASE_URL}/rest/v1/customer_orders?customer_id=eq.${id}&select=scheduled,total,line_items,workiz_job_id&order=scheduled.desc`,{headers:H()}).then(r=>r.json()).catch(()=>[]),
-    fetch(`${SUPABASE_URL}/rest/v1/bookings?customer_id=eq.${id}&select=id,service_date,estimate,status,base,size,sink_count,workiz_job_id&order=service_date.desc`,{headers:H()}).then(r=>r.json()).catch(()=>[])
+    fetch(`${SUPABASE_URL}/rest/v1/bookings?customer_id=eq.${id}&select=id,job_number,service_date,estimate,status,base,size,sink_count,workiz_job_id&order=service_date.desc`,{headers:H()}).then(r=>r.json()).catch(()=>[])
   ]);
   const orders=Array.isArray(ordersR)?ordersR:[], bookings=Array.isArray(bookingsR)?bookingsR:[];
-  box.dataset.loaded='1';
-  // Normalize both into a common shape: {date, total, items, kind}
   const dkey=d=>(''+(d||'')).slice(0,10);  // YYYY-MM-DD for date-based de-dup
   const bookingKeys=new Set(), bookingDateTotal=new Set();
   bookings.forEach(b=>{ if(b.workiz_job_id) bookingKeys.add(b.workiz_job_id); bookingDateTotal.add(dkey(b.service_date)+'|'+Math.round(Number(b.estimate)||0)); });
   const rows=[];
   bookings.forEach(b=>{
     const label=({counters:'Countertops',sinks:'Sink'+((Number(b.sink_count)||1)>1?'s':'')}[b.base]||b.base||'Job')+(b.size?' · '+b.size:'');
-    rows.push({ date:b.service_date, total:Number(b.estimate)||0, items:label, kind:'ours', status:b.status });
+    rows.push({ date:b.service_date, total:Number(b.estimate)||0, items:label, kind:'ours', status:b.status, id:b.id, job_number:b.job_number });
   });
   orders.forEach(o=>{
-    // skip an imported order that is the same job as one of our bookings
     if(o.workiz_job_id && bookingKeys.has(o.workiz_job_id)) return;
     if(bookingDateTotal.has(dkey(o.scheduled)+'|'+Math.round(Number(o.total)||0))) return;
     const items=Array.isArray(o.line_items)&&o.line_items.length
@@ -1805,32 +1815,15 @@ async function toggleCustomerOrders(id){
     rows.push({ date:o.scheduled, total:Number(o.total)||0, items, kind:'workiz' });
   });
   rows.sort((a,b)=>(''+(b.date||'')).localeCompare(''+(a.date||'')));
-  const ordersHtml=!rows.length?`<div class="muted" style="padding:6px 0">No jobs on file yet.</div>`:rows.map(o=>{
+  if(!rows.length) return `<div class="muted" style="padding:10px 0">No jobs on file yet.</div>`;
+  return rows.map(o=>{
     const dt=o.date?new Date((''+o.date).length===10?o.date+'T00:00:00':o.date).toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'}):'—';
-    const tag=o.kind==='ours'?`<span class="pill" style="font-size:10.5px">${esc(o.status||'booked')}</span>`:'';
-    return `<div style="padding:6px 0;border-bottom:1px solid var(--line)">
-      <div style="font-size:13px"><b>${dt}</b>${o.total?` · $${Math.round(o.total)}`:''} ${tag}</div>
+    const tag=o.kind==='ours'?`<span class="pill" style="font-size:10.5px">${esc(o.status||'booked')}</span>`:'<span class="pill" style="font-size:10.5px;opacity:.7">Workiz history</span>';
+    const open=o.id?`<a data-job-open="${esc(o.id)}" style="font-size:12px;margin-left:8px">Open →</a>`:'';
+    return `<div style="padding:9px 0;border-bottom:1px solid var(--line)">
+      <div style="font-size:13.5px"><b>${o.job_number?`#${esc(o.job_number)} · `:''}${dt}</b>${o.total?` · $${Math.round(o.total)}`:''} ${tag}${open}</div>
       <div class="muted" style="font-size:12.5px">${esc(o.items)}</div></div>`;
   }).join('');
-  const cust=(custCache||[]).find(c=>c.id===id)||{};
-  const fullAddr=[cust.address,[cust.city,cust.state].filter(Boolean).join(', ')].filter(Boolean).join(', ');
-  const infoRow=(label,val)=>val?`<div style="display:flex;gap:8px;font-size:13px;padding:2px 0"><span class="muted" style="min-width:64px">${label}</span><span style="font-weight:600">${esc(val)}</span></div>`:'';
-  const infoBox=`<div style="margin:2px 0 10px;padding:10px 12px;background:#fafbfb;border:1px solid var(--line);border-radius:9px">
-    ${infoRow('Phone',cust.phone)}
-    ${infoRow('2nd phone',cust.phone2)}
-    ${infoRow('Email',cust.email)}
-    ${infoRow('Address',fullAddr)}
-  </div>`;
-  const newJobBtn=`<button class="chip" data-newjobcust="${esc(id)}" style="background:var(--teal);color:#fff;border-color:var(--teal);padding:5px 12px">+ New job</button>`;
-  const actionBar=`<div style="margin:2px 0 10px;display:flex;gap:6px;align-items:center;flex-wrap:wrap">${cust.phone?contactButtons(cust.phone, cust.full_name):''}${newJobBtn}</div>`;
-  const secBox=`<div style="margin-top:10px;display:flex;align-items:center;gap:8px;flex-wrap:wrap">
-    <label style="font-size:12.5px;color:var(--muted)">2nd email (CC on receipts)</label>
-    <input id="sec-${esc(id)}" type="email" value="${esc(cust.secondary_email||'')}" placeholder="optional" style="flex:1;min-width:160px;padding:6px 9px;border:1.5px solid var(--line);border-radius:7px;font-size:13px;font-family:inherit">
-    <button class="chip" data-save-sec="${esc(id)}" style="padding:4px 10px;font-size:12px">Save</button>
-    <span class="secmsg muted" style="font-size:11.5px"></span></div>`;
-  box.innerHTML=actionBar+infoBox+ordersHtml+secBox+`<div id="paylog-${esc(id)}" style="margin-top:10px"><span class="muted">Loading payments…</span></div>`+notesSectionHtml('customer_id:'+id, false);
-  loadCustomerPayments(id);
-  const nw=box.querySelector('.notesWrap'); if(nw) loadNotesInto(nw);
 }
 
 // Save a customer's secondary email.
@@ -1883,6 +1876,96 @@ async function loadCustomerPayments(custId){
   }).join('');
   box.innerHTML=`<div style="font-weight:700;font-size:12.5px;color:var(--muted);margin:4px 0 2px">PAYMENTS</div>`+
     ((rows||derived) ? rows+derived : `<div class="muted" style="font-size:12.5px">No payments on file.</div>`);
+}
+
+/* ================= FULL CUSTOMER FILE PAGE ================= */
+// Open a customer's full-screen file. Called from anywhere a name is clickable.
+async function openCustomer(id){
+  if(!id) return;
+  currentCustomerId=id; currentCustomerTab='jobs';
+  await ensureCustCache();               // so name/phone/etc. are available
+  tab='customer';
+  document.querySelectorAll('#tabs .tabbtn,#sideNav .navitem').forEach(b=>b.classList.remove('on'));
+  renderCustomerPage();
+}
+// The customer's own 10-digit phone numbers (phone + phone2), for matching calls/texts.
+function custPhoneDigits(cust){
+  return [cust.phone, cust.phone2].map(msgDigits).filter(d=>d && d.length>=10);
+}
+function renderCustomerPage(){
+  const id=currentCustomerId;
+  const cust=(custCache||[]).find(c=>c.id===id)||{};
+  const fullAddr=[cust.address,[cust.city,cust.state].filter(Boolean).join(', ')].filter(Boolean).join(', ');
+  const T=currentCustomerTab;
+  const tabBtn=(key,label)=>`<button class="chip ${T===key?'on':''}" data-custtab="${key}" style="${T===key?'background:var(--teal);color:#fff;border-color:var(--teal)':''}">${label}</button>`;
+  const infoRow=(label,val)=>val?`<span style="margin-right:14px;font-size:13px"><span class="muted">${label}:</span> <b>${esc(val)}</b></span>`:'';
+  $('#view').innerHTML=`<div class="panel">
+    <div style="margin-bottom:10px"><a data-custback style="cursor:pointer;font-size:13px">‹ Back to customers</a></div>
+    <h2 style="margin:0 0 4px;font-size:22px">${esc(cust.full_name||'Customer')}</h2>
+    <div style="margin-bottom:10px">${infoRow('Phone',cust.phone)}${infoRow('2nd phone',cust.phone2)}${infoRow('Email',cust.email)}${infoRow('Address',fullAddr)}</div>
+    <div style="margin:2px 0 14px;display:flex;gap:6px;align-items:center;flex-wrap:wrap">
+      ${cust.phone?contactButtons(cust.phone, cust.full_name):''}
+      <button class="chip" data-newjobcust="${esc(id)}" style="background:var(--teal);color:#fff;border-color:var(--teal);padding:5px 12px">+ New job</button>
+    </div>
+    <div style="display:flex;gap:6px;flex-wrap:wrap;border-bottom:1px solid var(--line);padding-bottom:12px;margin-bottom:12px">
+      ${tabBtn('jobs','🧰 Jobs')}${tabBtn('payments','💳 Payments')}${tabBtn('calls','📞 Calls')}${tabBtn('texts','💬 Texts')}
+    </div>
+    <div id="custTabBody"><span class="muted">Loading…</span></div>
+  </div>`;
+  renderCustomerTab();
+}
+async function renderCustomerTab(){
+  const body=$('#custTabBody'); if(!body) return;
+  const id=currentCustomerId, cust=(custCache||[]).find(c=>c.id===id)||{};
+  body.innerHTML='<span class="muted">Loading…</span>';
+  if(currentCustomerTab==='jobs'){
+    body.innerHTML=await customerJobsHtml(id);
+  } else if(currentCustomerTab==='payments'){
+    body.innerHTML=`<div id="paylog-${esc(id)}"><span class="muted">Loading payments…</span></div>`;
+    loadCustomerPayments(id);
+  } else if(currentCustomerTab==='calls'){
+    body.innerHTML=`<div id="recPlayer" style="margin-bottom:10px"></div><div id="custCallsList"><span class="muted">Loading calls…</span></div>`;
+    loadCustomerCalls(cust);
+  } else if(currentCustomerTab==='texts'){
+    body.innerHTML=`<div id="custTextsList"><span class="muted">Loading texts…</span></div>`;
+    loadCustomerTexts(cust);
+  }
+}
+// Calls to/from this customer, matched by their phone number(s).
+async function loadCustomerCalls(cust){
+  const box=$('#custCallsList'); if(!box) return;
+  const want=new Set(custPhoneDigits(cust));
+  if(!want.size){ box.innerHTML='<div class="muted" style="padding:8px 0">No phone number on file, so no calls to show.</div>'; return; }
+  const rows=await fetch(`${SUPABASE_URL}/rest/v1/calls?select=*&order=created_at.desc&limit=500`,{headers:H()}).then(r=>r.json()).catch(()=>[]);
+  const mine=(Array.isArray(rows)?rows:[]).filter(c=>want.has(msgDigits(c.from_number))||want.has(msgDigits(c.to_number)));
+  if(!mine.length){ box.innerHTML='<div class="muted" style="padding:8px 0">No calls with this customer yet.</div>'; return; }
+  box.innerHTML=mine.map(c=>{
+    const dt=new Date(c.created_at).toLocaleString('en-US',{month:'short',day:'numeric',year:'numeric',hour:'numeric',minute:'2-digit'});
+    const inbound=String(c.direction||'').toLowerCase().startsWith('in');
+    const dir=inbound?'<span class="pill" style="font-size:10.5px">📥 Incoming</span>':'<span class="pill" style="font-size:10.5px">📤 Outgoing</span>';
+    const dur=c.duration_sec?` · ${Math.floor(c.duration_sec/60)}m ${c.duration_sec%60}s`:'';
+    const who=c.answered_by_name?` · ${esc(c.answered_by_name)}`:'';
+    const rec=c.recording_sid?`<button class="chip" style="padding:2px 10px;font-size:11.5px" data-rec="${esc(c.recording_sid)}">▶ Play recording</button>`:'<span class="muted" style="font-size:11.5px">no recording</span>';
+    return `<div style="display:flex;justify-content:space-between;gap:10px;align-items:center;padding:9px 0;border-bottom:1px solid var(--line)">
+      <div style="font-size:13px"><b>${dt}</b> ${dir}<span class="muted">${dur}${who}</span></div>
+      <div>${rec}</div></div>`;
+  }).join('');
+}
+// Full text history with this customer, matched by their phone number(s).
+async function loadCustomerTexts(cust){
+  const box=$('#custTextsList'); if(!box) return;
+  const want=new Set(custPhoneDigits(cust));
+  if(!want.size){ box.innerHTML='<div class="muted" style="padding:8px 0">No phone number on file, so no texts to show.</div>'; return; }
+  const rows=await fetch(`${SUPABASE_URL}/rest/v1/messages?select=*&order=created_at.asc&limit=1000`,{headers:H()}).then(r=>r.json()).catch(()=>[]);
+  const mine=(Array.isArray(rows)?rows:[]).filter(m=>want.has(msgDigits(m.phone)));
+  if(!mine.length){ box.innerHTML='<div class="muted" style="padding:8px 0">No texts with this customer yet.</div>'; return; }
+  box.innerHTML=`<div style="display:flex;flex-direction:column;gap:6px;max-width:620px">`+mine.map(m=>{
+    const out=String(m.direction||'').toLowerCase().startsWith('out');
+    const dt=new Date(m.created_at).toLocaleString('en-US',{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'});
+    return `<div style="align-self:${out?'flex-end':'flex-start'};max-width:80%">
+      <div style="background:${out?'var(--teal)':'var(--mist)'};color:${out?'#fff':'var(--ink)'};border:1px solid var(--line);border-radius:12px;padding:7px 11px;font-size:13.5px">${esc(m.body||'')}</div>
+      <div class="muted" style="font-size:10.5px;margin-top:2px;text-align:${out?'right':'left'}">${dt}</div></div>`;
+  }).join('')+`</div>`;
 }
 
 /* ---------- shell ---------- */
@@ -3437,7 +3520,7 @@ function renderCalendarView(){
 function render(){
   // Highlight the active item in BOTH the (legacy, hidden) top tabs and the sidebar.
   document.querySelectorAll('#tabs .tabbtn,#sideNav .navitem').forEach(b=>b.classList.toggle('on',b.dataset.tab===tab));
-  if(tab==='home') renderHome(); else if(tab==='calendarview') renderCalendarView(); else if(tab==='today') renderToday(); else if(tab==='open') renderOpen(); else if(tab==='review') renderReview(); else if(tab==='workers') renderWorkers(); else if(tab==='customers') renderCustomers(); else if(tab==='messages') renderMessages(); else if(tab==='calls') renderCalls(); else if(tab==='money') renderMoney(); else if(tab==='areas') renderAreas(); else if(tab==='leads') renderLeads(); else if(tab==='referrals') renderReferrals(); else renderToday();
+  if(tab==='home') renderHome(); else if(tab==='calendarview') renderCalendarView(); else if(tab==='today') renderToday(); else if(tab==='open') renderOpen(); else if(tab==='review') renderReview(); else if(tab==='workers') renderWorkers(); else if(tab==='customers') renderCustomers(); else if(tab==='customer') renderCustomerPage(); else if(tab==='messages') renderMessages(); else if(tab==='calls') renderCalls(); else if(tab==='money') renderMoney(); else if(tab==='areas') renderAreas(); else if(tab==='leads') renderLeads(); else if(tab==='referrals') renderReferrals(); else renderToday();
   if(loadFailed) $('#view').insertAdjacentHTML('afterbegin',`<div id="loadWarn" class="panel" style="border-color:var(--red);color:var(--red)"><b>Some information could not be loaded.</b> What you see may be incomplete — please reload the page. If it keeps happening, sign out and back in.${loadDiag.length?`<div style="margin-top:10px;font-family:monospace;font-size:12px;white-space:pre-wrap">DIAG:\n${loadDiag.map(x=>esc(x)).join('\n')}</div>`:''}</div>`);
 }
 // Switch to a section. Shared by the legacy tabs AND the sidebar — one code path,
@@ -3470,7 +3553,7 @@ $('#view').addEventListener('click',async e=>{
   // --- Home + Board + sidebar-shortcut clicks ---
   if(t.dataset.gotab!==undefined){ e.preventDefault(); if(t.dataset.stage!==undefined){ jobsView='board'; } await goTab(t.dataset.gotab); return; }
   if(t.dataset.jobsview!==undefined){ jobsView=t.dataset.jobsview==='list'?'list':'board'; renderOpen(); return; }
-  if(t.dataset.markdone!==undefined){ e.preventDefault(); openJob(t.dataset.markdone); return; }   // uses the real done/file flow in the drawer
+  if(t.dataset.markdone!==undefined){ e.preventDefault(); markJobDone(t.dataset.markdone); return; }   // one-click close; auto-routes to To Review if owed/flagged
   if(t.dataset.openconv!==undefined){ await goTab('messages'); msgSel=t.dataset.openconv; msgNewThread=null; markConversationRead(t.dataset.openconv); renderMessages(); return; }
   if(t.dataset.job!==undefined && t.tagName!=='A' && t.tagName!=='BUTTON'){ openJob(t.dataset.job); return; }
   if(t.id==='importWorkiz'){ await runWorkizImport(); return; }
@@ -3540,7 +3623,9 @@ $('#view').addEventListener('click',async e=>{
   else if(t.id==='selStart'){ toggleSelectMode(true); }
   else if(t.id==='selCancel'){ toggleSelectMode(false); }
   else if(t.id==='selDelete'){ deleteSelectedJobs(t); }
-  else if(t.dataset.custid){ toggleCustomerOrders(t.dataset.custid); }
+  else if(t.dataset.opencust){ e.preventDefault(); openCustomer(t.dataset.opencust); }
+  else if(t.dataset.custback!==undefined){ e.preventDefault(); currentCustomerId=null; goTab('customers'); }
+  else if(t.dataset.custtab){ currentCustomerTab=t.dataset.custtab; renderCustomerPage(); }
   else if(t.id==='newPhoneBooking'){ pb=pbBlank(); renderPhoneBooking(); }
   else if(t.dataset.pbclose!==undefined){ pb=null; render(); }
   else if(t.dataset.pbclear!==undefined){ pb.customer_id=null; pb.customer_name=''; pb.phone=''; pb.email=''; pb.address=''; renderPhoneBooking(); }
