@@ -1543,6 +1543,7 @@ async function renderCustomers(){
       <span id="custCount" class="muted"></span>
       <button id="addCustomer" class="chip" style="background:var(--card);color:var(--teal-dark);border-color:var(--teal)">+ Add customer</button>
       <button id="newPhoneBooking" class="chip" style="background:var(--teal);color:#fff;border-color:var(--teal)">+ New phone booking</button>
+      <button id="exportCust" class="chip" title="Download the list below as a spreadsheet (CSV)">⬇ Export CSV</button>
       ${iAmAdmin()?`<button id="importWorkiz" class="chip" title="Pull all customers + emails from Workiz">⤵ Import from Workiz</button><span id="importMsg" class="muted" style="font-size:12px"></span>`:''}
       ${iAmAdmin()?`<a href="email-blast.html" class="chip" style="text-decoration:none" title="Email all customers">✉ Email customers</a>`:''}
     </div>
@@ -1551,9 +1552,10 @@ async function renderCustomers(){
   const inp=$('#custSearch');
   inp.oninput=()=>{ custQuery=inp.value; drawCustList(); };
   inp.focus(); inp.setSelectionRange(inp.value.length,inp.value.length);
+  const expBtn=$('#exportCust'); if(expBtn) expBtn.onclick=exportCustomersCsv;
   if(!custCache){
-    // pull a page of customers (newest first). We fetch up to 1000 for the list.
-    const r=await fetch(`${SUPABASE_URL}/rest/v1/customers?select=id,full_name,phone,phone2,email,secondary_email,address,city,state&order=created_at.desc&limit=1000`,{headers:H({Prefer:'count=exact'})});
+    // pull a page of customers, sorted A→Z by name. We fetch up to 1000 for the list.
+    const r=await fetch(`${SUPABASE_URL}/rest/v1/customers?select=id,full_name,phone,phone2,email,secondary_email,address,city,state&order=full_name.asc&limit=1000`,{headers:H({Prefer:'count=exact'})});
     custCache=await r.json().catch(()=>[]);
     const cr=r.headers.get('content-range')||''; custTotal=cr.split('/')[1]||custCache.length;
   }
@@ -1568,12 +1570,37 @@ function drawCustList(){
   if(!rows.length){ list.innerHTML=`<div class="muted" style="padding:14px 0">No customers${q?' match that search':' yet'}.</div>`; return; }
   list.innerHTML=`<div style="display:flex;flex-direction:column">`+rows.slice(0,300).map(c=>`
     <button class="custrow" data-custid="${esc(c.id)}" style="all:unset;cursor:pointer;display:flex;justify-content:space-between;gap:12px;padding:10px 4px;border-top:1px solid var(--line)">
-      <div><div style="font-weight:600">${esc(c.full_name||'—')} <span class="muted" style="font-weight:400;font-size:12px">— tap for orders</span></div>
-        <div class="muted" style="font-size:13px">${esc([c.city,c.state].filter(Boolean).join(', ')||'')}</div></div>
+      <div style="display:flex;gap:8px"><span id="arrow-${esc(c.id)}" class="muted" style="font-size:13px;line-height:1.5">▸</span>
+        <div><div style="font-weight:600">${esc(c.full_name||'—')} <span id="hint-${esc(c.id)}" class="muted" style="font-weight:400;font-size:12px">— tap to open</span></div>
+        <div class="muted" style="font-size:13px">${esc([c.city,c.state].filter(Boolean).join(', ')||'')}</div></div></div>
       <div style="text-align:right;font-size:13px">
         <div>${esc(c.phone||'')}</div><div class="muted">${esc(c.email||'')}</div></div>
     </button>
     <div id="orders-${esc(c.id)}" class="custorders" style="display:none;padding:4px 10px 12px;background:#fafbfb;border-top:1px dashed var(--line)"></div>`).join('')+`</div>`+(rows.length>300?`<div class="muted" style="margin-top:10px">Showing first 300 — narrow your search to see others.</div>`:'');
+}
+// Download ALL customers as a CSV spreadsheet. Fetches the whole table in pages of 1000.
+async function exportCustomersCsv(){
+  const btn=$('#exportCust'); const label=btn?btn.textContent:'';
+  if(btn){ btn.disabled=true; btn.textContent='Exporting…'; }
+  try{
+    const all=[]; const PAGE=1000;
+    for(let from=0;;from+=PAGE){
+      const r=await fetch(`${SUPABASE_URL}/rest/v1/customers?select=full_name,phone,phone2,email,secondary_email,address,city,state&order=full_name.asc`,{headers:H({Range:`${from}-${from+PAGE-1}`})});
+      const batch=await r.json().catch(()=>[]);
+      if(!Array.isArray(batch)||!batch.length) break;
+      all.push(...batch);
+      if(batch.length<PAGE) break; // last page
+    }
+    if(!all.length){ alert('No customers to export.'); return; }
+    const cell=v=>{ const s=(v==null?'':String(v)); return /[",\n]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s; };
+    const header=['Name','Phone','Phone 2','Email','Secondary email','Address','City','State'];
+    const lines=[header.join(',')].concat(all.map(c=>[c.full_name,c.phone,c.phone2,c.email,c.secondary_email,c.address,c.city,c.state].map(cell).join(',')));
+    const blob=new Blob(['\ufeff'+lines.join('\r\n')],{type:'text/csv;charset=utf-8'});
+    const url=URL.createObjectURL(blob), a=document.createElement('a');
+    a.href=url; a.download=`customers-${new Date().toISOString().slice(0,10)}.csv`;
+    document.body.appendChild(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(url),1000);
+  }catch(e){ alert('Export failed — please try again.'); }
+  finally{ if(btn){ btn.disabled=false; btn.textContent=label; } }
 }
 
 /* ---------- Add a customer by hand (no job needed) ---------- */
@@ -1733,8 +1760,9 @@ async function deleteNote(id, wrap){
 }
 async function toggleCustomerOrders(id){
   const box=document.getElementById('orders-'+id); if(!box) return;
-  if(box.style.display!=='none'){ box.style.display='none'; return; }
-  box.style.display='block';
+  const arrow=document.getElementById('arrow-'+id), hint=document.getElementById('hint-'+id);
+  if(box.style.display!=='none'){ box.style.display='none'; if(arrow)arrow.textContent='▸'; if(hint)hint.textContent='— tap to open'; return; }
+  box.style.display='block'; if(arrow)arrow.textContent='▾'; if(hint)hint.textContent='— tap to close';
   if(box.dataset.loaded){ return; }
   box.innerHTML=`<span class="muted">Loading jobs…</span>`;
   // Pull BOTH sources: imported Workiz history (customer_orders) AND the
