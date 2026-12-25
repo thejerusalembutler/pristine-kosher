@@ -174,6 +174,21 @@
   .mapbar{display:flex;align-items:center;gap:12px;padding:12px 24px;background:var(--paper);border-bottom:1px solid var(--line);flex:none}
   .mapbar label{font-size:12px;color:var(--muted);font-weight:600}
   .mapbar select{font-family:inherit;font-size:14px;padding:8px 12px;border:1.5px solid var(--line);border-radius:9px;background:var(--card);color:inherit}
+  .mapchips{display:flex;flex-wrap:wrap;gap:7px;flex:1}
+  .mapchip{display:inline-flex;align-items:center;gap:7px;font-size:13px;font-weight:700;padding:6px 12px;border-radius:999px;border:1.5px solid var(--line);background:var(--card);color:var(--muted);cursor:pointer;opacity:.55}
+  .mapchip.on{opacity:1;color:#fff;border-color:transparent}
+  .mapchip .dot{width:11px;height:11px;border-radius:50%;flex:none;box-shadow:0 0 0 1.5px rgba(255,255,255,.6) inset}
+  .mapchip .ct{font-size:11px;font-weight:700;opacity:.8}
+  .chipbtn{font-family:inherit;font-size:12px;font-weight:700;padding:6px 11px;border-radius:999px;border:1.5px solid var(--line);background:var(--card);color:var(--muted);cursor:pointer}
+  .chipbtn:hover{border-color:var(--teal);color:var(--teal-dark)}
+  .maphint{padding:8px 24px;font-size:12px;color:var(--muted);background:var(--paper);border-bottom:1px solid var(--line);flex:none}
+  .mstop.multi .num{background:var(--sw)}
+  .mstop .w{font-size:11px;font-weight:700;color:var(--muted)}
+  .gassign{font:inherit}
+  .gassign h4{margin:0 0 6px;font-size:13px}
+  .gassign button{display:block;width:100%;text-align:left;margin:4px 0;padding:7px 10px;border:1px solid #cbd5e1;border-radius:8px;background:#f8fafc;font:inherit;font-weight:700;cursor:pointer}
+  .gassign button:hover{background:#eef2ff}
+  .gassign .gdot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:7px;vertical-align:middle}
   .mapsummary{margin-left:auto;font-size:13px;color:var(--muted)}
   .mapsummary b{color:var(--ink)}
   .mapsplit{flex:1;display:grid;grid-template-columns:320px 1fr;min-height:0}
@@ -243,12 +258,14 @@
 
 <div class="mapview hidden" id="mapView">
   <div class="mapbar">
-    <label>Show route for</label>
-    <select id="mapWorker"></select>
-    <span class="mapsummary" id="mapSummary"></span>
+    <label>Show routes</label>
+    <div class="mapchips" id="mapChips"></div>
+    <button class="chipbtn" id="mapAll">All</button>
+    <button class="chipbtn" id="mapNone">None</button>
   </div>
+  <div class="maphint" id="mapHint">Tap a worker to show their route. Grey rings are jobs not placed yet — click one to drop it onto a worker.</div>
   <div class="mapsplit">
-    <div class="mapstops" id="mapStops"><div class="msg">Pick a worker to see their route.</div></div>
+    <div class="mapstops" id="mapStops"><div class="msg">Tap a worker above to see their stops.</div></div>
     <div id="map"></div>
   </div>
 </div>
@@ -274,6 +291,20 @@
     <div class="sheetbtns">
       <button class="btn ghost" id="limCancel">Cancel</button>
       <button class="btn" id="limSave">Save</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal hidden" id="draftModal">
+  <div class="sheet">
+    <h3>Review text — <span id="draftTo"></span></h3>
+    <p class="hint">Nothing is sent until you press <b>Send</b>. You can edit the message first. It goes to Messages too.</p>
+    <label class="field">Message
+      <textarea id="draftBody" rows="6" style="resize:vertical;font:inherit;padding:10px;border:1px solid #cbd5e1;border-radius:8px"></textarea>
+    </label>
+    <div class="sheetbtns">
+      <button class="btn ghost" id="draftCancel">Cancel</button>
+      <button class="btn" id="draftSend">Send</button>
     </div>
   </div>
 </div>
@@ -304,8 +335,13 @@ let mapsReady=false;
 let lockedJobs=new Set();        // jobIds the user pinned — Auto-assign & Clear never move them
 let frozenWorkers=new Set();     // workerIds frozen at their current load — Auto-assign adds nothing
 let view='board';               // 'board' | 'map'
-let gmap=null, gRenderer=null, gService=null;   // the map objects (built on first use)
-let mapWorkerId='';             // which worker the map is showing
+let gmap=null, gService=null, gInfo=null;        // the map objects (built on first use)
+let shownWorkers=new Set();      // worker ids whose routes are drawn on the map
+let mapMarkers=[];               // google.maps.Marker objects currently on the map
+let mapLines=[];                 // google.maps.Polyline objects currently on the map
+// A fixed palette; worker i (by column order) gets COLORS[i % COLORS.length].
+const COLORS=['#2563eb','#059669','#ea580c','#7c3aed','#db2777','#0891b2','#ca8a04','#dc2626'];
+function colorForWorker(wid){ const i=colWorkers.findIndex(w=>w.id===wid); return COLORS[(i<0?0:i)%COLORS.length]; }
 
 const UNKNOWN='__unknown__';
 // Google Maps callback — the script loads async; mark ready when it arrives.
@@ -880,63 +916,175 @@ function switchView(v){
   $('#tabMap').classList.toggle('on', v==='map');
   $('#board').style.display = (v==='board') ? 'flex' : 'none';
   $('#mapView').classList.toggle('hidden', v!=='map');
-  if(v==='map'){ fillMapWorkerPicker(); ensureMap(); drawWorkerRoute(mapWorkerId||(colWorkers[0]&&colWorkers[0].id)||''); }
+  if(v==='map'){
+    // default: show everyone who has at least one placed job (that's what you're comparing)
+    const haveJobs=colWorkers.filter(w=>totalAssigned(w.id)>0).map(w=>w.id);
+    if(!shownWorkers.size) shownWorkers=new Set(haveJobs.length?haveJobs:colWorkers.map(w=>w.id));
+    renderMapChips(); ensureMap(); redrawMap();
+  }
 }
 
-function fillMapWorkerPicker(){
-  const sel=$('#mapWorker');
-  sel.innerHTML = colWorkers.length
-    ? colWorkers.map(w=>`<option value="${w.id}">${esc(w.name)} (${totalAssigned(w.id)} job${totalAssigned(w.id)===1?'':'s'})</option>`).join('')
-    : '<option value="">No workers added yet</option>';
-  if(mapWorkerId && colWorkers.some(w=>w.id===mapWorkerId)) sel.value=mapWorkerId;
-  else mapWorkerId = sel.value;
+function renderMapChips(){
+  const el=$('#mapChips'); if(!el) return;
+  if(!colWorkers.length){ el.innerHTML='<span class="msg" style="opacity:.7">Add workers on the Board tab first.</span>'; return; }
+  el.innerHTML=colWorkers.map(w=>{
+    const on=shownWorkers.has(w.id), c=colorForWorker(w.id), n=totalAssigned(w.id);
+    return `<button class="mapchip ${on?'on':''}" data-chip="${w.id}" style="${on?`background:${c};`:''}">
+      <span class="dot" style="background:${c}"></span>${esc(w.name)}<span class="ct">${n}</span></button>`;
+  }).join('');
 }
 
 function ensureMap(){
   if(gmap || !mapsReady) return;
   gmap=new google.maps.Map($('#map'),{center:{lat:41.11,lng:-74.07},zoom:11,mapTypeControl:false,streetViewControl:false});
   gService=new google.maps.DirectionsService();
-  gRenderer=new google.maps.DirectionsRenderer({map:gmap, polylineOptions:{strokeColor:'#20A59F',strokeWeight:5}});
+  gInfo=new google.maps.InfoWindow();
 }
 
-async function drawWorkerRoute(wid){
-  mapWorkerId=wid;
-  const stopsEl=$('#mapStops'), sumEl=$('#mapSummary');
-  if(!mapsReady){ stopsEl.innerHTML='<div class="msg">Map still loading — one moment…</div>'; return; }
-  ensureMap();
-  const w=colWorkers.find(x=>x.id===wid);
-  if(!w){ stopsEl.innerHTML='<div class="msg">Add a worker on the Board tab first.</div>'; sumEl.textContent=''; if(gRenderer) gRenderer.set('directions',null); return; }
-  const jobs=dayJobs.filter(j=>assign[j.id]===wid && jobPt(j));
-  if(!jobs.length){ stopsEl.innerHTML=`<div class="msg">${esc(w.name)} has no map-pinned jobs yet.</div>`; sumEl.textContent=''; if(gRenderer) gRenderer.set('directions',null); return; }
+function clearMapDrawings(){
+  mapMarkers.forEach(m=>m.setMap(null)); mapMarkers=[];
+  mapLines.forEach(l=>l.setMap(null)); mapLines=[];
+  if(gInfo) gInfo.close();
+}
 
-  stopsEl.innerHTML='<div class="msg">Building route…</div>';
-  const home=workerPt(w)||jobPt(jobs[0]);
-  const waypoints=jobs.map(j=>({location:jobPt(j),stopover:true}));
-  try{
-    const res=await new Promise((resolve,reject)=>{
-      gService.route({origin:home,destination:home,waypoints,optimizeWaypoints:true,travelMode:google.maps.TravelMode.DRIVING},
-        (r,s)=>s==='OK'?resolve(r):reject(s));
-    });
-    gRenderer.setDirections(res);
-    const route=res.routes[0], order=route.waypoint_order;
-    const legMin={}; let totMin=0, totMi=0;
-    order.forEach((jobIdx,i)=>{ legMin[jobs[jobIdx].id]=Math.round(route.legs[i].duration.value/60); });
-    route.legs.forEach(l=>{ totMin+=l.duration.value/60; totMi+=l.distance.value/1609; });
-    // cache so the board shows the same order/times
-    routeInfo[wid]={ order:order.map(i=>jobs[i].id), legMin, totalMin:Math.round(totMin), totalMi:Math.round(totMi*10)/10 };
-    // render the stop list in optimized order
-    const ordered=order.map(i=>jobs[i]);
-    stopsEl.innerHTML = ordered.map((j,i)=>`
-      <div class="mstop">
-        <div class="num">${i+1}</div>
-        <div class="info">
-          <div class="n">${esc(j.customer_name||'Job')}${j.time_slot?` · ${esc(fmt12(j.time_slot))}`:''}</div>
+// Order a worker's jobs for drawing: use the cached optimized order if we have one,
+// otherwise fall back to promised-time order (and anything untimed after).
+function orderJobsFor(wid){
+  const jobs=dayJobs.filter(j=>assign[j.id]===wid && jobPt(j));
+  const ri=routeInfo[wid];
+  if(ri && ri.order){
+    const byId=new Map(jobs.map(j=>[j.id,j]));
+    const ordered=ri.order.map(id=>byId.get(id)).filter(Boolean);
+    jobs.forEach(j=>{ if(!ri.order.includes(j.id)) ordered.push(j); });
+    return ordered;
+  }
+  return jobs.slice().sort((a,b)=>{
+    const ta=a.time_slot?toMin(a.time_slot):9999, tb=b.time_slot?toMin(b.time_slot):9999;
+    return ta-tb;
+  });
+}
+
+// Try Google Directions (needs billing); on failure draw a straight polyline.
+// Returns {totalMin, totalMi, legMin} when Google succeeds, else null.
+async function drawOneRoute(w){
+  const c=colorForWorker(w.id);
+  const ordered=orderJobsFor(w.id);
+  if(!ordered.length) return {ordered:[]};
+  const home=workerPt(w)||jobPt(ordered[0]);
+
+  // numbered colored markers for each stop
+  ordered.forEach((j,i)=>{
+    const m=new google.maps.Marker({map:gmap,position:jobPt(j),
+      label:{text:String(i+1),color:'#fff',fontSize:'12px',fontWeight:'700'},
+      icon:{path:google.maps.SymbolPath.CIRCLE,scale:12,fillColor:c,fillOpacity:1,strokeColor:'#fff',strokeWeight:2},
+      title:`${w.name} · stop ${i+1}: ${j.customer_name||'Job'}`,zIndex:50});
+    mapMarkers.push(m);
+  });
+  // home marker (square-ish via smaller ring)
+  if(home){
+    const hm=new google.maps.Marker({map:gmap,position:home,
+      icon:{path:google.maps.SymbolPath.BACKWARD_CLOSED_ARROW,scale:4,fillColor:c,fillOpacity:1,strokeColor:'#fff',strokeWeight:1.5},
+      title:`${w.name}'s home base`,zIndex:40});
+    mapMarkers.push(hm);
+  }
+
+  // Try real road route; fall back to straight line through home→stops→home.
+  if(gService){
+    try{
+      const waypoints=ordered.map(j=>({location:jobPt(j),stopover:true}));
+      const res=await new Promise((resolve,reject)=>{
+        gService.route({origin:home,destination:home,waypoints,optimizeWaypoints:false,travelMode:google.maps.TravelMode.DRIVING},
+          (r,s)=>s==='OK'?resolve(r):reject(s));
+      });
+      const route=res.routes[0];
+      const line=new google.maps.Polyline({map:gmap,path:route.overview_path,strokeColor:c,strokeWeight:4,strokeOpacity:.85});
+      mapLines.push(line);
+      const legMin={}; let totMin=0, totMi=0;
+      route.legs.forEach((l,i)=>{ if(i<ordered.length) legMin[ordered[i].id]=Math.round(l.duration.value/60); totMin+=l.duration.value/60; totMi+=l.distance.value/1609; });
+      routeInfo[w.id]={ order:ordered.map(j=>j.id), legMin, totalMin:Math.round(totMin), totalMi:Math.round(totMi*10)/10 };
+      return {ordered, real:true, totalMin:Math.round(totMin), totalMi:Math.round(totMi*10)/10, legMin};
+    }catch(_){ /* fall through to straight lines */ }
+  }
+  // straight-line fallback
+  const path=[]; if(home) path.push(home); ordered.forEach(j=>path.push(jobPt(j))); if(home) path.push(home);
+  const line=new google.maps.Polyline({map:gmap,path,strokeColor:c,strokeWeight:3,strokeOpacity:.7,
+    icons:[{icon:{path:'M 0,-1 0,1',strokeOpacity:1,scale:3},offset:'0',repeat:'14px'}]});
+  mapLines.push(line);
+  return {ordered, real:false};
+}
+
+async function redrawMap(){
+  if(!mapsReady){ $('#mapStops').innerHTML='<div class="msg">Map still loading — one moment…</div>'; return; }
+  ensureMap();
+  clearMapDrawings();
+  const bounds=new google.maps.LatLngBounds(); let any=false;
+  const stopsHtml=[]; let anyStraight=false;
+
+  // draw each shown worker's route
+  for(const w of colWorkers){
+    if(!shownWorkers.has(w.id)) continue;
+    const info=await drawOneRoute(w);
+    const c=colorForWorker(w.id);
+    (info.ordered||[]).forEach(j=>{ bounds.extend(jobPt(j)); any=true; });
+    const hp=workerPt(w); if(hp){ bounds.extend(hp); any=true; }
+    if(info.real===false && (info.ordered||[]).length) anyStraight=true;
+    if((info.ordered||[]).length){
+      stopsHtml.push(`<div class="mstop multi" style="--sw:${c}"><div class="num" style="background:${c}">●</div>
+        <div class="info"><div class="n">${esc(w.name)}</div>
+        <div class="w">${info.ordered.length} stop${info.ordered.length===1?'':'s'}${info.real?` · ${info.totalMin} min · ${info.totalMi} mi round trip`:' · straight-line view'}</div></div></div>`);
+      info.ordered.forEach((j,i)=>{
+        const leg=info.real&&info.legMin?`🚗 ${info.legMin[j.id]} min`:'';
+        stopsHtml.push(`<div class="mstop"><div class="num" style="background:${c}">${i+1}</div>
+          <div class="info"><div class="n">${esc(j.customer_name||'Job')}${j.time_slot?` · ${esc(fmt12(j.time_slot))}`:''}</div>
           <div class="m">${esc([j.address,j.city].filter(Boolean).join(', '))}</div>
-          <div class="leg">🚗 ${i===0?`${legMin[j.id]} min from ${esc(w.name)}'s home`:`${legMin[j.id]} min from previous stop`}</div>
-        </div>
-      </div>`).join('');
-    sumEl.innerHTML=`<b>${ordered.length}</b> stops · <b>${Math.round(totMin)} min</b> driving · <b>${(Math.round(totMi*10)/10)} mi</b> round trip`;
-  }catch(s){ stopsEl.innerHTML=`<div class="msg">Couldn't build the route (${esc(String(s))}).</div>`; sumEl.textContent=''; }
+          ${leg?`<div class="leg">${leg}</div>`:''}</div></div>`);
+      });
+    }
+  }
+
+  // unassigned jobs — grey hollow rings you can click to place
+  const unplaced=dayJobs.filter(j=>!assign[j.id] && jobPt(j));
+  unplaced.forEach(j=>{
+    const m=new google.maps.Marker({map:gmap,position:jobPt(j),
+      icon:{path:google.maps.SymbolPath.CIRCLE,scale:9,fillColor:'#fff',fillOpacity:1,strokeColor:'#64748b',strokeWeight:3},
+      title:`Unplaced: ${j.customer_name||'Job'} — click to assign`,zIndex:60});
+    m.addListener('click',()=>openAssignPopup(j,m));
+    mapMarkers.push(m);
+    bounds.extend(jobPt(j)); any=true;
+  });
+
+  if(any) gmap.fitBounds(bounds,60);
+  // stop list on the left
+  const sEl=$('#mapStops');
+  if(!stopsHtml.length && !unplaced.length) sEl.innerHTML='<div class="msg">Tap a worker above to see their stops.</div>';
+  else sEl.innerHTML=(unplaced.length?`<div class="mstop"><div class="num" style="background:#64748b">○</div><div class="info"><div class="n">${unplaced.length} job${unplaced.length===1?'':'s'} not placed</div><div class="w">Click a grey ring on the map to assign it</div></div></div>`:'')+stopsHtml.join('');
+  // honest note when Google billing isn't on
+  const hint=$('#mapHint');
+  if(hint) hint.textContent = anyStraight
+    ? 'Showing straight-line routes (Google road routes need billing turned on). Grey rings are unplaced jobs — click one to drop it onto a worker.'
+    : 'Tap a worker to show/hide their route. Grey rings are unplaced jobs — click one to drop it onto a worker.';
+}
+
+// Popup on an unplaced pin: pick which shown worker to give the job to.
+function openAssignPopup(job, marker){
+  if(!gInfo) return;
+  const shown=colWorkers.filter(w=>shownWorkers.has(w.id));
+  const body=document.createElement('div');
+  body.className='gassign';
+  if(!shown.length){
+    body.innerHTML=`<h4>${esc(job.customer_name||'Job')}</h4><div class="msg" style="font-size:12px">Tap a worker chip above first, then click this pin to give it to them.</div>`;
+  }else{
+    body.innerHTML=`<h4>Give ${esc(job.customer_name||'this job')} to…</h4>`
+      + shown.map(w=>`<button data-give="${w.id}"><span class="gdot" style="background:${colorForWorker(w.id)}"></span>${esc(w.name)} <span style="color:#64748b;font-weight:600">(${totalAssigned(w.id)})</span></button>`).join('');
+    body.addEventListener('click',e=>{
+      const b=e.target.closest('[data-give]'); if(!b) return;
+      giveJobTo(job.id, b.dataset.give);   // updates assign + board
+      gInfo.close();
+      redrawMap();                          // pin jumps onto that worker's route
+    });
+  }
+  gInfo.setContent(body);
+  gInfo.open({map:gmap,anchor:marker});
 }
 
 // ================= Layer 4: time-slot nudges =================
@@ -1074,23 +1222,40 @@ function renderClashes(){
   panel._clashes=clashes;
 }
 
-async function textFlex(jobId){
-  const job=dayJobs.find(j=>j.id===jobId); if(!job||!job.phone) return;
+// Opens the editable draft window. NOTHING is sent here — the secretary
+// reviews/edits the message and presses Send (sendDraft) to actually text.
+let draftJobId=null;
+function textFlex(jobId){
+  const job=dayJobs.find(j=>j.id===jobId); if(!job||!job.phone){ toast('No phone number on file for this job'); return; }
   const d=$('#date').value;
   const dateLabel=d?new Date(d+'T00:00').toLocaleDateString('en-US',{weekday:'long',month:'long',day:'numeric'}):'your appointment day';
   const first=(job.customer_name||'').split(' ')[0];
   const msg=`Hi${first?' '+first:''}, it's Pristine Kosher about your kashering on ${dateLabel}. `
     +`We're finalizing the day's schedule — would you have any flexibility on your time, even an hour earlier or later? `
     +`If your current time is best, no problem at all. Thank you!`;
-  if(!confirm(`Text ${job.customer_name||'this customer'} about moving their time?\n\nReplies come to your Messages inbox.`)) return;
+  draftJobId=jobId;
+  $('#draftTo').textContent=(job.customer_name||'customer')+(job.phone?' ('+job.phone+')':'');
+  $('#draftBody').value=msg;
+  $('#draftModal').classList.remove('hidden');
+  $('#draftBody').focus();
+}
+
+function closeDraft(){ draftJobId=null; $('#draftModal').classList.add('hidden'); }
+
+async function sendDraft(){
+  const jobId=draftJobId; if(!jobId) return;
+  const job=dayJobs.find(j=>j.id===jobId); if(!job||!job.phone){ toast('No phone number on file'); return; }
+  const msg=$('#draftBody').value.trim(); if(!msg){ toast('Message is empty'); return; }
+  const btn=$('#draftSend'); btn.disabled=true; btn.textContent='Sending…';
   const staff=(window.PKAuth&&PKAuth.email&&PKAuth.email())||'office';
   try{
     const r=await fetch(`${SUPABASE_URL}/functions/v1/send-sms`,{method:'POST',headers:H({'Content-Type':'application/json'}),
       body:JSON.stringify({action:'send', phone:job.phone, message:msg, name:job.customer_name, staff})});
     const res=await r.json().catch(()=>({}));
-    if(r.ok&&res.ok){ askedForFlex.add(jobId); toast(`✓ Texted ${job.customer_name||'customer'} — watch Messages`); renderClashes(); }
+    if(r.ok&&res.ok){ askedForFlex.add(jobId); toast(`✓ Texted ${job.customer_name||'customer'} — watch Messages`); closeDraft(); renderClashes(); renderPlacementTips($('#tipsPanel')._tips||[]); }
     else toast('Text failed — try again');
   }catch(_){ toast('Text failed — try again'); }
+  finally{ btn.disabled=false; btn.textContent='Send'; }
 }
 
 // ---------- worker limits editor (Layer 2) ----------
@@ -1143,7 +1308,14 @@ $('#clearBtn').addEventListener('click', clearAll);
 // view toggle + map worker picker
 $('#tabBoard').addEventListener('click', ()=>switchView('board'));
 $('#tabMap').addEventListener('click', ()=>switchView('map'));
-$('#mapWorker').addEventListener('change', e=>drawWorkerRoute(e.target.value));
+$('#mapChips').addEventListener('click', e=>{
+  const b=e.target.closest('[data-chip]'); if(!b) return;
+  const id=b.dataset.chip;
+  if(shownWorkers.has(id)) shownWorkers.delete(id); else shownWorkers.add(id);
+  renderMapChips(); redrawMap();
+});
+$('#mapAll').addEventListener('click', ()=>{ shownWorkers=new Set(colWorkers.map(w=>w.id)); renderMapChips(); redrawMap(); });
+$('#mapNone').addEventListener('click', ()=>{ shownWorkers=new Set(); renderMapChips(); redrawMap(); });
 
 // nudge panel (re-rendered, so delegate)
 $('#nudgePanel').addEventListener('click', e=>{
@@ -1185,6 +1357,9 @@ $('#filterNone').addEventListener('click', ()=>{ activeAreas=new Set(); renderFi
 $('#limSave').addEventListener('click', saveLimits);
 $('#limCancel').addEventListener('click', closeLimits);
 $('#limModal').addEventListener('click', e=>{ if(e.target.id==='limModal') closeLimits(); });
+$('#draftSend').addEventListener('click', sendDraft);
+$('#draftCancel').addEventListener('click', closeDraft);
+$('#draftModal').addEventListener('click', e=>{ if(e.target.id==='draftModal') closeDraft(); });
 
 // warn before leaving with unsaved changes
 window.addEventListener('beforeunload', e=>{
