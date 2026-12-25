@@ -378,7 +378,7 @@ function jobCard(j,worker,stopNum,legMin){
   const leg=(legMin!=null)?`<div class="leg">🚗 ${legMin} min from previous stop</div>`:'';
   const isLocked=lockedJobs.has(j.id);
   // lock toggle only shows on an ASSIGNED job (worker column), not the Unassigned pile
-  const lockBtn = worker ? `<button class="lockbtn ${isLocked?'on':''}" data-lock="${esc(j.id)}" title="${isLocked?'Locked — Auto-assign won\\'t move this':'Lock this job to this worker'}">${isLocked?'🔒':'🔓'}</button>` : '';
+  const lockBtn = worker ? `<button class="lockbtn ${isLocked?'on':''}" data-lock="${esc(j.id)}" title="${isLocked?'Locked — Auto-assign will not move this':'Lock this job to this worker'}">${isLocked?'🔒':'🔓'}</button>` : '';
   return `<div class="jobcard${isLocked?' locked':''}" draggable="${isLocked?'false':'true'}" data-job="${esc(j.id)}">
     <div class="jt">${num}${j.time_slot?esc(fmt12(j.time_slot)):'No time'}${lockBtn}</div>
     <div class="jn">${j.job_number?`#${esc(j.job_number)} `:''}${esc(j.customer_name||'Job')}</div>
@@ -542,7 +542,7 @@ async function dispatchDay(){
   // jobs assigned to a worker on this board, for this date, not yet dispatched
   const toSend=dayJobs.filter(j=>assign[j.id] && !j.dispatched_at);
   if(!toSend.length){ toast('Nothing new to dispatch — all assigned jobs are already sent'); return; }
-  const byWorker={}; toSend.forEach(j=>{ const w=colWorkers.find(x=>x.id===assign[j.id]); const nm=w?w.name:'worker'; (byWorker[nm]=byWorker[nm]||0)++; });
+  const byWorker={}; toSend.forEach(j=>{ const w=colWorkers.find(x=>x.id===assign[j.id]); const nm=w?w.name:'worker'; byWorker[nm]=(byWorker[nm]||0)+1; });
   const summary=Object.entries(byWorker).map(([n,c])=>`${n}: ${c}`).join(', ');
   if(!confirm(`Dispatch ${toSend.length} job${toSend.length===1?'':'s'} and TEXT the workers now?\n\n${summary}\n\nThis makes the jobs visible in the worker app and sends each worker their job details.`)) return;
   const btn=$('#dispatchBtn'); btn.disabled=true; btn.textContent='Dispatching…';
