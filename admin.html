@@ -2901,6 +2901,18 @@ function renderVoiceBar(){
 
 /* ---------- Calls dashboard ---------- */
 let calls=[];
+let callsView='missed';   // 'missed' (callback to-do) or 'all' (full history)
+// A missed call still needing a callback = status 'missed' and not yet cleared.
+function isOpenMissed(c){ return (c.status||'').toLowerCase()==='missed' && !c.handled_at; }
+// Mark a missed call handled (clears it from the Missed list; stays in All).
+async function clearMissedCall(id){
+  try{
+    const r=await fetch(`${SUPABASE_URL}/rest/v1/calls?id=eq.${id}`,{method:'PATCH',headers:H({'Content-Type':'application/json',Prefer:'return=minimal'}),body:JSON.stringify({handled_at:new Date().toISOString()})});
+    if(!r.ok){ alert('Could not clear — please try again.'); return; }
+  }catch(e){ alert('Could not reach the server.'); return; }
+  const c=(calls||[]).find(x=>x.id===id); if(c) c.handled_at=new Date().toISOString();
+  renderBadges(); renderCalls();
+}
 async function loadCalls(){
   try{
     const r=await fetch(`${SUPABASE_URL}/rest/v1/calls?select=*&order=created_at.desc&limit=500`,{headers:H()});
@@ -3020,7 +3032,14 @@ function renderCalls(){
     </div>
     <div class="muted" style="font-size:12px;margin-top:8px">Both parties hear a recording notice; calls are recorded.</div>
   </div>`;
-  const rows=calls.length?calls.map(c=>{
+  // --- Missed | All toggle (missed = the callback to-do list) ---
+  const missedCount=calls.filter(isOpenMissed).length;
+  const toggle=`<div class="chiprow" style="margin:0 0 12px"><span class="lbl">Show</span>
+    <button class="chip ${callsView==='missed'?'on':''}" data-callsview="missed" ${callsView==='missed'?'style="background:var(--teal);color:#fff;border-color:var(--teal)"':''}>⚠ Missed${missedCount?` (${missedCount})`:''}</button>
+    <button class="chip ${callsView==='all'?'on':''}" data-callsview="all" ${callsView==='all'?'style="background:var(--teal);color:#fff;border-color:var(--teal)"':''}>All calls</button>
+  </div>`;
+  const shown=callsView==='missed'?calls.filter(isOpenMissed):calls;
+  const rows=shown.length?shown.map(c=>{
     const dir=c.direction==='in'?'⬅︎ In':'➡︎ Out';
     const who=c.customer_name||c.from_number||c.to_number||'—';
     const other=c.direction==='in'?c.from_number:c.to_number;
@@ -3031,11 +3050,14 @@ function renderCalls(){
     const by=byName?`${esc(byName)}<div class="muted" style="font-size:11px">${c.direction==='in'?'answered':'placed'}${how}</div>`:'<span class="muted" style="font-size:12px">—</span>';
     // Missed calls stand out, and get Call-back / Text buttons on the caller's number.
     const missed=(c.status||'').toLowerCase()==='missed';
-    const statusCell=missed?'<span style="color:var(--red);font-weight:800">⚠ Missed</span>':esc(c.status||'');
+    const openMissed=isOpenMissed(c);
+    const statusCell=openMissed
+      ? `<span style="color:var(--red);font-weight:800">⚠ Missed</span><div style="margin-top:4px"><button class="chip" data-clearcall="${esc(c.id)}" style="padding:2px 10px;font-size:11.5px">✓ Clear</button></div>`
+      : (missed?'<span class="muted">Missed · cleared</span>':esc(c.status||''));
     // The number to reach them: the customer's side of the call.
     const backNum=c.direction==='in'?(c.from_number||''):(c.to_number||'');
     const back=backNum?contactButtons(backNum, c.customer_name||''):'<span class="muted" style="font-size:12px">—</span>';
-    return `<tr${missed?' style="background:rgba(220,38,38,.06)"':''}>
+    return `<tr${openMissed?' style="background:rgba(220,38,38,.06)"':''}>
       <td>${esc(callWhen(c.created_at))}</td>
       <td>${dir}</td>
       <td>${esc(who)}${other&&who!==other?`<div class="muted" style="font-size:11.5px">${esc(other)}</div>`:''}</td>
@@ -3045,9 +3067,10 @@ function renderCalls(){
       <td>${esc(dur(c.duration_sec))}</td>
       <td>${rec}</td>
     </tr>`;
-  }).join(''):`<tr><td colspan="8" class="muted" style="padding:16px">No calls yet.</td></tr>`;
+  }).join(''):`<tr><td colspan="8" class="muted" style="padding:16px">${callsView==='missed'?'🎉 No missed calls to return — all caught up.':'No calls yet.'}</td></tr>`;
   $('#view').innerHTML=settings+adminPanel+dialer+`<div class="panel" style="padding:0">
-    <div class="h2" style="margin:14px">Recent calls</div>
+    <div style="margin:14px 14px 0">${toggle}</div>
+    <div class="h2" style="margin:0 14px 10px">${callsView==='missed'?'Missed calls to return':'Recent calls'}</div>
     <div style="overflow-x:auto"><table class="callstbl">
       <thead><tr><th>When</th><th>Dir</th><th>Who</th><th>Call back</th><th>By</th><th>Status</th><th>Length</th><th>Recording</th></tr></thead>
       <tbody>${rows}</tbody>
@@ -3112,7 +3135,16 @@ async function playRecording(sid){
     const r=await fetch(`${SUPABASE_URL}/functions/v1/voice-recording?sid=${encodeURIComponent(sid)}`,{headers:H()});
     if(!r.ok){ if(box) box.innerHTML='<span style="color:var(--red)">Could not load recording.</span>'; return; }
     const blob=await r.blob(); const url=URL.createObjectURL(blob);
-    if(box) box.innerHTML=`<audio controls autoplay src="${url}" style="width:100%"></audio>`;
+    if(box){
+      // A clear, labelled player bar. The audio control's play button becomes a
+      // PAUSE button once it's playing — use it (or the ✕) to stop.
+      box.innerHTML=`<div style="display:flex;align-items:center;gap:10px;background:var(--mist);border:1px solid var(--line);border-radius:10px;padding:8px 12px">
+        <span style="font-size:13px;font-weight:600;white-space:nowrap">▶ Recording</span>
+        <audio controls autoplay src="${url}" style="flex:1;min-width:0"></audio>
+        <button class="chip" data-recclose style="padding:2px 10px;font-size:12px">✕ Close</button>
+      </div>`;
+      box.scrollIntoView({block:'nearest',behavior:'smooth'});
+    }
   }catch(e){ if(box) box.innerHTML='<span style="color:var(--red)">Could not load recording.</span>'; }
 }
 
@@ -3655,6 +3687,9 @@ $('#view').addEventListener('click',async e=>{
   if(t.id==='pushEnable'){ enablePushAlerts(); return; }
   if(t.id==='allRingOn'||t.id==='allRingOff'){ const m=$('#adminRingMsg'); if(m)m.textContent='Updating…'; await setAllRing(t.id==='allRingOn'); return; }
   if(t.dataset.rec!==undefined){ playRecording(t.dataset.rec); return; }
+  if(t.dataset.recclose!==undefined){ const b=$('#recPlayer'); if(b) b.innerHTML=''; return; }
+  if(t.dataset.callsview!==undefined){ callsView=t.dataset.callsview==='all'?'all':'missed'; renderCalls(); return; }
+  if(t.dataset.clearcall!==undefined){ e.preventDefault(); clearMissedCall(t.dataset.clearcall); return; }
   if(t.dataset.jobOpen!==undefined){ e.preventDefault(); openJob(t.dataset.jobOpen); }
   else if(t.dataset.chip){ chip=t.dataset.chip; render(); }
   else if(t.id==='clearRange'){ dateFrom=''; dateTo=''; render(); }
