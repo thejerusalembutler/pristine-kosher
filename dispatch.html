@@ -73,6 +73,31 @@
   .jobcard .jtag{display:inline-block;font-size:11px;font-weight:700;background:var(--mist);border:1px solid var(--line);border-radius:99px;padding:1px 8px;margin-top:5px;color:var(--muted)}
   .jobcard .warn{color:var(--orange)}
 
+  /* worker-limit UI */
+  .colhead .lim{margin-left:auto;background:none;border:none;color:var(--muted);cursor:pointer;font-size:15px;line-height:1;padding:2px 4px}
+  .colhead .lim:hover{color:var(--teal)}
+  .colhead .lim + .x{margin-left:0}
+  .cbadges{margin-top:6px;display:flex;flex-wrap:wrap;gap:5px}
+  .lb{font-size:10.5px;font-weight:700;border-radius:99px;padding:1px 8px;background:var(--mist);border:1px solid var(--line);color:var(--muted)}
+  .lb.flex{background:var(--teal-soft);border-color:var(--teal);color:var(--teal-dark)}
+  .lb.last{background:#fff3e0;border-color:var(--orange);color:#9a5300}
+  .col.over{border-color:var(--red)}
+  .col.over .colhead{background:rgba(220,38,38,.07)}
+  .overtxt{color:var(--red);font-weight:800}
+  .col.atcap:not(.over) .colhead .cm{color:var(--orange)}
+
+  /* modal */
+  .modal{position:fixed;inset:0;background:rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;z-index:70;padding:20px}
+  .modal.hidden{display:none}
+  .sheet{background:var(--card);border:1.5px solid var(--line);border-radius:16px;padding:22px 22px 18px;width:100%;max-width:360px;box-shadow:0 20px 60px rgba(0,0,0,.3)}
+  .sheet h3{margin:0 0 4px;font-size:18px}
+  .sheet .hint{margin:0 0 16px;font-size:12.5px;color:var(--muted)}
+  .sheet .field{display:flex;flex-direction:column;gap:5px;font-size:13px;font-weight:600;color:var(--muted);margin-bottom:14px}
+  .sheet .field input{font-family:inherit;font-size:14.5px;padding:9px 11px;border:1.5px solid var(--line);border-radius:9px;background:var(--paper);color:var(--ink)}
+  .sheet .check{display:flex;align-items:center;gap:9px;font-size:13.5px;margin-bottom:11px;cursor:pointer}
+  .sheet .check input{width:17px;height:17px}
+  .sheetbtns{display:flex;justify-content:flex-end;gap:10px;margin-top:8px}
+
   .addbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
   .msg{padding:50px 24px;color:var(--muted);font-size:14px;text-align:center;width:100%}
   .toast{position:fixed;bottom:22px;left:50%;transform:translateX(-50%);background:var(--ink);color:#fff;padding:11px 20px;border-radius:99px;font-size:13.5px;font-weight:600;box-shadow:0 8px 30px rgba(0,0,0,.3);z-index:60;opacity:0;transition:opacity .25s,transform .25s;pointer-events:none}
@@ -116,6 +141,25 @@
 
 <div class="board" id="board"><div class="msg">Pick a date to load the day's jobs.</div></div>
 
+<div class="modal hidden" id="limModal">
+  <div class="sheet">
+    <h3>Limits — <span id="limName"></span></h3>
+    <p class="hint">Saved for this worker and reused every day. They apply as soon as you save.</p>
+    <label class="field">Max jobs per day
+      <input type="number" id="limMax" min="1" placeholder="no limit">
+    </label>
+    <label class="field">Available from
+      <input type="time" id="limFrom">
+    </label>
+    <label class="check"><input type="checkbox" id="limFlex"> <span>✈ Flex — can travel anywhere (takes the outliers)</span></label>
+    <label class="check"><input type="checkbox" id="limLast"> <span>🐢 Last resort — slow; only use if needed</span></label>
+    <div class="sheetbtns">
+      <button class="btn ghost" id="limCancel">Cancel</button>
+      <button class="btn" id="limSave">Save</button>
+    </div>
+  </div>
+</div>
+
 <div class="toast" id="toast"></div>
 
 <script>
@@ -158,7 +202,7 @@ function bucketLabel(b){ return b===UNKNOWN?'Unknown area':b; }
 async function boot(){
   const d=$('#date'); if(!d.value){ d.value=new Date().toISOString().slice(0,10); }
   const [w,sa,acr]=await Promise.all([
-    get('workers?select=id,name,home_base,status,lat,lng&order=name.asc'),
+    get('workers?select=id,name,home_base,status,lat,lng,max_jobs_per_day,available_from,last_resort,is_flex&order=name.asc'),
     get('service_areas?select=id,name&order=name.asc'),
     get('area_city_rules?select=city,state,area_id'),
   ]);
@@ -213,26 +257,57 @@ function updateFilterCount(){
 // ---------- rendering the board ----------
 function visibleJobs(){ return dayJobs.filter(j=>activeAreas.has(jobBucket(j))); }
 
-function jobCard(j){
+// How many jobs this worker has for the WHOLE day (across every area), so a cap
+// isn't fooled by the location filter hiding some of them.
+function totalAssigned(wid){ return dayJobs.filter(j=>assign[j.id]===wid).length; }
+
+// Is this job earlier than the worker's "available from" time? (flags a conflict)
+function beforeAvailable(j,worker){
+  if(!worker.available_from || !j.time_slot) return false;
+  return String(j.time_slot).slice(0,5) < String(worker.available_from).slice(0,5);
+}
+
+function jobCard(j,worker){
   const bucket=bucketLabel(jobBucket(j));
   const price=(j.estimate!=null)?`$${Math.round(Number(j.estimate)+Number(j.adjustment||0))}`:'';
   const addr=[j.address,j.city].filter(Boolean).join(', ');
   const noGeo=(j.lat==null||j.lng==null);
+  const early=worker && beforeAvailable(j,worker);
   return `<div class="jobcard" draggable="true" data-job="${esc(j.id)}">
     <div class="jt">${j.time_slot?esc(fmt12(j.time_slot)):'No time'}</div>
     <div class="jn">${j.job_number?`#${esc(j.job_number)} `:''}${esc(j.customer_name||'Job')}</div>
     <div class="ja">${esc(addr||bucket)}</div>
-    <div><span class="jtag">${esc(bucket)}</span>${price?` <span class="jtag">${esc(price)}</span>`:''}${noGeo?` <span class="jtag warn">no map pin</span>`:''}</div>
+    <div><span class="jtag">${esc(bucket)}</span>${price?` <span class="jtag">${esc(price)}</span>`:''}${noGeo?` <span class="jtag warn">no map pin</span>`:''}${early?` <span class="jtag warn">⚠ before ${esc(fmt12(worker.available_from))}</span>`:''}</div>
   </div>`;
+}
+
+// small badges summarising a worker's saved limits
+function limitBadges(w){
+  const b=[];
+  if(w.is_flex) b.push('<span class="lb flex">✈ Flex</span>');
+  if(w.last_resort) b.push('<span class="lb last">🐢 Last resort</span>');
+  if(w.available_from) b.push(`<span class="lb">🕒 from ${esc(fmt12(w.available_from))}</span>`);
+  return b.join('');
 }
 
 function column(worker){
   const jobs=visibleJobs().filter(j=>assign[j.id]===worker.id)
     .sort((a,b)=>(a.time_slot||'~').localeCompare(b.time_slot||'~'));
-  const body=jobs.length?jobs.map(jobCard).join(''):'<div class="colempty">Drag jobs here</div>';
-  return `<div class="col" data-col="${esc(worker.id)}">
-    <div class="colhead"><div class="cn">🧑‍🔧 ${esc(worker.name)}<button class="x" data-removecol="${esc(worker.id)}" title="Remove column">✕</button></div>
-      <div class="cm">${jobs.length} job${jobs.length===1?'':'s'}${worker.home_base?` · ${esc(worker.home_base)}`:''}</div></div>
+  const total=totalAssigned(worker.id);
+  const cap=worker.max_jobs_per_day;
+  const over=(cap!=null && total>cap);
+  const atCap=(cap!=null && total>=cap);
+  const countTxt = cap!=null ? `${total} / ${cap}` : `${total} job${total===1?'':'s'}`;
+  const body=jobs.length?jobs.map(j=>jobCard(j,worker)).join(''):`<div class="colempty">Drag jobs here</div>`;
+  const badges=limitBadges(worker);
+  return `<div class="col${over?' over':''}${atCap?' atcap':''}" data-col="${esc(worker.id)}">
+    <div class="colhead">
+      <div class="cn">🧑‍🔧 ${esc(worker.name)}
+        <button class="lim" data-limits="${esc(worker.id)}" title="Set this worker's limits">⚙</button>
+        <button class="x" data-removecol="${esc(worker.id)}" title="Remove column">✕</button></div>
+      <div class="cm"><span class="${over?'overtxt':''}">${countTxt}</span>${over?' · over cap!':atCap?' · at cap':''}${worker.home_base?` · ${esc(worker.home_base)}`:''}</div>
+      ${badges?`<div class="cbadges">${badges}</div>`:''}
+    </div>
     <div class="colbody" data-drop="${esc(worker.id)}">${body}</div>
   </div>`;
 }
@@ -240,7 +315,7 @@ function column(worker){
 function unassignedColumn(){
   const jobs=visibleJobs().filter(j=>!assign[j.id])
     .sort((a,b)=>(a.time_slot||'~').localeCompare(b.time_slot||'~'));
-  const body=jobs.length?jobs.map(jobCard).join(''):'<div class="colempty">Nothing unassigned in this view 🎉</div>';
+  const body=jobs.length?jobs.map(j=>jobCard(j,null)).join(''):'<div class="colempty">Nothing unassigned in this view 🎉</div>';
   return `<div class="col unassigned" data-col="">
     <div class="colhead"><div class="cn">📥 Unassigned</div><div class="cm">${jobs.length} job${jobs.length===1?'':'s'} to place</div></div>
     <div class="colbody" data-drop="">${body}</div>
@@ -279,7 +354,15 @@ function wireDrag(){
       e.preventDefault(); col.classList.remove('drop');
       if(!dragId) return;
       const target=b.dataset.drop; // '' for unassigned
-      if(assign[dragId]!==target){ assign[dragId]=target; renderBoard(); }
+      if(assign[dragId]===target) return;
+      // Soft guard: warn (don't block) when dropping onto a worker already at their cap.
+      if(target){
+        const w=colWorkers.find(x=>x.id===target);
+        if(w && w.max_jobs_per_day!=null && totalAssigned(target)>=w.max_jobs_per_day){
+          if(!confirm(`${w.name} is already at their cap of ${w.max_jobs_per_day} job(s). Assign anyway?`)) return;
+        }
+      }
+      assign[dragId]=target; renderBoard();
     });
   });
 }
@@ -324,13 +407,51 @@ async function confirmAssignments(){
 
 function toast(msg){ const t=$('#toast'); t.textContent=msg; t.classList.add('show'); clearTimeout(t._t); t._t=setTimeout(()=>t.classList.remove('show'),2600); }
 
+// ---------- worker limits editor (Layer 2) ----------
+// These are SAVED DEFAULTS on the worker, so they write to the DB immediately
+// (they're settings, not day assignments, and don't go through Confirm).
+let limWorkerId=null;
+function openLimits(wid){
+  const w=allWorkers.find(x=>x.id===wid); if(!w) return;
+  limWorkerId=wid;
+  $('#limName').textContent=w.name;
+  $('#limMax').value = w.max_jobs_per_day!=null ? w.max_jobs_per_day : '';
+  $('#limFrom').value = w.available_from ? String(w.available_from).slice(0,5) : '';
+  $('#limFlex').checked = !!w.is_flex;
+  $('#limLast').checked = !!w.last_resort;
+  $('#limModal').classList.remove('hidden');
+}
+function closeLimits(){ $('#limModal').classList.add('hidden'); limWorkerId=null; }
+async function saveLimits(){
+  const w=allWorkers.find(x=>x.id===limWorkerId); if(!w) return;
+  const maxV=$('#limMax').value.trim();
+  const body={
+    max_jobs_per_day: maxV===''?null:Math.max(1,parseInt(maxV,10)||0),
+    available_from: $('#limFrom').value || null,
+    is_flex: $('#limFlex').checked,
+    last_resort: $('#limLast').checked,
+  };
+  $('#limSave').disabled=true; $('#limSave').textContent='Saving…';
+  try{
+    const r=await fetch(`${SUPABASE_URL}/rest/v1/workers?id=eq.${encodeURIComponent(limWorkerId)}`,
+      {method:'PATCH',headers:H({'Content-Type':'application/json',Prefer:'return=minimal'}),body:JSON.stringify(body)});
+    if(r.ok){
+      Object.assign(w, body);                       // update local copy
+      const cw=colWorkers.find(x=>x.id===limWorkerId); if(cw) Object.assign(cw, body);
+      toast('✓ Limits saved'); closeLimits(); renderBoard();
+    } else { toast('Could not save — try again'); }
+  }catch(_){ toast('Could not save — try again'); }
+  $('#limSave').disabled=false; $('#limSave').textContent='Save';
+}
+
 // ---------- events ----------
 $('#date').addEventListener('change', loadDay);
 $('#addWorker').addEventListener('change', e=>{ const v=e.target.value; e.target.value=''; addColumn(v); });
 $('#confirmBtn').addEventListener('click', confirmAssignments);
 
 $('#board').addEventListener('click', e=>{
-  const rm=e.target.closest('[data-removecol]'); if(rm){ removeColumn(rm.dataset.removecol); }
+  const rm=e.target.closest('[data-removecol]'); if(rm){ removeColumn(rm.dataset.removecol); return; }
+  const lim=e.target.closest('[data-limits]'); if(lim){ openLimits(lim.dataset.limits); return; }
 });
 
 // location filter popover
@@ -343,6 +464,11 @@ $('#filterRows').addEventListener('change', e=>{
 });
 $('#filterAll').addEventListener('click', ()=>{ activeAreas=new Set(dayJobs.map(jobBucket)); renderFilter(new Set(dayJobs.map(jobBucket))); renderBoard(); });
 $('#filterNone').addEventListener('click', ()=>{ activeAreas=new Set(); renderFilter(new Set(dayJobs.map(jobBucket))); renderBoard(); });
+
+// limits modal
+$('#limSave').addEventListener('click', saveLimits);
+$('#limCancel').addEventListener('click', closeLimits);
+$('#limModal').addEventListener('click', e=>{ if(e.target.id==='limModal') closeLimits(); });
 
 // warn before leaving with unsaved changes
 window.addEventListener('beforeunload', e=>{
