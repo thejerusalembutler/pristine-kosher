@@ -1589,7 +1589,7 @@ async function renderCustomers(){
     <div id="custList" class="muted">Loading…</div>
   </div>`;
   const inp=$('#custSearch');
-  inp.oninput=()=>{ custQuery=inp.value; drawCustList(); };
+  inp.oninput=()=>{ custQuery=inp.value; scheduleCustSearch(); };
   inp.focus(); inp.setSelectionRange(inp.value.length,inp.value.length);
   const expBtn=$('#exportCust'); if(expBtn) expBtn.onclick=exportCustomersCsv;
   if(!custCache){
@@ -1601,13 +1601,44 @@ async function renderCustomers(){
   drawCustList();
 }
 let custTotal='';
+// Live search: when the box has text, query the FULL customers table (not just the
+// 1,000 loaded for the list), so any of all ~3,900 customers can be found.
+let custSearchResults=null, custSearchTimer=null, custSearchSeq=0;
+function scheduleCustSearch(){
+  const q=custQuery.trim();
+  clearTimeout(custSearchTimer);
+  if(q.length<2){ custSearchResults=null; drawCustList(); return; }   // too short: use loaded list
+  drawCustList();                                                      // show "Searching…" immediately
+  custSearchTimer=setTimeout(runCustSearch, 300);                     // debounce the DB query
+}
+async function runCustSearch(){
+  const q=custQuery.trim(); if(q.length<2) return;
+  const seq=++custSearchSeq;                       // guard against out-of-order responses
+  const like=encodeURIComponent('*'+q+'*');
+  const url=`${SUPABASE_URL}/rest/v1/customers?select=id,full_name,phone,phone2,email,secondary_email,address,city,state`
+    +`&or=(full_name.ilike.${like},phone.ilike.${like},email.ilike.${like})&order=full_name.asc&limit=300`;
+  const res=await fetch(url,{headers:H()}).then(r=>r.json()).catch(()=>[]);
+  if(seq!==custSearchSeq) return;                  // a newer search already ran
+  custSearchResults=Array.isArray(res)?res:[];
+  drawCustList();
+}
 function drawCustList(){
   const list=$('#custList'), cnt=$('#custCount'); if(!list) return;
   const q=custQuery.trim().toLowerCase();
-  // Hide automated test contacts (names containing "test") from the list.
-  const real=(custCache||[]).filter(c=>!String(c.full_name||'').toLowerCase().includes('test'));
-  const rows=real.filter(c=>!q||[c.full_name,c.phone,c.email].some(x=>(x||'').toLowerCase().includes(q)));
-  cnt.textContent=`${rows.length} total`+(q?` · showing matches`:'');
+  const loaded=(custCache||[]);
+  const testCount=loaded.filter(c=>String(c.full_name||'').toLowerCase().includes('test')).length;
+  // Total = the server's true count (minus the few test names), not the loaded page.
+  const total=Math.max(0,(Number(custTotal)||loaded.length)-testCount);
+  // When searching: use the live DB results; otherwise the loaded first page.
+  const searching=q.length>=2;
+  if(searching && custSearchResults===null){
+    cnt.textContent=`${total} total · searching…`;
+    list.innerHTML=`<div class="muted" style="padding:14px 0">Searching all customers…</div>`;
+    return;
+  }
+  const source=searching?(custSearchResults||[]):loaded;
+  const rows=source.filter(c=>!String(c.full_name||'').toLowerCase().includes('test'));
+  cnt.textContent=`${total} total`+(searching?` · ${rows.length} match`:'');
   if(!rows.length){ list.innerHTML=`<div class="muted" style="padding:14px 0">No customers${q?' match that search':' yet'}.</div>`; return; }
   list.innerHTML=`<div style="display:flex;flex-direction:column">`+rows.slice(0,300).map(c=>`
     <button class="custrow" data-opencust="${esc(c.id)}" style="all:unset;cursor:pointer;display:flex;justify-content:space-between;gap:12px;padding:10px 4px;border-top:1px solid var(--line)">
