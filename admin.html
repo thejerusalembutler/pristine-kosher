@@ -712,22 +712,27 @@ function renderJobsBoard(){
       <div class="jm">${area?area+' · ':''}${date}</div>
       <div class="ja">${action}</div></div>`;
   };
-  const col=(key,ico,label)=>{
+  const col=(key,ico,label,sub)=>{
     const list=byStage[key];
     const body=list.length?list.slice(0,60).map(j=>card(j,key)).join(''):'<div class="jobcolempty">Nothing here</div>';
-    return `<div class="jobcol"><h4>${ico} ${label}<span class="cnt">${list.length}</span></h4>${body}</div>`;
+    return `<div class="jobcol"><h4>${ico} ${label}<span class="cnt">${list.length}</span></h4>`
+      +`<div class="muted" style="font-size:11.5px;margin:-6px 0 10px">${sub}</div>${body}</div>`;
   };
   $('#view').innerHTML=`
+    <div style="margin-bottom:12px">
+      <h2 style="margin:0;font-size:20px">Jobs</h2>
+      <div class="muted" style="font-size:13px;margin-top:2px">Every job, left to right: just came in → on the schedule → finished.</div>
+    </div>
     <div class="chiprow" style="margin-bottom:12px"><span class="lbl">View</span>
       <button class="chip on" data-jobsview="board">🗂️ Board</button>
       <button class="chip" data-jobsview="list">📃 List</button>
     </div>
     <div class="jobcols">
-      ${col('new','🆕','New')}
-      ${col('scheduled','📅','Scheduled')}
-      ${col('done','✅','Done')}
+      ${col('new','🆕','New','Needs a date &amp; worker — tap Schedule')}
+      ${col('scheduled','📅','Scheduled','Booked and on the calendar')}
+      ${col('done','✅','Done','Finished jobs')}
     </div>
-    <p class="muted" style="font-size:12.5px;margin-top:10px">A job comes in as <b>New</b>. Give it a worker and a date → <b>Scheduled</b>. Finish it → <b>Done</b>. Need filters, search, or delete? Switch to <b>List</b>.</p>`;
+    <p class="muted" style="font-size:12.5px;margin-top:10px">Need filters, search, or delete? Switch to <b>List</b>.</p>`;
 }
 function renderOpen(){
   if(jobsView==='board'){ renderJobsBoard(); return; }
