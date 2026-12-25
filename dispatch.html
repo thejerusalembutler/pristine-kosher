@@ -1,0 +1,357 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Pristine Kosher — Dispatch Board</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  :root{
+    --teal:#20A59F; --teal-dark:#178079; --teal-soft:#E3F4F2;
+    --ink:#0A0A0A; --paper:#FFFFFF; --mist:#F4F6F5;
+    --line:#E4E8E7; --muted:#5C6663; --orange:#F78700; --red:#dc2626;
+    --card:#FFFFFF; --radius:12px;
+  }
+  @media (prefers-color-scheme: dark){
+    :root{--teal:#2FBDB6;--teal-dark:#20A59F;--teal-soft:#123330;--ink:#F2F5F4;--paper:#0E1413;--mist:#0A0F0E;--line:#243230;--muted:#9AA7A4;--card:#141C1A}
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%}
+  body{background:var(--mist);color:var(--ink);font-family:'Poppins',-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;display:flex;flex-direction:column;height:100vh}
+
+  .top{display:flex;align-items:center;gap:14px;padding:14px 24px;background:var(--ink);color:#fff;flex:none}
+  .top .mark{width:38px;height:auto;background:#fff;border-radius:7px;padding:4px 5px;box-sizing:content-box;display:block}
+  .top .name{font-weight:800;letter-spacing:.12em;font-size:13px}
+  .top .name span{color:var(--teal)}
+  .top .crumb{margin-left:6px;padding-left:14px;border-left:1px solid #2a3432;font-size:13px;color:#9aa7a4}
+  .top .links{margin-left:auto;display:flex;gap:14px;font-size:13px}
+  .top .links a{color:#9aa7a4;text-decoration:none}.top .links a:hover{color:#fff}
+
+  .controls{display:flex;gap:12px;align-items:center;padding:12px 24px;background:var(--paper);border-bottom:1px solid var(--line);flex:none;flex-wrap:wrap}
+  .controls label{font-size:12px;color:var(--muted);font-weight:600}
+  .controls select,.controls input{font-family:inherit;font-size:13.5px;padding:8px 12px;border:1.5px solid var(--line);border-radius:9px;background:var(--card);color:inherit}
+  .controls input[type=date]{cursor:pointer}
+  .controls select:focus,.controls input:focus{outline:none;border-color:var(--teal)}
+  .btn{font-family:inherit;font-weight:700;font-size:13.5px;border:none;background:var(--teal);color:#fff;border-radius:9px;padding:9px 18px;cursor:pointer}
+  .btn:hover{background:var(--teal-dark)}
+  .btn.ghost{background:transparent;color:var(--teal);border:1.5px solid var(--teal)}
+  .btn.ghost:hover{background:var(--teal-soft)}
+  .btn:disabled{opacity:.45;cursor:not-allowed}
+  .controls .sep{width:1px;align-self:stretch;background:var(--line);margin:0 2px}
+  .summary{margin-left:auto;font-size:13px;color:var(--muted)}
+  .summary b{color:var(--ink)}
+  .dirty{color:var(--orange);font-weight:700}
+
+  /* location filter popover */
+  .filterwrap{position:relative}
+  .filtermenu{position:absolute;top:calc(100% + 6px);left:0;z-index:30;background:var(--card);border:1.5px solid var(--line);border-radius:12px;padding:10px;min-width:220px;box-shadow:0 14px 40px rgba(0,0,0,.18);max-height:360px;overflow:auto}
+  .filtermenu.hidden{display:none}
+  .filtermenu .frow{display:flex;align-items:center;gap:8px;padding:6px 6px;font-size:13.5px;border-radius:7px;cursor:pointer}
+  .filtermenu .frow:hover{background:var(--mist)}
+  .filtermenu .frow input{width:16px;height:16px}
+  .filtermenu .fhead{display:flex;justify-content:space-between;gap:10px;margin-bottom:6px;font-size:12px}
+  .filtermenu .fhead a{color:var(--teal);cursor:pointer;font-weight:700}
+  .fcount{background:var(--teal);color:#fff;border-radius:99px;font-size:11px;font-weight:800;padding:1px 7px;margin-left:5px}
+
+  .board{flex:1;display:flex;gap:14px;padding:16px 24px;overflow-x:auto;overflow-y:hidden;min-height:0}
+  .col{flex:0 0 272px;display:flex;flex-direction:column;background:var(--paper);border:1.5px solid var(--line);border-radius:14px;min-height:0;max-height:100%}
+  .col.unassigned{flex:0 0 300px;background:var(--mist)}
+  .col.drop{outline:2.5px dashed var(--teal);outline-offset:-4px;background:var(--teal-soft)}
+  .colhead{padding:12px 14px;border-bottom:1.5px solid var(--line);flex:none}
+  .colhead .cn{font-weight:800;font-size:15px;display:flex;align-items:center;gap:8px}
+  .colhead .cm{font-size:12px;color:var(--muted);margin-top:3px}
+  .colhead .x{margin-left:auto;background:none;border:none;color:var(--muted);cursor:pointer;font-size:16px;line-height:1;padding:2px 4px}
+  .colhead .x:hover{color:var(--red)}
+  .colbody{flex:1;overflow-y:auto;padding:10px;display:flex;flex-direction:column;gap:9px}
+  .colempty{color:var(--muted);font-size:12.5px;text-align:center;padding:18px 8px;border:1.5px dashed var(--line);border-radius:10px}
+
+  .jobcard{background:var(--card);border:1.5px solid var(--line);border-radius:11px;padding:10px 12px;cursor:grab;user-select:none}
+  .jobcard:active{cursor:grabbing}
+  .jobcard.dragging{opacity:.4}
+  .jobcard .jt{font-size:12px;font-weight:800;color:var(--teal-dark)}
+  .jobcard .jn{font-weight:700;font-size:14px;margin:2px 0 1px}
+  .jobcard .ja{font-size:12px;color:var(--muted);line-height:1.35}
+  .jobcard .jtag{display:inline-block;font-size:11px;font-weight:700;background:var(--mist);border:1px solid var(--line);border-radius:99px;padding:1px 8px;margin-top:5px;color:var(--muted)}
+  .jobcard .warn{color:var(--orange)}
+
+  .addbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+  .msg{padding:50px 24px;color:var(--muted);font-size:14px;text-align:center;width:100%}
+  .toast{position:fixed;bottom:22px;left:50%;transform:translateX(-50%);background:var(--ink);color:#fff;padding:11px 20px;border-radius:99px;font-size:13.5px;font-weight:600;box-shadow:0 8px 30px rgba(0,0,0,.3);z-index:60;opacity:0;transition:opacity .25s,transform .25s;pointer-events:none}
+  .toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+</style>
+<script src="auth-gate.js"></script>
+</head>
+<body>
+
+<div class="top">
+  <img class="mark" src="logo/pk-mark.jpg" alt="Pristine Kosher">
+  <div class="name">PRISTINE <span>KOSHER</span></div>
+  <div class="crumb">Dispatch board</div>
+  <div class="links"><a href="admin.html">Admin</a><a href="route.html">Routes</a><a href="calendar.html">Calendar</a></div>
+</div>
+
+<div class="controls">
+  <label>Date</label>
+  <input type="date" id="date">
+
+  <div class="filterwrap">
+    <button class="btn ghost" id="filterBtn">Locations <span class="fcount" id="filterCount" style="display:none">0</span> ▾</button>
+    <div class="filtermenu hidden" id="filterMenu">
+      <div class="fhead"><a id="filterAll">Select all</a><a id="filterNone">Clear</a></div>
+      <div id="filterRows"></div>
+    </div>
+  </div>
+
+  <div class="sep"></div>
+
+  <div class="addbar">
+    <label>Add worker</label>
+    <select id="addWorker"><option value="">Choose…</option></select>
+  </div>
+
+  <div class="sep"></div>
+  <button class="btn" id="confirmBtn" disabled>Confirm assignments</button>
+
+  <div class="summary" id="summary"></div>
+</div>
+
+<div class="board" id="board"><div class="msg">Pick a date to load the day's jobs.</div></div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+const SUPABASE_URL='https://qkgdobpazyoxesyiznus.supabase.co';
+const SUPABASE_KEY='sb_publishable_cjaMPpEPhe-HxUd616SSRg_ShraAso2';
+
+const $=s=>document.querySelector(s);
+const esc=x=>(x==null?'':String(x)).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+function H(extra){ return Object.assign({apikey:SUPABASE_KEY, Authorization:`Bearer ${localStorage.getItem('pk_staff_token')||SUPABASE_KEY}`}, extra||{}); }
+async function get(path){ const r=await fetch(`${SUPABASE_URL}/rest/v1/${path}`,{headers:H()}); return r.ok?await r.json():[]; }
+
+// ---- State: ONE full-day model. The location filter is a view over it, never a reload. ----
+let allWorkers=[];              // every active worker (for the "add worker" picker)
+let areas=[];                   // service_areas
+let cityRules={};               // cityKey -> area_id
+
+let dayJobs=[];                 // every job for the chosen date (the full day model)
+let colWorkers=[];              // worker objects currently shown as columns, in order
+let assign={};                  // jobId -> workerId ('' = unassigned)  (working/draft state)
+let baseline={};                // jobId -> workerId as loaded from DB (to compute what changed)
+let activeAreas=new Set();      // area keys currently ticked in the location filter
+
+const UNKNOWN='__unknown__';
+
+function fmt12(t){ if(!t) return ''; let [h,m]=String(t).split(':').map(Number); if(isNaN(h)) return ''; const ap=h>=12?'PM':'AM'; let hh=h%12||12; return `${hh}:${String(m).padStart(2,'0')} ${ap}`; }
+function areaName(id){ const a=areas.find(x=>x.id===id); return a?a.name:''; }
+function cityKey(c,s){ return `${(c||'').trim().toLowerCase()}|${(s||'').trim().toLowerCase()}`; }
+
+// A job's location bucket: its area name, else its city, else "Unknown area".
+function jobBucket(j){
+  if(j.area_id){ const n=areaName(j.area_id); if(n) return n; }
+  const mapped=cityRules[cityKey(j.city,j.state)];
+  if(mapped){ const n=areaName(mapped); if(n) return n; }
+  if((j.city||'').trim()) return j.city.trim();
+  return UNKNOWN;
+}
+function bucketLabel(b){ return b===UNKNOWN?'Unknown area':b; }
+
+// ---------- load ----------
+async function boot(){
+  const d=$('#date'); if(!d.value){ d.value=new Date().toISOString().slice(0,10); }
+  const [w,sa,acr]=await Promise.all([
+    get('workers?select=id,name,home_base,status,lat,lng&order=name.asc'),
+    get('service_areas?select=id,name&order=name.asc'),
+    get('area_city_rules?select=city,state,area_id'),
+  ]);
+  // keep active workers for the picker, but tolerate blank/other statuses too
+  allWorkers=(w||[]).filter(x=>!x.status || String(x.status).toLowerCase()!=='inactive');
+  areas=sa||[];
+  cityRules={}; (acr||[]).forEach(r=>{ cityRules[cityKey(r.city,r.state)]=r.area_id; });
+  renderWorkerPicker();
+  await loadDay();
+}
+
+async function loadDay(){
+  const date=$('#date').value;
+  $('#board').innerHTML='<div class="msg">Loading the day\u2019s jobs…</div>';
+  const cols='id,job_number,customer_name,address,city,state,area_id,market,service_area,time_slot,assigned_worker_id,base,size,estimate,adjustment,lat,lng,status';
+  dayJobs=await get(`bookings?select=${cols}&service_date=eq.${date}&status=neq.declined&order=time_slot.asc`);
+
+  // baseline + working assignment from the DB
+  assign={}; baseline={};
+  const colSet=new Map();     // worker id -> worker obj (auto-add workers that already have jobs)
+  dayJobs.forEach(j=>{
+    const wid=j.assigned_worker_id||'';
+    assign[j.id]=wid; baseline[j.id]=wid;
+    if(wid){ const wk=allWorkers.find(x=>x.id===wid); if(wk) colSet.set(wid,wk); }
+  });
+  colWorkers=[...colSet.values()];
+
+  // location filter starts with every area that actually has jobs today, ticked on
+  const buckets=new Set(dayJobs.map(jobBucket));
+  activeAreas=new Set(buckets);
+  renderFilter(buckets);
+  renderBoard();
+}
+
+// ---------- location filter ----------
+function renderFilter(buckets){
+  const list=[...buckets].sort((a,b)=> a===UNKNOWN?1 : b===UNKNOWN?-1 : a.localeCompare(b));
+  const count={}; dayJobs.forEach(j=>{ const b=jobBucket(j); count[b]=(count[b]||0)+1; });
+  $('#filterRows').innerHTML = list.length ? list.map(b=>`
+    <label class="frow"><input type="checkbox" data-area="${esc(b)}" ${activeAreas.has(b)?'checked':''}>
+      <span>${esc(bucketLabel(b))}</span><span class="fcount">${count[b]||0}</span></label>`).join('')
+    : '<div style="padding:10px;color:var(--muted);font-size:13px">No jobs this day.</div>';
+  updateFilterCount();
+}
+function updateFilterCount(){
+  const total=new Set(dayJobs.map(jobBucket)).size;
+  const n=activeAreas.size;
+  const c=$('#filterCount');
+  if(n>0 && n<total){ c.style.display=''; c.textContent=n; } else { c.style.display='none'; }
+}
+
+// ---------- rendering the board ----------
+function visibleJobs(){ return dayJobs.filter(j=>activeAreas.has(jobBucket(j))); }
+
+function jobCard(j){
+  const bucket=bucketLabel(jobBucket(j));
+  const price=(j.estimate!=null)?`$${Math.round(Number(j.estimate)+Number(j.adjustment||0))}`:'';
+  const addr=[j.address,j.city].filter(Boolean).join(', ');
+  const noGeo=(j.lat==null||j.lng==null);
+  return `<div class="jobcard" draggable="true" data-job="${esc(j.id)}">
+    <div class="jt">${j.time_slot?esc(fmt12(j.time_slot)):'No time'}</div>
+    <div class="jn">${j.job_number?`#${esc(j.job_number)} `:''}${esc(j.customer_name||'Job')}</div>
+    <div class="ja">${esc(addr||bucket)}</div>
+    <div><span class="jtag">${esc(bucket)}</span>${price?` <span class="jtag">${esc(price)}</span>`:''}${noGeo?` <span class="jtag warn">no map pin</span>`:''}</div>
+  </div>`;
+}
+
+function column(worker){
+  const jobs=visibleJobs().filter(j=>assign[j.id]===worker.id)
+    .sort((a,b)=>(a.time_slot||'~').localeCompare(b.time_slot||'~'));
+  const body=jobs.length?jobs.map(jobCard).join(''):'<div class="colempty">Drag jobs here</div>';
+  return `<div class="col" data-col="${esc(worker.id)}">
+    <div class="colhead"><div class="cn">🧑‍🔧 ${esc(worker.name)}<button class="x" data-removecol="${esc(worker.id)}" title="Remove column">✕</button></div>
+      <div class="cm">${jobs.length} job${jobs.length===1?'':'s'}${worker.home_base?` · ${esc(worker.home_base)}`:''}</div></div>
+    <div class="colbody" data-drop="${esc(worker.id)}">${body}</div>
+  </div>`;
+}
+
+function unassignedColumn(){
+  const jobs=visibleJobs().filter(j=>!assign[j.id])
+    .sort((a,b)=>(a.time_slot||'~').localeCompare(b.time_slot||'~'));
+  const body=jobs.length?jobs.map(jobCard).join(''):'<div class="colempty">Nothing unassigned in this view 🎉</div>';
+  return `<div class="col unassigned" data-col="">
+    <div class="colhead"><div class="cn">📥 Unassigned</div><div class="cm">${jobs.length} job${jobs.length===1?'':'s'} to place</div></div>
+    <div class="colbody" data-drop="">${body}</div>
+  </div>`;
+}
+
+function renderBoard(){
+  const vis=visibleJobs();
+  if(!dayJobs.length){ $('#board').innerHTML='<div class="msg">No jobs for this date.</div>'; updateSummary(); return; }
+  $('#board').innerHTML = unassignedColumn() + colWorkers.map(column).join('');
+  wireDrag();
+  updateSummary();
+}
+
+function updateSummary(){
+  const vis=visibleJobs();
+  const placed=vis.filter(j=>assign[j.id]).length;
+  const changed=Object.keys(assign).filter(id=>assign[id]!==baseline[id]).length;
+  $('#confirmBtn').disabled = changed===0;
+  $('#summary').innerHTML = `${vis.length} jobs in view · <b>${placed}</b> placed · <b>${vis.length-placed}</b> to go`
+    + (changed?` · <span class="dirty">${changed} unsaved change${changed===1?'':'s'}</span>`:'');
+}
+
+// ---------- drag & drop ----------
+let dragId=null;
+function wireDrag(){
+  document.querySelectorAll('.jobcard').forEach(c=>{
+    c.addEventListener('dragstart',e=>{ dragId=c.dataset.job; c.classList.add('dragging'); e.dataTransfer.effectAllowed='move'; });
+    c.addEventListener('dragend',()=>{ dragId=null; c.classList.remove('dragging'); document.querySelectorAll('.col.drop').forEach(x=>x.classList.remove('drop')); });
+  });
+  document.querySelectorAll('.colbody').forEach(b=>{
+    const col=b.closest('.col');
+    b.addEventListener('dragover',e=>{ e.preventDefault(); col.classList.add('drop'); });
+    b.addEventListener('dragleave',e=>{ if(!col.contains(e.relatedTarget)) col.classList.remove('drop'); });
+    b.addEventListener('drop',e=>{
+      e.preventDefault(); col.classList.remove('drop');
+      if(!dragId) return;
+      const target=b.dataset.drop; // '' for unassigned
+      if(assign[dragId]!==target){ assign[dragId]=target; renderBoard(); }
+    });
+  });
+}
+
+// ---------- worker columns ----------
+function renderWorkerPicker(){
+  const inCols=new Set(colWorkers.map(w=>w.id));
+  $('#addWorker').innerHTML='<option value="">Add worker…</option>'+
+    allWorkers.filter(w=>!inCols.has(w.id)).map(w=>`<option value="${w.id}">${esc(w.name)}</option>`).join('');
+}
+function addColumn(wid){
+  if(!wid || colWorkers.some(w=>w.id===wid)) return;
+  const wk=allWorkers.find(w=>w.id===wid); if(!wk) return;
+  colWorkers.push(wk); renderWorkerPicker(); renderBoard();
+}
+function removeColumn(wid){
+  // jobs assigned to that worker go back to Unassigned (draft only, not saved yet)
+  Object.keys(assign).forEach(id=>{ if(assign[id]===wid) assign[id]=''; });
+  colWorkers=colWorkers.filter(w=>w.id!==wid); renderWorkerPicker(); renderBoard();
+}
+
+// ---------- confirm (the only write) ----------
+async function confirmAssignments(){
+  const changed=Object.keys(assign).filter(id=>assign[id]!==baseline[id]);
+  if(!changed.length) return;
+  $('#confirmBtn').disabled=true; $('#confirmBtn').textContent='Saving…';
+  let ok=0, fail=0;
+  for(const id of changed){
+    const wid=assign[id]||null;
+    try{
+      const r=await fetch(`${SUPABASE_URL}/rest/v1/bookings?id=eq.${encodeURIComponent(id)}`,
+        {method:'PATCH',headers:H({'Content-Type':'application/json',Prefer:'return=minimal'}),
+         body:JSON.stringify({assigned_worker_id:wid})});
+      if(r.ok){ ok++; baseline[id]=assign[id]; const j=dayJobs.find(x=>x.id===id); if(j) j.assigned_worker_id=wid; }
+      else fail++;
+    }catch(_){ fail++; }
+  }
+  $('#confirmBtn').textContent='Confirm assignments';
+  toast(fail? `Saved ${ok}, ${fail} failed — try again` : `✓ Saved ${ok} assignment${ok===1?'':'s'}`);
+  updateSummary();
+}
+
+function toast(msg){ const t=$('#toast'); t.textContent=msg; t.classList.add('show'); clearTimeout(t._t); t._t=setTimeout(()=>t.classList.remove('show'),2600); }
+
+// ---------- events ----------
+$('#date').addEventListener('change', loadDay);
+$('#addWorker').addEventListener('change', e=>{ const v=e.target.value; e.target.value=''; addColumn(v); });
+$('#confirmBtn').addEventListener('click', confirmAssignments);
+
+$('#board').addEventListener('click', e=>{
+  const rm=e.target.closest('[data-removecol]'); if(rm){ removeColumn(rm.dataset.removecol); }
+});
+
+// location filter popover
+$('#filterBtn').addEventListener('click', e=>{ e.stopPropagation(); $('#filterMenu').classList.toggle('hidden'); });
+document.addEventListener('click', e=>{ if(!e.target.closest('.filterwrap')) $('#filterMenu').classList.add('hidden'); });
+$('#filterRows').addEventListener('change', e=>{
+  const cb=e.target.closest('input[data-area]'); if(!cb) return;
+  const a=cb.dataset.area; if(cb.checked) activeAreas.add(a); else activeAreas.delete(a);
+  updateFilterCount(); renderBoard();
+});
+$('#filterAll').addEventListener('click', ()=>{ activeAreas=new Set(dayJobs.map(jobBucket)); renderFilter(new Set(dayJobs.map(jobBucket))); renderBoard(); });
+$('#filterNone').addEventListener('click', ()=>{ activeAreas=new Set(); renderFilter(new Set(dayJobs.map(jobBucket))); renderBoard(); });
+
+// warn before leaving with unsaved changes
+window.addEventListener('beforeunload', e=>{
+  const changed=Object.keys(assign).some(id=>assign[id]!==baseline[id]);
+  if(changed){ e.preventDefault(); e.returnValue=''; }
+});
+
+// require staff login, then boot
+PKAuth.protect(boot);
+</script>
+</body>
+</html>
