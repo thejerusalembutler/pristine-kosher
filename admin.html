@@ -488,6 +488,8 @@ const cap=x=>x?x.charAt(0).toUpperCase()+x.slice(1):'';
 const H=(extra)=>Object.assign({apikey:SUPABASE_KEY,Authorization:`Bearer ${localStorage.getItem('pk_staff_token')||SUPABASE_KEY}`},extra||{});
 const usd=n=>'$'+(Math.round((+n||0)*100)/100).toFixed(2);
 const d0=n=>'$'+Math.round(+n||0);
+// True for automated test bookings we never want to show (test scripts seed these).
+const isTestJob=name=>{ const n=String(name||'').toLowerCase(); return n.includes('test')||n.includes('noam sonnenberg'); };
 const todayStr=()=>{const d=new Date();return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;};
 const dlabel=d=>d?new Date(d+'T00:00:00').toLocaleDateString(undefined,{weekday:'short',month:'short',day:'numeric'}):'No date';
 const tlabel=t=>{ if(!t||!/^\d/.test(t)) return t||''; let [h,m]=t.split(':').map(Number); return `${h%12||12}:${String(m).padStart(2,'0')} ${h>=12?'PM':'AM'}`; };
@@ -612,7 +614,10 @@ async function loadAll(){
     get('referral_uses?select=*&order=created_at.desc&limit=300'),
     get('referral_codes?select=code,owner_name,owner_email,owner_phone')
   ]);
-  workers=w; openJobs=o; revisions=r; filedJobs=f||[]; applications=ap||[];
+  // Safety net: never show automated test bookings (names like "TEST …" or
+  // "noam sonnenberg test") on the board / customers, even if a test script runs.
+  const notTest=arr=>(arr||[]).filter(j=>!isTestJob(j.customer_name));
+  workers=w; openJobs=notTest(o); revisions=r; filedJobs=notTest(f); applications=ap||[];
   markets=mk||[]; marketsById=Object.fromEntries((mk||[]).map(m=>[m.id,m.name]));
   serviceAreas=(sa||[]); cityRules={}; (acr||[]).forEach(rl=>{ cityRules[cityKey(rl.city,rl.state)]=rl.area_id; });
   leads=ld||[];
@@ -1599,8 +1604,10 @@ let custTotal='';
 function drawCustList(){
   const list=$('#custList'), cnt=$('#custCount'); if(!list) return;
   const q=custQuery.trim().toLowerCase();
-  const rows=(custCache||[]).filter(c=>!q||[c.full_name,c.phone,c.email].some(x=>(x||'').toLowerCase().includes(q)));
-  cnt.textContent=`${custTotal||rows.length} total`+(q?` · ${rows.length} match`:'');
+  // Hide automated test contacts (names containing "test") from the list.
+  const real=(custCache||[]).filter(c=>!String(c.full_name||'').toLowerCase().includes('test'));
+  const rows=real.filter(c=>!q||[c.full_name,c.phone,c.email].some(x=>(x||'').toLowerCase().includes(q)));
+  cnt.textContent=`${rows.length} total`+(q?` · showing matches`:'');
   if(!rows.length){ list.innerHTML=`<div class="muted" style="padding:14px 0">No customers${q?' match that search':' yet'}.</div>`; return; }
   list.innerHTML=`<div style="display:flex;flex-direction:column">`+rows.slice(0,300).map(c=>`
     <button class="custrow" data-opencust="${esc(c.id)}" style="all:unset;cursor:pointer;display:flex;justify-content:space-between;gap:12px;padding:10px 4px;border-top:1px solid var(--line)">
@@ -1906,6 +1913,7 @@ function renderCustomerPage(){
     <div style="margin:2px 0 14px;display:flex;gap:6px;align-items:center;flex-wrap:wrap">
       ${cust.phone?contactButtons(cust.phone, cust.full_name):''}
       <button class="chip" data-newjobcust="${esc(id)}" style="background:var(--teal);color:#fff;border-color:var(--teal);padding:5px 12px">+ New job</button>
+      <button class="chip" data-delcust="${esc(id)}" title="Delete this customer" style="margin-left:auto;border-color:var(--red);color:var(--red);padding:5px 12px">🗑 Delete</button>
     </div>
     <div style="display:flex;gap:6px;flex-wrap:wrap;border-bottom:1px solid var(--line);padding-bottom:12px;margin-bottom:12px">
       ${tabBtn('jobs','🧰 Jobs')}${tabBtn('payments','💳 Payments')}${tabBtn('calls','📞 Calls')}${tabBtn('texts','💬 Texts')}
@@ -1966,6 +1974,23 @@ async function loadCustomerTexts(cust){
       <div style="background:${out?'var(--teal)':'var(--mist)'};color:${out?'#fff':'var(--ink)'};border:1px solid var(--line);border-radius:12px;padding:7px 11px;font-size:13.5px">${esc(m.body||'')}</div>
       <div class="muted" style="font-size:10.5px;margin-top:2px;text-align:${out?'right':'left'}">${dt}</div></div>`;
   }).join('')+`</div>`;
+}
+// Delete a customer (fast removal of spam leads). Jobs/payments are NOT destroyed
+// — they just lose the link (SET NULL). The customer's notes are removed.
+async function deleteCustomer(id){
+  const cust=(custCache||[]).find(c=>c.id===id)||{};
+  const jobCount=[...(openJobs||[]),...(filedJobs||[])].filter(j=>j.customer_id===id).length;
+  const warn=jobCount>0
+    ? `\n\n⚠ This customer has ${jobCount} job${jobCount>1?'s':''} on file. The jobs stay, but will no longer be linked to a customer.`
+    : '';
+  if(!confirm(`Delete ${cust.full_name||'this customer'}?${warn}\n\nThis removes the contact and their notes. It cannot be undone.`)) return;
+  try{
+    const r=await fetch(`${SUPABASE_URL}/rest/v1/customers?id=eq.${id}`,{method:'DELETE',headers:H({Prefer:'return=minimal'})});
+    if(!r.ok){ alert('Could not delete — please try again.'); return; }
+  }catch(e){ alert('Could not reach the server.'); return; }
+  if(custCache) custCache=custCache.filter(c=>c.id!==id);   // drop from the loaded list
+  currentCustomerId=null;
+  goTab('customers');
 }
 
 /* ---------- shell ---------- */
@@ -3626,6 +3651,7 @@ $('#view').addEventListener('click',async e=>{
   else if(t.dataset.opencust){ e.preventDefault(); openCustomer(t.dataset.opencust); }
   else if(t.dataset.custback!==undefined){ e.preventDefault(); currentCustomerId=null; goTab('customers'); }
   else if(t.dataset.custtab){ currentCustomerTab=t.dataset.custtab; renderCustomerPage(); }
+  else if(t.dataset.delcust){ e.preventDefault(); deleteCustomer(t.dataset.delcust); }
   else if(t.id==='newPhoneBooking'){ pb=pbBlank(); renderPhoneBooking(); }
   else if(t.dataset.pbclose!==undefined){ pb=null; render(); }
   else if(t.dataset.pbclear!==undefined){ pb.customer_id=null; pb.customer_name=''; pb.phone=''; pb.email=''; pb.address=''; renderPhoneBooking(); }

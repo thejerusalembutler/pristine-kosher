@@ -30,6 +30,21 @@ const clean = (v: unknown) => {
   return s.length ? s : null;
 };
 
+// Basic spam guard for the auto-save-to-contacts step. A NAME already filters
+// most junk; this rejects names that clearly aren't a real person, so obvious
+// spam leads never become permanent contacts. (The lead row is still saved.)
+const isJunkName = (name: string): boolean => {
+  const n = name.trim();
+  if (n.length < 2) return true;                       // too short
+  if (!/[a-zA-Z]/.test(n)) return true;                // no letters at all
+  if (/https?:\/\/|www\.|\.com|\.ru|\.xyz/i.test(n)) return true; // a URL, not a name
+  if (/\b(test|asdf|qwerty|xxx|viagra|seo|crypto|bitcoin|loan)\b/i.test(n)) return true;
+  if (/(.)\1{4,}/.test(n)) return true;                // "aaaaaa" / mashing one key
+  const letters = (n.match(/[a-zA-Z]/g) || []).length; // mostly symbols/numbers
+  if (letters / n.length < 0.4) return true;
+  return false;
+};
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   try {
@@ -86,7 +101,8 @@ Deno.serve(async (req) => {
     // if this does.
     try {
       const name = row.name as string | null;
-      if (name && (phone || email)) {
+      // A real name + a way to reach them, and the name isn't obvious spam.
+      if (name && (phone || email) && !isJunkName(name)) {
         const digits = (phone || "").replace(/[^0-9]/g, "").replace(/^1(\d{10})$/, "$1");
         let match: Record<string, unknown> | null = null;
         if (digits) {
