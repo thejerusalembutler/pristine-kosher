@@ -368,12 +368,30 @@ function beforeAvailable(j,worker){
   return String(j.time_slot).slice(0,5) < String(worker.available_from).slice(0,5);
 }
 
+// Buffer check: the smallest gap (in minutes) between this job and ANOTHER job on the
+// same worker. Each job needs a full hour, so a gap under 60 min = not enough time.
+// Returns null when there's no conflict to flag, else the gap in minutes.
+function bufferGap(j,worker){
+  if(!worker || !j.time_slot) return null;
+  const mine=toMin(j.time_slot); if(mine==null) return null;
+  let smallest=null;
+  dayJobs.forEach(o=>{
+    if(o.id===j.id) return;
+    if(assign[o.id]!==worker.id || !o.time_slot) return;
+    const om=toMin(o.time_slot); if(om==null) return;
+    const gap=Math.abs(om-mine);
+    if(smallest==null || gap<smallest) smallest=gap;
+  });
+  return (smallest!=null && smallest<JOB_MINUTES) ? smallest : null;
+}
+
 function jobCard(j,worker,stopNum,legMin){
   const bucket=bucketLabel(jobBucket(j));
   const price=(j.estimate!=null)?`$${Math.round(Number(j.estimate)+Number(j.adjustment||0))}`:'';
   const addr=[j.address,j.city].filter(Boolean).join(', ');
   const noGeo=(j.lat==null||j.lng==null);
   const early=worker && beforeAvailable(j,worker);
+  const gap=worker ? bufferGap(j,worker) : null;   // minutes to nearest other job, if < 1 hour
   const num=stopNum?`<span class="stopnum">${stopNum}</span>`:'';
   const leg=(legMin!=null)?`<div class="leg">🚗 ${legMin} min from previous stop</div>`:'';
   const isLocked=lockedJobs.has(j.id);
@@ -383,7 +401,7 @@ function jobCard(j,worker,stopNum,legMin){
     <div class="jt">${num}${j.time_slot?esc(fmt12(j.time_slot)):'No time'}${lockBtn}</div>
     <div class="jn">${j.job_number?`#${esc(j.job_number)} `:''}${esc(j.customer_name||'Job')}</div>
     <div class="ja">${esc(addr||bucket)}</div>
-    <div><span class="jtag">${esc(bucket)}</span>${price?` <span class="jtag">${esc(price)}</span>`:''}${noGeo?` <span class="jtag warn">no map pin</span>`:''}${early?` <span class="jtag warn">⚠ before ${esc(fmt12(worker.available_from))}</span>`:''}${j.dispatched_at?` <span class="jtag sent">✈ Sent</span>`:''}</div>
+    <div><span class="jtag">${esc(bucket)}</span>${price?` <span class="jtag">${esc(price)}</span>`:''}${noGeo?` <span class="jtag warn">no map pin</span>`:''}${early?` <span class="jtag warn">⚠ before ${esc(fmt12(worker.available_from))}</span>`:''}${gap!=null?` <span class="jtag warn">⚠ only ${gap} min gap — not enough time</span>`:''}${j.dispatched_at?` <span class="jtag sent">✈ Sent</span>`:''}</div>
     ${leg}
   </div>`;
 }
