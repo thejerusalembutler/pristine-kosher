@@ -2606,10 +2606,12 @@ function renderMessages(){
     :allConvs;
   // Search box: match by saved customer name, the name on the thread, or the number.
   const sq=msgSearch.trim().toLowerCase();
+  const sqDigits=sq.replace(/[^0-9]/g,'');
   if(sq){
     convs=convs.filter(c=>{
-      const nm=(customerForThread(c.key)||{}).full_name||c.name||'';
-      return nm.toLowerCase().includes(sq) || String(c.phone||c.key||'').toLowerCase().includes(sq) || msgDigits(c.key).includes(sq.replace(/[^0-9]/g,''));
+      const nm=((customerForThread(c.key)||{}).full_name||c.name||'').toLowerCase();
+      const numMatch = sqDigits.length>=3 && msgDigits(c.key).includes(sqDigits);
+      return nm.includes(sq) || numMatch;
     });
   }
   if(msgSel===null && allConvs.length) msgSel=allConvs[0].key;  // auto-select only; does NOT mark read
@@ -2661,7 +2663,29 @@ function renderMessages(){
           </div>
         </button>`;
       }).join('')
-    : `<div class="muted" style="padding:16px">${msgFilter==='unread'?'No unread conversations.':msgFilter==='followup'?'No conversations flagged for follow-up.':'No messages yet.'}</div>`);
+    : `<div class="muted" style="padding:16px">${msgFilter==='unread'?'No unread conversations.':msgFilter==='followup'?'No conversations flagged for follow-up.':sq?'':'No messages yet.'}</div>`);
+
+  // When searching, also offer matching CUSTOMERS who have no text thread yet —
+  // clicking one starts a fresh conversation so you can text them.
+  let custMatchHtml='';
+  if(sq && custCache){
+    const haveKeys=new Set(allConvs.map(c=>msgDigits(c.key)));
+    const matches=custCache.filter(c=>{
+      const digits=msgDigits(c.phone);
+      if(!digits || haveKeys.has(digits)) return false;        // skip ones already in a thread
+      if(String(c.full_name||'').toLowerCase().includes('test')) return false;
+      const nameHit=String(c.full_name||'').toLowerCase().includes(sq);
+      const numHit=sqDigits.length>=3 && digits.includes(sqDigits);
+      return nameHit || numHit;
+    }).slice(0,20);
+    if(matches.length){
+      custMatchHtml=`<div class="muted" style="font-size:11px;font-weight:800;letter-spacing:.03em;text-transform:uppercase;padding:10px 10px 4px">Customers — no texts yet</div>`
+        +matches.map(c=>`<button class="msgconv" data-msgto="${encodeURIComponent(c.phone)}" data-msgtoname="${encodeURIComponent(c.full_name||'')}">
+            <div class="msgconv-top"><span class="msgconv-name">${esc(c.full_name||c.phone)}</span></div>
+            <div class="msgconv-prev">${esc(c.phone||'')} · tap to start a text</div>
+          </button>`).join('');
+    }
+  }
 
   const threadHtml=sel
     ? sel.items.map(m=>{
@@ -2710,7 +2734,7 @@ function renderMessages(){
 
   $('#view').innerHTML=`<div class="panel msgcenter" style="padding:0">
     <div class="msgcols">
-      <div class="msglist">${listHtml}</div>
+      <div class="msglist">${listHtml}${custMatchHtml}</div>
       <div class="msgthread">
         ${header}
         <div class="msgthread-scroll" id="msgThreadScroll">${threadHtml}</div>
@@ -3739,6 +3763,7 @@ $('#view').addEventListener('click',async e=>{
   if(t.dataset.msgfollowup!==undefined){ e.preventDefault(); e.stopPropagation(); toggleFollowup(t.dataset.msgfollowup); return; }
   if(t.dataset.msgunread!==undefined){ e.preventDefault(); e.stopPropagation(); markConversationUnread(t.dataset.msgunread); return; }
   if(t.dataset.msgconv!==undefined){ msgSel=t.dataset.msgconv; msgNewThread=null; markConversationRead(t.dataset.msgconv); renderMessages(); return; }
+  if(t.dataset.msgto!==undefined){ e.preventDefault(); msgSearch=''; openMessageTo(decodeURIComponent(t.dataset.msgto), t.dataset.msgtoname?decodeURIComponent(t.dataset.msgtoname):''); return; }
   if(t.dataset.newjobthread!==undefined){ openJobForCustomer(t.dataset.newjobthread); return; }
   if(t.dataset.savecontact!==undefined){ const k=t.dataset.savecontact; const c=msgConversations().find(x=>x.key===k); const nt=(msgNewThread&&msgNewThread.key===k)?msgNewThread:null; openAddCustomer({phone:(c&&(c.phone||c.key))||(nt&&nt.phone)||k, name:(c&&c.name)||(nt&&nt.name)||nameForNumber(k)||''}); return; }
   if(t.dataset.msgbooking!==undefined){ sendBookingLink(t.dataset.msgbooking, t); return; }
