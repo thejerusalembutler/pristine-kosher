@@ -72,6 +72,9 @@
   .jobcard .ja{font-size:12px;color:var(--muted);line-height:1.35}
   .jobcard .jtag{display:inline-block;font-size:11px;font-weight:700;background:var(--mist);border:1px solid var(--line);border-radius:99px;padding:1px 8px;margin-top:5px;color:var(--muted)}
   .jobcard .warn{color:var(--orange)}
+  .jobcard .stopnum{display:inline-grid;place-items:center;width:18px;height:18px;border-radius:50%;background:var(--teal);color:#fff;font-size:11px;font-weight:800;margin-right:6px;vertical-align:middle}
+  .jobcard .leg{font-size:11px;color:var(--teal-dark);margin-top:6px;font-weight:600}
+  .routeline{margin-top:7px;font-size:11.5px;font-weight:700;color:var(--teal-dark)}
 
   /* worker-limit UI */
   .colhead .lim{margin-left:auto;background:none;border:none;color:var(--muted);cursor:pointer;font-size:15px;line-height:1;padding:2px 4px}
@@ -104,6 +107,7 @@
   .toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
 </style>
 <script src="auth-gate.js"></script>
+<script async src="https://maps.googleapis.com/maps/api/js?key=AIzaSyDiFIE0_u7OuBN0k9PkyUgNBLWVsAlz20I&libraries=geometry&callback=gmapsReady"></script>
 </head>
 <body>
 
@@ -132,6 +136,11 @@
     <label>Add worker</label>
     <select id="addWorker"><option value="">Choose…</option></select>
   </div>
+
+  <div class="sep"></div>
+  <button class="btn ghost" id="geoBtn" title="One-time: put each worker on the map from their home address">📍 Geocode workers</button>
+  <button class="btn ghost" id="autoBtn" title="Split the unassigned jobs in view across these workers">✨ Auto-assign</button>
+  <button class="btn ghost" id="optBtn" title="Compute each worker's best driving order">🚗 Optimize routes</button>
 
   <div class="sep"></div>
   <button class="btn" id="confirmBtn" disabled>Confirm assignments</button>
@@ -181,8 +190,12 @@ let colWorkers=[];              // worker objects currently shown as columns, in
 let assign={};                  // jobId -> workerId ('' = unassigned)  (working/draft state)
 let baseline={};                // jobId -> workerId as loaded from DB (to compute what changed)
 let activeAreas=new Set();      // area keys currently ticked in the location filter
+let routeInfo={};               // workerId -> {order:[jobId...], legMin:{jobId:min}, totalMin, totalMi}
+let mapsReady=false;
 
 const UNKNOWN='__unknown__';
+// Google Maps callback — the script loads async; mark ready when it arrives.
+window.gmapsReady=()=>{ mapsReady=true; };
 
 function fmt12(t){ if(!t) return ''; let [h,m]=String(t).split(':').map(Number); if(isNaN(h)) return ''; const ap=h>=12?'PM':'AM'; let hh=h%12||12; return `${hh}:${String(m).padStart(2,'0')} ${ap}`; }
 function areaName(id){ const a=areas.find(x=>x.id===id); return a?a.name:''; }
@@ -267,17 +280,20 @@ function beforeAvailable(j,worker){
   return String(j.time_slot).slice(0,5) < String(worker.available_from).slice(0,5);
 }
 
-function jobCard(j,worker){
+function jobCard(j,worker,stopNum,legMin){
   const bucket=bucketLabel(jobBucket(j));
   const price=(j.estimate!=null)?`$${Math.round(Number(j.estimate)+Number(j.adjustment||0))}`:'';
   const addr=[j.address,j.city].filter(Boolean).join(', ');
   const noGeo=(j.lat==null||j.lng==null);
   const early=worker && beforeAvailable(j,worker);
+  const num=stopNum?`<span class="stopnum">${stopNum}</span>`:'';
+  const leg=(legMin!=null)?`<div class="leg">🚗 ${legMin} min from previous stop</div>`:'';
   return `<div class="jobcard" draggable="true" data-job="${esc(j.id)}">
-    <div class="jt">${j.time_slot?esc(fmt12(j.time_slot)):'No time'}</div>
+    <div class="jt">${num}${j.time_slot?esc(fmt12(j.time_slot)):'No time'}</div>
     <div class="jn">${j.job_number?`#${esc(j.job_number)} `:''}${esc(j.customer_name||'Job')}</div>
     <div class="ja">${esc(addr||bucket)}</div>
     <div><span class="jtag">${esc(bucket)}</span>${price?` <span class="jtag">${esc(price)}</span>`:''}${noGeo?` <span class="jtag warn">no map pin</span>`:''}${early?` <span class="jtag warn">⚠ before ${esc(fmt12(worker.available_from))}</span>`:''}</div>
+    ${leg}
   </div>`;
 }
 
@@ -291,15 +307,24 @@ function limitBadges(w){
 }
 
 function column(worker){
-  const jobs=visibleJobs().filter(j=>assign[j.id]===worker.id)
-    .sort((a,b)=>(a.time_slot||'~').localeCompare(b.time_slot||'~'));
+  let jobs=visibleJobs().filter(j=>assign[j.id]===worker.id);
+  const ri=routeInfo[worker.id];
+  // If we have an optimized route AND it still matches this worker's jobs, order by it.
+  const sameSet = ri && jobs.length===ri.order.filter(id=>assign[id]===worker.id).length
+    && jobs.every(j=>ri.order.includes(j.id));
+  if(sameSet){ jobs=ri.order.map(id=>jobs.find(j=>j.id===id)).filter(Boolean); }
+  else { jobs=jobs.sort((a,b)=>(a.time_slot||'~').localeCompare(b.time_slot||'~')); }
+
   const total=totalAssigned(worker.id);
   const cap=worker.max_jobs_per_day;
   const over=(cap!=null && total>cap);
   const atCap=(cap!=null && total>=cap);
   const countTxt = cap!=null ? `${total} / ${cap}` : `${total} job${total===1?'':'s'}`;
-  const body=jobs.length?jobs.map(j=>jobCard(j,worker)).join(''):`<div class="colempty">Drag jobs here</div>`;
+  const body=jobs.length
+    ? jobs.map((j,i)=>jobCard(j,worker, sameSet?i+1:null, sameSet?ri.legMin[j.id]:null)).join('')
+    : `<div class="colempty">Drag jobs here</div>`;
   const badges=limitBadges(worker);
+  const routeline = sameSet ? `<div class="routeline">🚗 ${ri.totalMin} min · ${ri.totalMi} mi round trip</div>` : '';
   return `<div class="col${over?' over':''}${atCap?' atcap':''}" data-col="${esc(worker.id)}">
     <div class="colhead">
       <div class="cn">🧑‍🔧 ${esc(worker.name)}
@@ -307,6 +332,7 @@ function column(worker){
         <button class="x" data-removecol="${esc(worker.id)}" title="Remove column">✕</button></div>
       <div class="cm"><span class="${over?'overtxt':''}">${countTxt}</span>${over?' · over cap!':atCap?' · at cap':''}${worker.home_base?` · ${esc(worker.home_base)}`:''}</div>
       ${badges?`<div class="cbadges">${badges}</div>`:''}
+      ${routeline}
     </div>
     <div class="colbody" data-drop="${esc(worker.id)}">${body}</div>
   </div>`;
@@ -362,6 +388,10 @@ function wireDrag(){
           if(!confirm(`${w.name} is already at their cap of ${w.max_jobs_per_day} job(s). Assign anyway?`)) return;
         }
       }
+      // moving a job makes both the old and new worker's optimized route stale
+      const from=assign[dragId];
+      if(from) delete routeInfo[from];
+      if(target) delete routeInfo[target];
       assign[dragId]=target; renderBoard();
     });
   });
@@ -407,6 +437,131 @@ async function confirmAssignments(){
 
 function toast(msg){ const t=$('#toast'); t.textContent=msg; t.classList.add('show'); clearTimeout(t._t); t._t=setTimeout(()=>t.classList.remove('show'),2600); }
 
+// ================= Layer 3: geocode workers, auto-assign, optimize routes =================
+
+// distance in miles between two {lat,lng} (haversine — free, no API call)
+function miBetween(a,b){
+  if(!a||!b||a.lat==null||b.lat==null) return Infinity;
+  const R=3958.8, toR=x=>x*Math.PI/180;
+  const dLat=toR(b.lat-a.lat), dLng=toR(b.lng-a.lng);
+  const s=Math.sin(dLat/2)**2 + Math.cos(toR(a.lat))*Math.cos(toR(b.lat))*Math.sin(dLng/2)**2;
+  return 2*R*Math.asin(Math.sqrt(s));
+}
+function jobPt(j){ return (j.lat!=null&&j.lng!=null)?{lat:+j.lat,lng:+j.lng}:null; }
+function workerPt(w){ return (w.lat!=null&&w.lng!=null)?{lat:+w.lat,lng:+w.lng}:null; }
+
+// ----- one-time: geocode worker home addresses (fills workers.lat/lng) -----
+async function geocodeWorkers(){
+  if(!mapsReady){ toast('Map tools still loading — try again in a moment'); return; }
+  const todo=allWorkers.filter(w=>w.home_base && (w.lat==null||w.lng==null));
+  if(!todo.length){ toast('All workers with an address are already on the map ✓'); return; }
+  const btn=$('#geoBtn'); if(btn){ btn.disabled=true; btn.textContent='Geocoding…'; }
+  const geocoder=new google.maps.Geocoder();
+  let done=0, fail=0;
+  for(const w of todo){
+    try{
+      const res=await new Promise(resolve=>{
+        geocoder.geocode({address:w.home_base},(r,status)=>resolve(status==='OK'&&r[0]?r[0]:null));
+      });
+      if(!res){ fail++; continue; }
+      const loc=res.geometry.location, lat=loc.lat(), lng=loc.lng();
+      const r=await fetch(`${SUPABASE_URL}/rest/v1/workers?id=eq.${encodeURIComponent(w.id)}`,
+        {method:'PATCH',headers:H({'Content-Type':'application/json',Prefer:'return=minimal'}),body:JSON.stringify({lat,lng})});
+      if(r.ok){ w.lat=lat; w.lng=lng; const cw=colWorkers.find(x=>x.id===w.id); if(cw){cw.lat=lat;cw.lng=lng;} done++; }
+      else fail++;
+    }catch(_){ fail++; }
+  }
+  if(btn){ btn.disabled=false; btn.textContent='📍 Geocode workers'; }
+  toast(`Mapped ${done} worker${done===1?'':'s'}${fail?`, ${fail} failed`:''}`);
+}
+
+// ----- auto-assign: split the UNASSIGNED, VISIBLE jobs across the columns -----
+// Greedy + capacity aware: area workers get their home cluster, flex workers mop up
+// the far outliers, nobody respects a cap they can't. Pure in-memory (draft) — Confirm saves.
+function autoAssign(){
+  if(!colWorkers.length){ toast('Add the workers for this run first'); return; }
+  // candidate jobs: visible + currently unassigned
+  const jobs=visibleJobs().filter(j=>!assign[j.id]);
+  if(!jobs.length){ toast('No unassigned jobs in this view to split'); return; }
+
+  // remaining capacity per worker (counting what they ALREADY hold for the whole day)
+  const room={}; colWorkers.forEach(w=>{
+    room[w.id] = (w.max_jobs_per_day!=null) ? Math.max(0, w.max_jobs_per_day - totalAssigned(w.id)) : Infinity;
+  });
+  // anchor point per worker: their home, else the centroid of what they already hold
+  const anchor={}; colWorkers.forEach(w=>{
+    let p=workerPt(w);
+    if(!p){ const held=dayJobs.filter(j=>assign[j.id]===w.id).map(jobPt).filter(Boolean);
+      if(held.length){ p={lat:held.reduce((s,x)=>s+x.lat,0)/held.length, lng:held.reduce((s,x)=>s+x.lng,0)/held.length}; } }
+    anchor[w.id]=p;
+  });
+
+  // order jobs: hardest-to-place first (those with a pin, farthest from the pack) so
+  // outliers get claimed deliberately; jobs with no pin go last (any worker with room).
+  const withPin=jobs.filter(jobPt), noPin=jobs.filter(j=>!jobPt(j));
+  // centre of all pinned jobs
+  const c=withPin.map(jobPt); const centre=c.length?{lat:c.reduce((s,x)=>s+x.lat,0)/c.length,lng:c.reduce((s,x)=>s+x.lng,0)/c.length}:null;
+  withPin.sort((a,b)=>miBetween(jobPt(b),centre)-miBetween(jobPt(a),centre));
+
+  const isFlex=w=>!!w.is_flex, isLast=w=>!!w.last_resort;
+
+  function pickWorker(j){
+    const p=jobPt(j);
+    // workers with room, not forbidden by availability
+    let cands=colWorkers.filter(w=>room[w.id]>0 && !tooEarly(j,w));
+    if(!cands.length) cands=colWorkers.filter(w=>room[w.id]>0); // ignore availability rather than drop the job
+    if(!cands.length) return null;
+    // score: distance from anchor (lower better); last-resort workers heavily penalised;
+    // flex workers get a small penalty so area workers fill first but flex still takes outliers.
+    const score=w=>{
+      const d = p && anchor[w.id] ? miBetween(p,anchor[w.id]) : (p?50:10);
+      return d + (isFlex(w)?8:0) + (isLast(w)?1000:0);
+    };
+    return cands.slice().sort((a,b)=>score(a)-score(b))[0];
+  }
+
+  withPin.concat(noPin).forEach(j=>{
+    const w=pickWorker(j);
+    if(w){ assign[j.id]=w.id; room[w.id]=room[w.id]-1; }
+  });
+
+  // anti-"lonely single": if a non-flex worker ended with exactly 1 NEW job and a
+  // nearby worker has room, leave it — a single is sometimes unavoidable; we only warn.
+  const singles=colWorkers.filter(w=>!isFlex(w)&&!isLast(w)&&dayJobs.filter(j=>assign[j.id]===w.id).length===1).length;
+  routeInfo={}; // assignments changed — any old routes are stale
+  renderBoard();
+  toast(`Auto-assigned ${jobs.length} job${jobs.length===1?'':'s'}${singles?` · ${singles} worker(s) have a single job`:''}`);
+}
+function tooEarly(j,w){ return beforeAvailable(j,w); }
+
+// ----- optimize each column's driving order via Google (one call per worker) -----
+async function optimizeRoutes(){
+  if(!mapsReady){ toast('Map tools still loading — try again in a moment'); return; }
+  const cols=colWorkers.filter(w=>dayJobs.filter(j=>assign[j.id]===w.id && jobPt(j)).length>=2);
+  if(!cols.length){ toast('Need at least one worker with 2+ map-pinned jobs'); return; }
+  const btn=$('#optBtn'); btn.disabled=true; btn.textContent='Optimizing…';
+  const ds=new google.maps.DirectionsService();
+  for(const w of cols){
+    const jobs=dayJobs.filter(j=>assign[j.id]===w.id && jobPt(j));
+    const home=workerPt(w)||jobPt(jobs[0]);
+    const waypoints=jobs.map(j=>({location:jobPt(j),stopover:true}));
+    try{
+      const res=await new Promise((resolve,reject)=>{
+        ds.route({origin:home,destination:home,waypoints,optimizeWaypoints:true,travelMode:google.maps.TravelMode.DRIVING},
+          (r,s)=>s==='OK'?resolve(r):reject(s));
+      });
+      const route=res.routes[0], order=route.waypoint_order;
+      const legMin={}; let totMin=0, totMi=0;
+      order.forEach((jobIdx,i)=>{ const leg=route.legs[i]; legMin[jobs[jobIdx].id]=Math.round(leg.duration.value/60); });
+      route.legs.forEach(l=>{ totMin+=l.duration.value/60; totMi+=l.distance.value/1609; });
+      routeInfo[w.id]={ order:order.map(i=>jobs[i].id), legMin, totalMin:Math.round(totMin), totalMi:Math.round(totMi*10)/10 };
+    }catch(s){ toast(`Route failed for ${w.name} (${s})`); }
+  }
+  btn.disabled=false; btn.textContent='🚗 Optimize routes';
+  renderBoard();
+  toast('Routes optimized ✓');
+}
+
 // ---------- worker limits editor (Layer 2) ----------
 // These are SAVED DEFAULTS on the worker, so they write to the DB immediately
 // (they're settings, not day assignments, and don't go through Confirm).
@@ -448,6 +603,9 @@ async function saveLimits(){
 $('#date').addEventListener('change', loadDay);
 $('#addWorker').addEventListener('change', e=>{ const v=e.target.value; e.target.value=''; addColumn(v); });
 $('#confirmBtn').addEventListener('click', confirmAssignments);
+$('#geoBtn').addEventListener('click', geocodeWorkers);
+$('#autoBtn').addEventListener('click', autoAssign);
+$('#optBtn').addEventListener('click', optimizeRoutes);
 
 $('#board').addEventListener('click', e=>{
   const rm=e.target.closest('[data-removecol]'); if(rm){ removeColumn(rm.dataset.removecol); return; }
