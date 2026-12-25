@@ -53,16 +53,22 @@
   .fcount{background:var(--teal);color:#fff;border-radius:99px;font-size:11px;font-weight:800;padding:1px 7px;margin-left:5px}
 
   .board{flex:1;display:flex;gap:14px;padding:16px 24px;overflow-x:auto;overflow-y:hidden;min-height:0}
-  .col{flex:0 0 272px;display:flex;flex-direction:column;background:var(--paper);border:1.5px solid var(--line);border-radius:14px;min-height:0;max-height:100%}
-  .col.unassigned{flex:0 0 300px;background:var(--mist)}
-  .col.drop{outline:2.5px dashed var(--teal);outline-offset:-4px;background:var(--teal-soft)}
-  .colhead{padding:12px 14px;border-bottom:1.5px solid var(--line);flex:none}
-  .colhead .cn{font-weight:800;font-size:15px;display:flex;align-items:center;gap:8px}
+  .col{flex:0 0 280px;display:flex;flex-direction:column;background:var(--paper);border:2px solid var(--teal);border-radius:14px;min-height:0;max-height:100%;box-shadow:0 2px 10px rgba(0,0,0,.05)}
+  .col.unassigned{flex:0 0 300px;background:var(--mist);border:2px dashed var(--line);box-shadow:none}
+  .col.drop{outline:3px dashed var(--teal);outline-offset:-5px;background:var(--teal-soft)}
+  .col.justadded{animation:flashcol 1.4s ease}
+  @keyframes flashcol{0%,100%{box-shadow:0 2px 10px rgba(0,0,0,.05)}30%{box-shadow:0 0 0 4px var(--teal-soft),0 6px 22px rgba(32,165,159,.4)}}
+  /* worker columns get a solid teal header so they're unmistakable */
+  .colhead{padding:12px 14px;flex:none}
+  .col:not(.unassigned) .colhead{background:var(--teal);color:#fff;border-radius:12px 12px 0 0}
+  .col:not(.unassigned) .colhead .cm{color:rgba(255,255,255,.85)}
+  .col.unassigned .colhead{border-bottom:1.5px solid var(--line)}
+  .colhead .cn{font-weight:800;font-size:15.5px;display:flex;align-items:center;gap:8px}
   .colhead .cm{font-size:12px;color:var(--muted);margin-top:3px}
-  .colhead .x{margin-left:auto;background:none;border:none;color:var(--muted);cursor:pointer;font-size:16px;line-height:1;padding:2px 4px}
-  .colhead .x:hover{color:var(--red)}
-  .colbody{flex:1;overflow-y:auto;padding:10px;display:flex;flex-direction:column;gap:9px}
-  .colempty{color:var(--muted);font-size:12.5px;text-align:center;padding:18px 8px;border:1.5px dashed var(--line);border-radius:10px}
+  .colhead .x{margin-left:auto;background:none;border:none;color:inherit;opacity:.8;cursor:pointer;font-size:16px;line-height:1;padding:2px 4px}
+  .colhead .x:hover{opacity:1}
+  .colbody{flex:1;overflow-y:auto;padding:10px;display:flex;flex-direction:column;gap:9px;min-height:90px}
+  .colempty{color:var(--teal-dark);font-size:13px;font-weight:600;text-align:center;padding:26px 8px;border:2px dashed var(--teal);border-radius:10px;background:var(--teal-soft)}
 
   .jobcard{background:var(--card);border:1.5px solid var(--line);border-radius:11px;padding:10px 12px;cursor:grab;user-select:none}
   .jobcard:active{cursor:grabbing}
@@ -77,9 +83,9 @@
   .routeline{margin-top:7px;font-size:11.5px;font-weight:700;color:var(--teal-dark)}
 
   /* worker-limit UI */
-  .colhead .lim{margin-left:auto;background:none;border:none;color:var(--muted);cursor:pointer;font-size:15px;line-height:1;padding:2px 4px}
-  .colhead .lim:hover{color:var(--teal)}
-  .colhead .lim + .x{margin-left:0}
+  .colhead .lim{margin-left:auto;background:none;border:none;color:inherit;opacity:.85;cursor:pointer;font-size:15px;line-height:1;padding:2px 4px}
+  .colhead .lim:hover{opacity:1}
+  .colhead .lim + .x{margin-left:4px}
   .cbadges{margin-top:6px;display:flex;flex-wrap:wrap;gap:5px}
   .lb{font-size:10.5px;font-weight:700;border-radius:99px;padding:1px 8px;background:var(--mist);border:1px solid var(--line);color:var(--muted)}
   .lb.flex{background:var(--teal-soft);border-color:var(--teal);color:var(--teal-dark)}
@@ -338,7 +344,7 @@ function column(worker){
   const countTxt = cap!=null ? `${total} / ${cap}` : `${total} job${total===1?'':'s'}`;
   const body=jobs.length
     ? jobs.map((j,i)=>jobCard(j,worker, sameSet?i+1:null, sameSet?ri.legMin[j.id]:null)).join('')
-    : `<div class="colempty">Drag jobs here</div>`;
+    : `<div class="colempty">⬇ Drop ${esc(worker.name.split(' ')[0])}'s jobs here</div>`;
   const badges=limitBadges(worker);
   const routeline = sameSet ? `<div class="routeline">🚗 ${ri.totalMin} min · ${ri.totalMi} mi round trip</div>` : '';
   return `<div class="col${over?' over':''}${atCap?' atcap':''}" data-col="${esc(worker.id)}">
@@ -423,6 +429,10 @@ function addColumn(wid){
   if(!wid || colWorkers.some(w=>w.id===wid)) return;
   const wk=allWorkers.find(w=>w.id===wid); if(!wk) return;
   colWorkers.push(wk); renderWorkerPicker(); renderBoard();
+  // bring the newly added column into view and flash it, so it's obvious
+  const el=document.querySelector(`.col[data-col="${CSS.escape(wk.id)}"]`);
+  if(el){ el.scrollIntoView({behavior:'smooth',inline:'end',block:'nearest'}); el.classList.add('justadded'); setTimeout(()=>el.classList.remove('justadded'),1400); }
+  toast(`Added ${wk.name}`);
 }
 function removeColumn(wid){
   // jobs assigned to that worker go back to Unassigned (draft only, not saved yet)
