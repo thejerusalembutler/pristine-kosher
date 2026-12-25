@@ -3015,13 +3015,21 @@ function splitAddress(full){
   if(!s) return {street:'', city:'', state:''};
   let parts=s.split(',').map(x=>x.trim()).filter(Boolean);
   if(parts.length && /^(usa|united states)$/i.test(parts[parts.length-1])) parts.pop(); // drop trailing country
-  // Look for a "STATE ZIP" (e.g. "NY 11210") or bare 2-letter state in the last part.
+  // If the last segment is JUST a ZIP (e.g. "11210" or "11210-1234"), drop it so the
+  // state — which is sometimes its own comma segment ("…, Brooklyn, NY, 11210") —
+  // becomes the last part we read. Without this, that format left city/state blank.
+  if(parts.length && /^\d{5}(-\d{4})?$/.test(parts[parts.length-1])) parts.pop();
+  // Now read "STATE ZIP" (e.g. "NY 11210") or a bare 2-letter state from the last part.
   let state='', city='', street='';
   if(parts.length>=3){
     const last=parts[parts.length-1];
     const m=last.match(/^([A-Za-z]{2})\b/);
     if(m){ state=m[1].toUpperCase(); city=parts[parts.length-2]||''; street=parts.slice(0,parts.length-2).join(', '); }
     else { street=parts.join(', '); }
+  } else if(parts.length===2){
+    // "Street, ST" — accept only a clean 2-letter state; never guess a city.
+    const m=parts[1].match(/^([A-Za-z]{2})$/);
+    if(m){ state=m[1].toUpperCase(); street=parts[0]; } else { street=parts.join(', '); }
   } else { street=parts.join(', '); }
   return {street, city, state};
 }
@@ -3315,6 +3323,17 @@ $('#view').addEventListener('change',async e=>{
   else if(e.target.dataset.pbf==='payMode'){ pb.payMode=e.target.value; renderPhoneBooking(); }
   else if(e.target.dataset.pbf==='date'){ pb.date=e.target.value; renderPhoneBooking(); }
   else if(e.target.dataset.pbf==='time'){ pb.time=e.target.value; renderPhoneBooking(); }
+  else if(e.target.dataset.pbf==='address'){
+    // When the Address field is committed (blur), auto-fill City/State if they're
+    // still blank — so area auto-matching has what it needs. Only fills empties
+    // (never overwrites what staff typed). Fires on 'change', not every keystroke.
+    pb.address=e.target.value;
+    const a=splitAddress(pb.address||'');
+    let filled=false;
+    if(a.city && !(pb.city||'').trim()){ pb.city=a.city; filled=true; }
+    if(a.state && !(pb.state||'').trim()){ pb.state=a.state; filled=true; }
+    if(filled) renderPhoneBooking();
+  }
   else if(e.target.dataset.pbaddon){ const k=e.target.dataset.pbaddon, n=Number(e.target.value); pb.addons=pb.addons.filter(x=>x!==k); for(let i=0;i<n;i++) pb.addons.push(k); renderPhoneBooking(); }
   else if(e.target.dataset.pbislandqty!==undefined){ pb.island_count=Number(e.target.value); renderPhoneBooking(); }
 });
