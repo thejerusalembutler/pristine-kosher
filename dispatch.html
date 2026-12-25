@@ -208,7 +208,7 @@
 
   <div class="sep"></div>
   <button class="btn ghost" id="geoBtn" title="One-time: put each worker on the map from their home address">📍 Geocode workers</button>
-  <button class="btn ghost" id="autoBtn" title="Build each worker a clean route from the unassigned jobs — never conflicts, locked jobs stay put">✨ Auto-assign</button>
+  <button class="btn ghost" id="autoBtn" title="Re-calibrate: redistribute all UNLOCKED jobs across the current workers into clean routes — never conflicts; locked jobs stay put">✨ Auto-assign</button>
   <button class="btn ghost" id="optBtn" title="Compute each worker's best driving order">🚗 Optimize routes</button>
   <button class="btn ghost" id="clearBtn" title="Move all jobs back to Unassigned (keeps locked jobs)">↩ Clear all</button>
 
@@ -639,10 +639,14 @@ const JOB_MINUTES=60;   // each job blocks the worker for one hour
 
 function autoAssign(){
   if(!colWorkers.length){ toast('Add the workers for this run first'); return; }
-  // candidate jobs: visible + currently unassigned, that HAVE a time slot
-  const pool=visibleJobs().filter(j=>!assign[j.id]);
+  // FULL RE-CALIBRATE: release every UNLOCKED job in view (placed or not) back to the
+  // pool, then redistribute them fresh across all current workers. Locked jobs stay put.
+  const vis=visibleJobs();
+  vis.forEach(j=>{ if(assign[j.id] && !lockedJobs.has(j.id)) assign[j.id]=''; });
+  // candidate jobs: now-unassigned, visible, with a time slot
+  const pool=vis.filter(j=>!assign[j.id]);
   const withTime=pool.filter(j=>j.time_slot);
-  if(!withTime.length){ toast(pool.length?'These jobs have no time slot — give them a time first':'No unassigned jobs in this view'); return; }
+  if(!withTime.length){ renderBoard(); toast(pool.length?'These jobs have no time slot — give them a time first':'Nothing to assign (all locked or none in view)'); return; }
 
   const isFlex=w=>!!w.is_flex, isLast=w=>!!w.last_resort;
   const minOf=t=>toMin(t);   // "HH:MM" -> minutes
