@@ -582,41 +582,53 @@ function autoAssign(){
     anchor[w.id]=p;
   });
 
-  // order jobs: hardest-to-place first (those with a pin, farthest from the pack) so
-  // outliers get claimed deliberately; jobs with no pin go last (any worker with room).
-  const withPin=jobs.filter(jobPt), noPin=jobs.filter(j=>!jobPt(j));
-  // centre of all pinned jobs
-  const c=withPin.map(jobPt); const centre=c.length?{lat:c.reduce((s,x)=>s+x.lat,0)/c.length,lng:c.reduce((s,x)=>s+x.lng,0)/c.length}:null;
-  withPin.sort((a,b)=>miBetween(jobPt(b),centre)-miBetween(jobPt(a),centre));
-
   const isFlex=w=>!!w.is_flex, isLast=w=>!!w.last_resort;
 
-  function pickWorker(j){
-    const p=jobPt(j);
-    // workers with room, not forbidden by availability
-    let cands=colWorkers.filter(w=>room[w.id]>0 && !tooEarly(j,w));
-    if(!cands.length) cands=colWorkers.filter(w=>room[w.id]>0); // ignore availability rather than drop the job
-    if(!cands.length) return null;
-    // score: distance from anchor (lower better); last-resort workers heavily penalised;
-    // flex workers get a small penalty so area workers fill first but flex still takes outliers.
-    const score=w=>{
-      const d = p && anchor[w.id] ? miBetween(p,anchor[w.id]) : (p?50:10);
-      return d + (isFlex(w)?8:0) + (isLast(w)?1000:0);
-    };
-    return cands.slice().sort((a,b)=>score(a)-score(b))[0];
-  }
+  // Track which times each worker is already taken (from jobs they ALREADY hold),
+  // so we never put two jobs on one worker at the same time unless unavoidable.
+  const busyAt={}; colWorkers.forEach(w=>{ busyAt[w.id]=new Set(
+    dayJobs.filter(j=>assign[j.id]===w.id && j.time_slot).map(j=>j.time_slot)
+  ); });
 
-  withPin.concat(noPin).forEach(j=>{
-    const w=pickWorker(j);
-    if(w){ assign[j.id]=w.id; room[w.id]=room[w.id]-1; }
+  // location score for a job on a worker (lower = better fit)
+  const fit=(w,j)=>{
+    const p=jobPt(j);
+    const d = p && anchor[w.id] ? miBetween(p,anchor[w.id]) : (p?50:10);
+    return d + (isFlex(w)?8:0) + (isLast(w)?1000:0);
+  };
+
+  // Go TIME SLOT BY TIME SLOT. Within one time, hand the jobs to DIFFERENT workers
+  // (best location fit among those free at that time + with room + available). Only
+  // double-book a worker at a time when there are more jobs than free workers — and
+  // when we must, pick the worker it fits best (the clash panel then flags it).
+  const slots={}; jobs.forEach(j=>{ const t=j.time_slot||'~'; (slots[t]=slots[t]||[]).push(j); });
+  const times=Object.keys(slots).sort();   // earliest first
+  let placed=0, forced=0;
+
+  times.forEach(t=>{
+    // within a slot, place the hardest-to-fit (outliers) first so they get the best worker
+    const group=slots[t].slice().sort((a,b)=>{
+      const am=Math.min(...colWorkers.map(w=>fit(w,a))), bm=Math.min(...colWorkers.map(w=>fit(w,b)));
+      return bm-am; // larger min-fit (more remote) first
+    });
+    const usedThisSlot=new Set();   // workers already given a job at THIS time in this pass
+    group.forEach(j=>{
+      // prefer workers free at this time, with room, and allowed by availability
+      const freeFirst = colWorkers.filter(w=>room[w.id]>0 && !usedThisSlot.has(w.id) && !busyAt[w.id].has(t) && (t==='~'||!tooEarly(j,w)));
+      let cands = freeFirst;
+      // if everyone free is used up (more jobs than workers at this time), allow a double-book
+      if(!cands.length) cands = colWorkers.filter(w=>room[w.id]>0 && (t==='~'||!tooEarly(j,w)));
+      if(!cands.length) cands = colWorkers.filter(w=>room[w.id]>0); // last resort: ignore availability
+      if(!cands.length) return;     // nobody has room at all
+      const w = cands.slice().sort((a,b)=>fit(a,j)-fit(b,j))[0];
+      if(busyAt[w.id].has(t) || usedThisSlot.has(w.id)) forced++;   // this one is a forced double-book
+      assign[j.id]=w.id; room[w.id]--; busyAt[w.id].add(t); usedThisSlot.add(w.id); placed++;
+    });
   });
 
-  // anti-"lonely single": if a non-flex worker ended with exactly 1 NEW job and a
-  // nearby worker has room, leave it — a single is sometimes unavoidable; we only warn.
-  const singles=colWorkers.filter(w=>!isFlex(w)&&!isLast(w)&&dayJobs.filter(j=>assign[j.id]===w.id).length===1).length;
   routeInfo={}; // assignments changed — any old routes are stale
   renderBoard();
-  toast(`Auto-assigned ${jobs.length} job${jobs.length===1?'':'s'}${singles?` · ${singles} worker(s) have a single job`:''}`);
+  toast(`Auto-assigned ${placed} job${placed===1?'':'s'}${forced?` · ${forced} had no free worker at their time (see conflicts)`:' · no time conflicts'}`);
 }
 function tooEarly(j,w){ return beforeAvailable(j,w); }
 
