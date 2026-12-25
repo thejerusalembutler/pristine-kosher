@@ -296,6 +296,26 @@
   .hitem .ha b{color:var(--teal-dark)}
   .hcat{font-size:11px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);font-weight:700;margin:14px 0 6px}
   #helpEmpty{color:var(--muted);font-size:13.5px;padding:10px 2px}
+  /* --- Report / Ask box --- */
+  #helpReportBtn{border:1.5px solid var(--teal);background:var(--teal);color:#fff;border-radius:8px;padding:7px 11px;font-family:inherit;font-weight:700;font-size:13px;cursor:pointer}
+  #helpReportBtn:hover{background:var(--teal-dark)}
+  #reportScrim{position:fixed;inset:0;background:rgba(10,10,10,.5);z-index:70;display:none}
+  #reportBox{position:fixed;z-index:71;left:50%;top:50%;transform:translate(-50%,-50%);width:min(440px,92vw);background:var(--paper);border-radius:14px;box-shadow:0 20px 60px rgba(0,0,0,.3);display:none;flex-direction:column;max-height:88vh}
+  #reportBox.open,#reportScrim.open{display:flex}
+  #reportBox header{display:flex;align-items:center;gap:10px;padding:15px 17px;border-bottom:1px solid var(--line)}
+  #reportBox header .rt{font-weight:800;font-size:16px;flex:1}
+  #reportBox .rbody{padding:15px 17px;overflow-y:auto}
+  #reportBox .rseg{display:flex;gap:8px;margin-bottom:12px}
+  #reportBox .rseg button{flex:1;border:1.5px solid var(--line);background:var(--paper);border-radius:8px;padding:9px;font-family:inherit;font-weight:700;font-size:13.5px;cursor:pointer;color:var(--ink)}
+  #reportBox .rseg button.on{border-color:var(--teal);background:var(--mist);color:var(--teal-dark)}
+  #reportText{width:100%;box-sizing:border-box;min-height:120px;border:1.5px solid var(--line);border-radius:9px;padding:11px 12px;font-family:inherit;font-size:14px;resize:vertical}
+  #reportCtx{font-size:12px;color:var(--muted);margin-top:9px;line-height:1.5}
+  #reportBox footer{display:flex;gap:9px;justify-content:flex-end;padding:13px 17px;border-top:1px solid var(--line)}
+  #reportBox footer button{border-radius:8px;padding:9px 15px;font-family:inherit;font-weight:700;font-size:13.5px;cursor:pointer}
+  #reportCancel{border:1.5px solid var(--line);background:var(--paper);color:var(--ink)}
+  #reportSend{border:none;background:var(--teal);color:#fff}
+  #reportSend:disabled{opacity:.5;cursor:default}
+  #reportMsg{font-size:13px;padding:0 17px 14px;color:var(--teal-dark);font-weight:600}
 </style>
 </head>
 <body>
@@ -340,10 +360,29 @@
 <button id="helpFab" title="Help — how do I…?" aria-label="Help">?</button>
 <div id="helpScrim"></div>
 <aside id="helpPanel" aria-label="Help">
-  <header><span class="ht">Help — how do I…?</span><button id="helpClose" aria-label="Close">×</button></header>
+  <header><span class="ht">Help — how do I…?</span><button id="helpReportBtn" title="Report a bug or ask a question">🐞 Report / Ask</button><button id="helpClose" aria-label="Close">×</button></header>
   <input id="helpSearch" placeholder="Search — e.g. refund, reminder, area…" autocomplete="off">
   <div id="helpList"></div>
 </aside>
+<!-- Report a bug / ask a question. Anyone signed into the backend can file one;
+     it saves to bug_reports and pings the office. -->
+<div id="reportScrim"></div>
+<div id="reportBox" role="dialog" aria-label="Report or ask">
+  <header><span class="rt">Report a bug / ask a question</span><button id="reportClose" aria-label="Close" style="border:none;background:none;font-size:22px;cursor:pointer;color:var(--muted)">×</button></header>
+  <div class="rbody">
+    <div class="rseg" id="reportKind">
+      <button type="button" data-kind="bug" class="on">🐞 Something's broken</button>
+      <button type="button" data-kind="question">❓ I have a question</button>
+    </div>
+    <textarea id="reportText" placeholder="Describe what happened or what you'd like to know. The more detail, the faster it gets fixed."></textarea>
+    <div id="reportCtx"></div>
+  </div>
+  <div id="reportMsg"></div>
+  <footer>
+    <button id="reportCancel" type="button">Cancel</button>
+    <button id="reportSend" type="button">Send</button>
+  </footer>
+</div>
 <div class="scrim" id="scrim"></div>
 <div class="drawer" id="drawer"></div>
 
@@ -3534,7 +3573,58 @@ function wireHelp(){
   $('#helpScrim').addEventListener('click', closeHelp);
   $('#helpSearch').addEventListener('input', e=>drawHelp(e.target.value));
   $('#helpList').addEventListener('click', e=>{ const it=e.target.closest('.hitem'); if(it) it.classList.toggle('open'); });
-  document.addEventListener('keydown', e=>{ if(e.key==='Escape') closeHelp(); });
+  document.addEventListener('keydown', e=>{ if(e.key==='Escape'){ closeHelp(); closeReport(); } });
+  wireReport();
+}
+
+// ---- Report a bug / ask a question ----
+// Friendly name for whichever admin screen the user is on (the `tab` variable).
+const SCREEN_LABELS={today:'Today',open:'Jobs',review:'To Review',customers:'Customers',workers:'Workers',messages:'Messages',calls:'Calls',money:'Money',areas:'Areas',leads:'Leads',referrals:'Referrals'};
+let reportKind='bug';
+function openReport(){
+  reportKind='bug';
+  document.querySelectorAll('#reportKind button').forEach(b=>b.classList.toggle('on', b.dataset.kind==='bug'));
+  $('#reportText').value=''; $('#reportMsg').textContent=''; $('#reportSend').disabled=false; $('#reportSend').textContent='Send';
+  const where=SCREEN_LABELS[tab]||tab||'the app';
+  $('#reportCtx').innerHTML=`We'll automatically include: screen = <b>${esc(where)}</b>${staffEmail?` · you = <b>${esc(staffEmail)}</b>`:''}. No need to type those.`;
+  $('#reportScrim').classList.add('open'); $('#reportBox').classList.add('open');
+  setTimeout(()=>$('#reportText').focus(),50);
+}
+function closeReport(){ $('#reportScrim').classList.remove('open'); $('#reportBox').classList.remove('open'); }
+async function sendReport(){
+  const body=$('#reportText').value.trim();
+  if(!body){ $('#reportText').focus(); return; }
+  const btn=$('#reportSend'); btn.disabled=true; btn.textContent='Sending…'; $('#reportMsg').textContent='';
+  try{
+    const r=await fetch(`${SUPABASE_URL}/functions/v1/report-bug`,{
+      method:'POST', headers:H({'Content-Type':'application/json'}),
+      body:JSON.stringify({ body, kind:reportKind, screen:(SCREEN_LABELS[tab]||tab||''), page_url:location.href, user_agent:navigator.userAgent })
+    }).then(x=>x.json());
+    if(r&&r.ok){
+      $('#reportMsg').textContent='✓ Sent — thank you! The office has been notified.';
+      setTimeout(closeReport, 1400);
+    }else{
+      $('#reportMsg').style.color='#b91c1c';
+      $('#reportMsg').textContent='Could not send: '+((r&&r.error)||'please try again.');
+      btn.disabled=false; btn.textContent='Send';
+    }
+  }catch(e){
+    $('#reportMsg').style.color='#b91c1c';
+    $('#reportMsg').textContent='Could not send — check your connection and try again.';
+    btn.disabled=false; btn.textContent='Send';
+  }
+}
+function wireReport(){
+  $('#helpReportBtn').addEventListener('click', ()=>{ closeHelp(); openReport(); });
+  $('#reportClose').addEventListener('click', closeReport);
+  $('#reportCancel').addEventListener('click', closeReport);
+  $('#reportScrim').addEventListener('click', closeReport);
+  $('#reportSend').addEventListener('click', sendReport);
+  $('#reportKind').addEventListener('click', e=>{
+    const b=e.target.closest('button[data-kind]'); if(!b) return;
+    reportKind=b.dataset.kind;
+    document.querySelectorAll('#reportKind button').forEach(x=>x.classList.toggle('on', x===b));
+  });
 }
 wireHelp();
 
