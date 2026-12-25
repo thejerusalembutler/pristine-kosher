@@ -103,6 +103,20 @@
 
   .addbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
   .msg{padding:50px 24px;color:var(--muted);font-size:14px;text-align:center;width:100%}
+  /* Layer 4 nudge panel */
+  .nudge{flex:none;background:#fff8ee;border-top:2px solid var(--orange);padding:12px 24px;max-height:30vh;overflow:auto}
+  @media (prefers-color-scheme: dark){ .nudge{background:#2a1c08} }
+  .nudge.hidden{display:none}
+  .nudgehead{display:flex;align-items:center;gap:12px;font-weight:800;font-size:14px;margin-bottom:8px}
+  .nudgehead .btn{margin-left:auto;padding:7px 14px;font-size:13px}
+  .nudgex{background:none;border:none;color:var(--muted);cursor:pointer;font-size:16px}
+  .nudgerows{display:flex;flex-direction:column;gap:6px}
+  .nudgerow{display:flex;align-items:center;gap:10px;font-size:13px;background:var(--card);border:1px solid var(--line);border-radius:9px;padding:7px 11px;cursor:pointer}
+  .nudgerow input{width:16px;height:16px;flex:none}
+  .nudgerow .nn{font-weight:700;min-width:130px}
+  .nudgerow .nt{font-weight:600;min-width:150px}
+  .nudgerow .nw{color:var(--muted);font-size:12px}
+
   .toast{position:fixed;bottom:22px;left:50%;transform:translateX(-50%);background:var(--ink);color:#fff;padding:11px 20px;border-radius:99px;font-size:13.5px;font-weight:600;box-shadow:0 8px 30px rgba(0,0,0,.3);z-index:60;opacity:0;transition:opacity .25s,transform .25s;pointer-events:none}
   .toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
 </style>
@@ -149,6 +163,8 @@
 </div>
 
 <div class="board" id="board"><div class="msg">Pick a date to load the day's jobs.</div></div>
+
+<div class="nudge hidden" id="nudgePanel"></div>
 
 <div class="modal hidden" id="limModal">
   <div class="sheet">
@@ -230,7 +246,7 @@ async function boot(){
 async function loadDay(){
   const date=$('#date').value;
   $('#board').innerHTML='<div class="msg">Loading the day\u2019s jobs…</div>';
-  const cols='id,job_number,customer_name,address,city,state,area_id,market,service_area,time_slot,assigned_worker_id,base,size,estimate,adjustment,lat,lng,status';
+  const cols='id,job_number,customer_name,phone,address,city,state,area_id,market,service_area,time_slot,assigned_worker_id,base,size,estimate,adjustment,lat,lng,status';
   dayJobs=await get(`bookings?select=${cols}&service_date=eq.${date}&status=neq.declined&order=time_slot.asc`);
 
   // baseline + working assignment from the DB
@@ -559,7 +575,80 @@ async function optimizeRoutes(){
   }
   btn.disabled=false; btn.textContent='🚗 Optimize routes';
   renderBoard();
+  renderNudges();
   toast('Routes optimized ✓');
+}
+
+// ================= Layer 4: time-slot nudges =================
+// After routes are optimized, flag stops whose promised time is OUT OF ORDER with
+// the route sequence, where a ±1-hour shift would let the worker visit in time order.
+// Explainable, not a black box: the suggestion shows the worker's route order vs times.
+function toMin(t){ if(!t) return null; const [h,m]=String(t).slice(0,5).split(':').map(Number); return h*60+m; }
+function toHHMM(min){ const h=Math.floor(min/60), m=min%60; return `${String(h).padStart(2,'0')}:${String(m).padStart(2,'0')}`; }
+
+function nudgeSuggestions(){
+  const out=[];
+  colWorkers.forEach(w=>{
+    const ri=routeInfo[w.id]; if(!ri) return;
+    // the route sequence, with each stop's job + promised time (skip stops with no time)
+    const seq=ri.order.map(id=>dayJobs.find(j=>j.id===id)).filter(j=>j&&j.time_slot);
+    for(let i=1;i<seq.length;i++){
+      const prev=seq[i-1], cur=seq[i];
+      const pt=toMin(prev.time_slot), ct=toMin(cur.time_slot);
+      if(pt==null||ct==null) continue;
+      // route visits prev then cur, but cur is promised EARLIER than prev -> out of order.
+      // Suggest nudging cur LATER (by up to 60 min) so it sits after prev in time.
+      if(ct < pt){
+        const want = Math.min(pt + 15, ct + 60);      // just past prev, at most +1h
+        if(want > ct){
+          out.push({ worker:w, job:cur, from:cur.time_slot.slice(0,5), to:toHHMM(want),
+            why:`${w.name} reaches ${cur.customer_name||'this stop'} after ${fmt12(prev.time_slot)}, but it's promised for ${fmt12(cur.time_slot)}` });
+        }
+      }
+    }
+  });
+  return out;
+}
+
+function renderNudges(){
+  const sug=nudgeSuggestions();
+  const panel=$('#nudgePanel');
+  if(!sug.length){ panel.classList.add('hidden'); panel.innerHTML=''; return; }
+  panel.classList.remove('hidden');
+  panel.innerHTML = `<div class="nudgehead">🕒 ${sug.length} time nudge${sug.length===1?'':'s'} could tighten the routes
+      <button class="btn" id="nudgeSend">Send flexibility texts</button>
+      <button class="nudgex" id="nudgeClose" title="Dismiss">✕</button></div>
+    <div class="nudgerows">${sug.map((s,i)=>`
+      <label class="nudgerow">
+        <input type="checkbox" class="nudgechk" data-i="${i}" ${s.job.phone?'checked':''} ${s.job.phone?'':'disabled'}>
+        <span class="nn">${esc(s.job.customer_name||'Customer')}</span>
+        <span class="nt">${esc(fmt12(s.from+':00'))} → <b>${esc(fmt12(s.to+':00'))}</b></span>
+        <span class="nw">${esc(s.why)}${s.job.phone?'':' · no phone on file'}</span>
+      </label>`).join('')}</div>`;
+  // stash current suggestions for the send handler
+  panel._sug=sug;
+}
+
+async function sendNudgeTexts(){
+  const panel=$('#nudgePanel'), sug=panel._sug||[];
+  const picks=[...panel.querySelectorAll('.nudgechk:checked')].map(c=>sug[+c.dataset.i]).filter(Boolean);
+  if(!picks.length){ toast('Tick at least one customer'); return; }
+  if(!confirm(`Text ${picks.length} customer${picks.length===1?'':'s'} asking about moving their time? Replies come to your Messages inbox.`)) return;
+  const btn=$('#nudgeSend'); btn.disabled=true; btn.textContent='Sending…';
+  const staff=(window.PKAuth&&PKAuth.email&&PKAuth.email())||'office';
+  let ok=0, fail=0;
+  for(const s of picks){
+    const msg=`Hi${s.job.customer_name?' '+s.job.customer_name.split(' ')[0]:''}, this is Pristine Kosher about your kashering appointment. `
+      +`Would you have any flexibility moving it to around ${fmt12(s.to+':00')}? It would help us plan the day. Either way is fine — just let us know. Thank you!`;
+    try{
+      const r=await fetch(`${SUPABASE_URL}/functions/v1/send-sms`,{method:'POST',headers:H({'Content-Type':'application/json'}),
+        body:JSON.stringify({action:'send', phone:s.job.phone, message:msg, name:s.job.customer_name, staff})});
+      const d=await r.json().catch(()=>({})); if(r.ok&&d.ok) ok++; else fail++;
+    }catch(_){ fail++; }
+    await new Promise(res=>setTimeout(res,150));
+  }
+  btn.disabled=false; btn.textContent='Send flexibility texts';
+  toast(fail?`Texted ${ok}, ${fail} failed`:`✓ Texted ${ok} customer${ok===1?'':'s'} — watch Messages for replies`);
 }
 
 // ---------- worker limits editor (Layer 2) ----------
@@ -606,6 +695,12 @@ $('#confirmBtn').addEventListener('click', confirmAssignments);
 $('#geoBtn').addEventListener('click', geocodeWorkers);
 $('#autoBtn').addEventListener('click', autoAssign);
 $('#optBtn').addEventListener('click', optimizeRoutes);
+
+// nudge panel (re-rendered, so delegate)
+$('#nudgePanel').addEventListener('click', e=>{
+  if(e.target.id==='nudgeSend'){ sendNudgeTexts(); }
+  else if(e.target.id==='nudgeClose'){ $('#nudgePanel').classList.add('hidden'); }
+});
 
 $('#board').addEventListener('click', e=>{
   const rm=e.target.closest('[data-removecol]'); if(rm){ removeColumn(rm.dataset.removecol); return; }
