@@ -123,6 +123,30 @@
   .nudgerow .nt{font-weight:600;min-width:150px}
   .nudgerow .nw{color:var(--muted);font-size:12px}
 
+  /* Board / Map view toggle */
+  .viewtabs{display:flex;background:var(--mist);border:1.5px solid var(--line);border-radius:10px;padding:3px;gap:3px}
+  .vtab{font-family:inherit;font-weight:700;font-size:13.5px;border:none;background:transparent;color:var(--muted);border-radius:7px;padding:7px 15px;cursor:pointer}
+  .vtab.on{background:var(--teal);color:#fff}
+
+  /* Map view */
+  .mapview{flex:1;display:flex;flex-direction:column;min-height:0}
+  .mapview.hidden{display:none}
+  .mapbar{display:flex;align-items:center;gap:12px;padding:12px 24px;background:var(--paper);border-bottom:1px solid var(--line);flex:none}
+  .mapbar label{font-size:12px;color:var(--muted);font-weight:600}
+  .mapbar select{font-family:inherit;font-size:14px;padding:8px 12px;border:1.5px solid var(--line);border-radius:9px;background:var(--card);color:inherit}
+  .mapsummary{margin-left:auto;font-size:13px;color:var(--muted)}
+  .mapsummary b{color:var(--ink)}
+  .mapsplit{flex:1;display:grid;grid-template-columns:320px 1fr;min-height:0}
+  .mapstops{overflow-y:auto;border-right:1px solid var(--line);background:var(--paper)}
+  .mstop{display:flex;gap:12px;padding:13px 18px;border-bottom:1px solid var(--line)}
+  .mstop .num{width:26px;height:26px;flex:none;border-radius:50%;background:var(--teal);color:#fff;font-weight:800;font-size:13px;display:grid;place-items:center}
+  .mstop .info{flex:1;min-width:0}
+  .mstop .n{font-weight:700;font-size:14px}
+  .mstop .m{font-size:12.5px;color:var(--muted)}
+  .mstop .leg{font-size:11.5px;color:var(--teal-dark);margin-top:3px;font-weight:600}
+  #map{width:100%;height:100%;min-height:300px}
+  @media(max-width:760px){ .mapsplit{grid-template-columns:1fr;grid-template-rows:auto 1fr} .mapstops{max-height:35vh;border-right:none;border-bottom:1px solid var(--line)} }
+
   .toast{position:fixed;bottom:22px;left:50%;transform:translateX(-50%);background:var(--ink);color:#fff;padding:11px 20px;border-radius:99px;font-size:13.5px;font-weight:600;box-shadow:0 8px 30px rgba(0,0,0,.3);z-index:60;opacity:0;transition:opacity .25s,transform .25s;pointer-events:none}
   .toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
 </style>
@@ -139,6 +163,11 @@
 </div>
 
 <div class="controls">
+  <div class="viewtabs">
+    <button class="vtab on" id="tabBoard" data-view="board">Board</button>
+    <button class="vtab" id="tabMap" data-view="map">🗺 Map</button>
+  </div>
+  <div class="sep"></div>
   <label>Date</label>
   <input type="date" id="date">
 
@@ -169,6 +198,18 @@
 </div>
 
 <div class="board" id="board"><div class="msg">Pick a date to load the day's jobs.</div></div>
+
+<div class="mapview hidden" id="mapView">
+  <div class="mapbar">
+    <label>Show route for</label>
+    <select id="mapWorker"></select>
+    <span class="mapsummary" id="mapSummary"></span>
+  </div>
+  <div class="mapsplit">
+    <div class="mapstops" id="mapStops"><div class="msg">Pick a worker to see their route.</div></div>
+    <div id="map"></div>
+  </div>
+</div>
 
 <div class="nudge hidden" id="nudgePanel"></div>
 
@@ -214,6 +255,9 @@ let baseline={};                // jobId -> workerId as loaded from DB (to compu
 let activeAreas=new Set();      // area keys currently ticked in the location filter
 let routeInfo={};               // workerId -> {order:[jobId...], legMin:{jobId:min}, totalMin, totalMi}
 let mapsReady=false;
+let view='board';               // 'board' | 'map'
+let gmap=null, gRenderer=null, gService=null;   // the map objects (built on first use)
+let mapWorkerId='';             // which worker the map is showing
 
 const UNKNOWN='__unknown__';
 // Google Maps callback — the script loads async; mark ready when it arrives.
@@ -589,6 +633,72 @@ async function optimizeRoutes(){
   toast('Routes optimized ✓');
 }
 
+// ================= Map view: one worker's route with per-leg drive times =================
+function switchView(v){
+  view=v;
+  $('#tabBoard').classList.toggle('on', v==='board');
+  $('#tabMap').classList.toggle('on', v==='map');
+  $('#board').style.display = (v==='board') ? 'flex' : 'none';
+  $('#mapView').classList.toggle('hidden', v!=='map');
+  if(v==='map'){ fillMapWorkerPicker(); ensureMap(); drawWorkerRoute(mapWorkerId||(colWorkers[0]&&colWorkers[0].id)||''); }
+}
+
+function fillMapWorkerPicker(){
+  const sel=$('#mapWorker');
+  sel.innerHTML = colWorkers.length
+    ? colWorkers.map(w=>`<option value="${w.id}">${esc(w.name)} (${totalAssigned(w.id)} job${totalAssigned(w.id)===1?'':'s'})</option>`).join('')
+    : '<option value="">No workers added yet</option>';
+  if(mapWorkerId && colWorkers.some(w=>w.id===mapWorkerId)) sel.value=mapWorkerId;
+  else mapWorkerId = sel.value;
+}
+
+function ensureMap(){
+  if(gmap || !mapsReady) return;
+  gmap=new google.maps.Map($('#map'),{center:{lat:41.11,lng:-74.07},zoom:11,mapTypeControl:false,streetViewControl:false});
+  gService=new google.maps.DirectionsService();
+  gRenderer=new google.maps.DirectionsRenderer({map:gmap, polylineOptions:{strokeColor:'#20A59F',strokeWeight:5}});
+}
+
+async function drawWorkerRoute(wid){
+  mapWorkerId=wid;
+  const stopsEl=$('#mapStops'), sumEl=$('#mapSummary');
+  if(!mapsReady){ stopsEl.innerHTML='<div class="msg">Map still loading — one moment…</div>'; return; }
+  ensureMap();
+  const w=colWorkers.find(x=>x.id===wid);
+  if(!w){ stopsEl.innerHTML='<div class="msg">Add a worker on the Board tab first.</div>'; sumEl.textContent=''; if(gRenderer) gRenderer.set('directions',null); return; }
+  const jobs=dayJobs.filter(j=>assign[j.id]===wid && jobPt(j));
+  if(!jobs.length){ stopsEl.innerHTML=`<div class="msg">${esc(w.name)} has no map-pinned jobs yet.</div>`; sumEl.textContent=''; if(gRenderer) gRenderer.set('directions',null); return; }
+
+  stopsEl.innerHTML='<div class="msg">Building route…</div>';
+  const home=workerPt(w)||jobPt(jobs[0]);
+  const waypoints=jobs.map(j=>({location:jobPt(j),stopover:true}));
+  try{
+    const res=await new Promise((resolve,reject)=>{
+      gService.route({origin:home,destination:home,waypoints,optimizeWaypoints:true,travelMode:google.maps.TravelMode.DRIVING},
+        (r,s)=>s==='OK'?resolve(r):reject(s));
+    });
+    gRenderer.setDirections(res);
+    const route=res.routes[0], order=route.waypoint_order;
+    const legMin={}; let totMin=0, totMi=0;
+    order.forEach((jobIdx,i)=>{ legMin[jobs[jobIdx].id]=Math.round(route.legs[i].duration.value/60); });
+    route.legs.forEach(l=>{ totMin+=l.duration.value/60; totMi+=l.distance.value/1609; });
+    // cache so the board shows the same order/times
+    routeInfo[wid]={ order:order.map(i=>jobs[i].id), legMin, totalMin:Math.round(totMin), totalMi:Math.round(totMi*10)/10 };
+    // render the stop list in optimized order
+    const ordered=order.map(i=>jobs[i]);
+    stopsEl.innerHTML = ordered.map((j,i)=>`
+      <div class="mstop">
+        <div class="num">${i+1}</div>
+        <div class="info">
+          <div class="n">${esc(j.customer_name||'Job')}${j.time_slot?` · ${esc(fmt12(j.time_slot))}`:''}</div>
+          <div class="m">${esc([j.address,j.city].filter(Boolean).join(', '))}</div>
+          <div class="leg">🚗 ${i===0?`${legMin[j.id]} min from ${esc(w.name)}'s home`:`${legMin[j.id]} min from previous stop`}</div>
+        </div>
+      </div>`).join('');
+    sumEl.innerHTML=`<b>${ordered.length}</b> stops · <b>${Math.round(totMin)} min</b> driving · <b>${(Math.round(totMi*10)/10)} mi</b> round trip`;
+  }catch(s){ stopsEl.innerHTML=`<div class="msg">Couldn't build the route (${esc(String(s))}).</div>`; sumEl.textContent=''; }
+}
+
 // ================= Layer 4: time-slot nudges =================
 // After routes are optimized, flag stops whose promised time is OUT OF ORDER with
 // the route sequence, where a ±1-hour shift would let the worker visit in time order.
@@ -705,6 +815,11 @@ $('#confirmBtn').addEventListener('click', confirmAssignments);
 $('#geoBtn').addEventListener('click', geocodeWorkers);
 $('#autoBtn').addEventListener('click', autoAssign);
 $('#optBtn').addEventListener('click', optimizeRoutes);
+
+// view toggle + map worker picker
+$('#tabBoard').addEventListener('click', ()=>switchView('board'));
+$('#tabMap').addEventListener('click', ()=>switchView('map'));
+$('#mapWorker').addEventListener('change', e=>drawWorkerRoute(e.target.value));
 
 // nudge panel (re-rendered, so delegate)
 $('#nudgePanel').addEventListener('click', e=>{
