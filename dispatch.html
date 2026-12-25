@@ -109,6 +109,19 @@
 
   .addbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
   .msg{padding:50px 24px;color:var(--muted);font-size:14px;text-align:center;width:100%}
+  /* time-clash panel */
+  .clash{flex:none;background:#fdecec;border-top:2px solid var(--red);padding:12px 24px;max-height:32vh;overflow:auto}
+  @media (prefers-color-scheme: dark){ .clash{background:#2a1212} }
+  .clash.hidden{display:none}
+  .clashhead{font-weight:800;font-size:14px;color:var(--red);margin-bottom:10px}
+  .clashblock{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin-bottom:8px}
+  .clashtitle{font-size:13.5px;margin-bottom:7px}
+  .clashjobs{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:9px}
+  .cj{font-size:12px;font-weight:600;background:var(--mist);border:1px solid var(--line);border-radius:99px;padding:2px 9px}
+  .cj.best{background:var(--teal-soft);border-color:var(--teal);color:var(--teal-dark);font-weight:800}
+  .cj.asked{opacity:.55;text-decoration:line-through}
+  .clashblock .btn{padding:7px 14px;font-size:13px}
+
   /* Layer 4 nudge panel */
   .nudge{flex:none;background:#fff8ee;border-top:2px solid var(--orange);padding:12px 24px;max-height:30vh;overflow:auto}
   @media (prefers-color-scheme: dark){ .nudge{background:#2a1c08} }
@@ -210,6 +223,8 @@
     <div id="map"></div>
   </div>
 </div>
+
+<div class="clash hidden" id="clashPanel"></div>
 
 <div class="nudge hidden" id="nudgePanel"></div>
 
@@ -416,10 +431,11 @@ function unassignedColumn(){
 
 function renderBoard(){
   const vis=visibleJobs();
-  if(!dayJobs.length){ $('#board').innerHTML='<div class="msg">No jobs for this date.</div>'; updateSummary(); return; }
+  if(!dayJobs.length){ $('#board').innerHTML='<div class="msg">No jobs for this date.</div>'; updateSummary(); if($('#clashPanel'))renderClashes(); return; }
   $('#board').innerHTML = unassignedColumn() + colWorkers.map(column).join('');
   wireDrag();
   updateSummary();
+  if($('#clashPanel')) renderClashes();
 }
 
 function updateSummary(){
@@ -771,6 +787,88 @@ async function sendNudgeTexts(){
   toast(fail?`Texted ${ok}, ${fail} failed`:`✓ Texted ${ok} customer${ok===1?'':'s'} — watch Messages for replies`);
 }
 
+// ================= Time-clash resolver =================
+// When a worker has 2+ jobs at the SAME time, that worker can't be in two places.
+// We rank the clashing jobs by which is cheapest to move (route fit if routes were
+// optimized, else distance from the worker's cluster), recommend the best one to
+// ask first, and let you text them — ONE at a time, never automatically.
+const askedForFlex=new Set();   // job ids we've already texted about flexibility (this session)
+
+// how "costly" it is to keep job j where it is for worker w — higher = better to move it
+function moveScore(w, j, clashJobs){
+  const ri=routeInfo[w.id];
+  if(ri){
+    // route fit: a job LATER in the optimized order is easier to push to a later hour
+    const pos=ri.order.indexOf(j.id);
+    return pos>=0 ? pos : 0;
+  }
+  // no route yet: distance from the centroid of the worker's OTHER jobs that day
+  const others=dayJobs.filter(x=>assign[x.id]===w.id && x.id!==j.id).map(jobPt).filter(Boolean);
+  const p=jobPt(j);
+  if(!p||!others.length) return 0;
+  const c={lat:others.reduce((s,x)=>s+x.lat,0)/others.length, lng:others.reduce((s,x)=>s+x.lng,0)/others.length};
+  return miBetween(p,c);
+}
+
+// Returns [{worker, time, jobs:[ranked best-to-move first]}]
+function timeClashes(){
+  const out=[];
+  colWorkers.forEach(w=>{
+    const jobs=dayJobs.filter(j=>assign[j.id]===w.id && j.time_slot);
+    const byTime={};
+    jobs.forEach(j=>{ (byTime[j.time_slot]=byTime[j.time_slot]||[]).push(j); });
+    Object.keys(byTime).forEach(t=>{
+      const group=byTime[t];
+      if(group.length>=2){
+        const ranked=group.slice().sort((a,b)=>moveScore(w,b,group)-moveScore(w,a,group));
+        out.push({ worker:w, time:t, jobs:ranked });
+      }
+    });
+  });
+  return out;
+}
+
+function renderClashes(){
+  const clashes=timeClashes();
+  const panel=$('#clashPanel');
+  if(!clashes.length){ panel.classList.add('hidden'); panel.innerHTML=''; return; }
+  panel.classList.remove('hidden');
+  panel.innerHTML = `<div class="clashhead">⚠ ${clashes.length} time conflict${clashes.length===1?'':'s'} — a worker is double-booked</div>
+    ${clashes.map((c,ci)=>{
+      const best=c.jobs.find(j=>!askedForFlex.has(j.id)) || c.jobs[0];
+      return `<div class="clashblock">
+        <div class="clashtitle">${esc(c.worker.name)} has <b>${c.jobs.length} jobs at ${esc(fmt12(c.time))}</b> — best to move first: <b>${esc(best.customer_name||'—')}</b></div>
+        <div class="clashjobs">${c.jobs.map((j,ji)=>`
+          <span class="cj ${askedForFlex.has(j.id)?'asked':''} ${j.id===best.id?'best':''}">
+            ${ji===0?'📍':''}${esc(j.customer_name||'Job')}${askedForFlex.has(j.id)?' ✓asked':''}
+          </span>`).join('')}</div>
+        <button class="btn" data-flex-job="${esc(best.id)}" ${best.phone?'':'disabled'}>
+          ${best.phone?`📲 Text ${esc((best.customer_name||'').split(' ')[0]||'customer')} about flexibility`:'No phone on file'}
+        </button>
+      </div>`;
+    }).join('')}`;
+  panel._clashes=clashes;
+}
+
+async function textFlex(jobId){
+  const job=dayJobs.find(j=>j.id===jobId); if(!job||!job.phone) return;
+  const d=$('#date').value;
+  const dateLabel=d?new Date(d+'T00:00').toLocaleDateString('en-US',{weekday:'long',month:'long',day:'numeric'}):'your appointment day';
+  const first=(job.customer_name||'').split(' ')[0];
+  const msg=`Hi${first?' '+first:''}, it's Pristine Kosher about your kashering on ${dateLabel}. `
+    +`We're finalizing the day's schedule — would you have any flexibility on your time, even an hour earlier or later? `
+    +`If your current time is best, no problem at all. Thank you!`;
+  if(!confirm(`Text ${job.customer_name||'this customer'} about moving their time?\n\nReplies come to your Messages inbox.`)) return;
+  const staff=(window.PKAuth&&PKAuth.email&&PKAuth.email())||'office';
+  try{
+    const r=await fetch(`${SUPABASE_URL}/functions/v1/send-sms`,{method:'POST',headers:H({'Content-Type':'application/json'}),
+      body:JSON.stringify({action:'send', phone:job.phone, message:msg, name:job.customer_name, staff})});
+    const res=await r.json().catch(()=>({}));
+    if(r.ok&&res.ok){ askedForFlex.add(jobId); toast(`✓ Texted ${job.customer_name||'customer'} — watch Messages`); renderClashes(); }
+    else toast('Text failed — try again');
+  }catch(_){ toast('Text failed — try again'); }
+}
+
 // ---------- worker limits editor (Layer 2) ----------
 // These are SAVED DEFAULTS on the worker, so they write to the DB immediately
 // (they're settings, not day assignments, and don't go through Confirm).
@@ -825,6 +923,10 @@ $('#mapWorker').addEventListener('change', e=>drawWorkerRoute(e.target.value));
 $('#nudgePanel').addEventListener('click', e=>{
   if(e.target.id==='nudgeSend'){ sendNudgeTexts(); }
   else if(e.target.id==='nudgeClose'){ $('#nudgePanel').classList.add('hidden'); }
+});
+// clash panel (re-rendered, so delegate)
+$('#clashPanel').addEventListener('click', e=>{
+  const b=e.target.closest('[data-flex-job]'); if(b) textFlex(b.dataset.flexJob);
 });
 
 $('#board').addEventListener('click', e=>{
