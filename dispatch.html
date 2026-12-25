@@ -78,6 +78,9 @@
   .jobcard .ja{font-size:12px;color:var(--muted);line-height:1.35}
   .jobcard .jtag{display:inline-block;font-size:11px;font-weight:700;background:var(--mist);border:1px solid var(--line);border-radius:99px;padding:1px 8px;margin-top:5px;color:var(--muted)}
   .jobcard .warn{color:var(--orange)}
+  .jobcard.locked{border-color:var(--teal);background:var(--teal-soft);cursor:default}
+  .jobcard .lockbtn{float:right;background:none;border:none;cursor:pointer;font-size:14px;line-height:1;padding:0 0 0 6px;opacity:.6}
+  .jobcard .lockbtn:hover,.jobcard .lockbtn.on{opacity:1}
   .jobcard .stopnum{display:inline-grid;place-items:center;width:18px;height:18px;border-radius:50%;background:var(--teal);color:#fff;font-size:11px;font-weight:800;margin-right:6px;vertical-align:middle}
   .jobcard .leg{font-size:11px;color:var(--teal-dark);margin-top:6px;font-weight:600}
   .routeline{margin-top:7px;font-size:11.5px;font-weight:700;color:var(--teal-dark)}
@@ -201,8 +204,9 @@
 
   <div class="sep"></div>
   <button class="btn ghost" id="geoBtn" title="One-time: put each worker on the map from their home address">📍 Geocode workers</button>
-  <button class="btn ghost" id="autoBtn" title="Split the unassigned jobs in view across these workers">✨ Auto-assign</button>
+  <button class="btn ghost" id="autoBtn" title="Build each worker a clean route from the unassigned jobs — never conflicts, locked jobs stay put">✨ Auto-assign</button>
   <button class="btn ghost" id="optBtn" title="Compute each worker's best driving order">🚗 Optimize routes</button>
+  <button class="btn ghost" id="clearBtn" title="Move all jobs back to Unassigned (keeps locked jobs)">↩ Clear all</button>
 
   <div class="sep"></div>
   <button class="btn" id="confirmBtn" disabled>Confirm assignments</button>
@@ -270,6 +274,7 @@ let baseline={};                // jobId -> workerId as loaded from DB (to compu
 let activeAreas=new Set();      // area keys currently ticked in the location filter
 let routeInfo={};               // workerId -> {order:[jobId...], legMin:{jobId:min}, totalMin, totalMi}
 let mapsReady=false;
+let lockedJobs=new Set();        // jobIds the user pinned — Auto-assign & Clear never move them
 let view='board';               // 'board' | 'map'
 let gmap=null, gRenderer=null, gService=null;   // the map objects (built on first use)
 let mapWorkerId='';             // which worker the map is showing
@@ -315,7 +320,7 @@ async function loadDay(){
   dayJobs=await get(`bookings?select=${cols}&service_date=eq.${date}&status=neq.declined&order=time_slot.asc`);
 
   // baseline + working assignment from the DB
-  assign={}; baseline={};
+  assign={}; baseline={}; lockedJobs=new Set();
   const colSet=new Map();     // worker id -> worker obj (auto-add workers that already have jobs)
   dayJobs.forEach(j=>{
     const wid=j.assigned_worker_id||'';
@@ -369,8 +374,11 @@ function jobCard(j,worker,stopNum,legMin){
   const early=worker && beforeAvailable(j,worker);
   const num=stopNum?`<span class="stopnum">${stopNum}</span>`:'';
   const leg=(legMin!=null)?`<div class="leg">🚗 ${legMin} min from previous stop</div>`:'';
-  return `<div class="jobcard" draggable="true" data-job="${esc(j.id)}">
-    <div class="jt">${num}${j.time_slot?esc(fmt12(j.time_slot)):'No time'}</div>
+  const isLocked=lockedJobs.has(j.id);
+  // lock toggle only shows on an ASSIGNED job (worker column), not the Unassigned pile
+  const lockBtn = worker ? `<button class="lockbtn ${isLocked?'on':''}" data-lock="${esc(j.id)}" title="${isLocked?'Locked — Auto-assign won\\'t move this':'Lock this job to this worker'}">${isLocked?'🔒':'🔓'}</button>` : '';
+  return `<div class="jobcard${isLocked?' locked':''}" draggable="${isLocked?'false':'true'}" data-job="${esc(j.id)}">
+    <div class="jt">${num}${j.time_slot?esc(fmt12(j.time_slot)):'No time'}${lockBtn}</div>
     <div class="jn">${j.job_number?`#${esc(j.job_number)} `:''}${esc(j.customer_name||'Job')}</div>
     <div class="ja">${esc(addr||bucket)}</div>
     <div><span class="jtag">${esc(bucket)}</span>${price?` <span class="jtag">${esc(price)}</span>`:''}${noGeo?` <span class="jtag warn">no map pin</span>`:''}${early?` <span class="jtag warn">⚠ before ${esc(fmt12(worker.available_from))}</span>`:''}</div>
@@ -495,8 +503,9 @@ function addColumn(wid){
   toast(`Added ${wk.name}`);
 }
 function removeColumn(wid){
-  // jobs assigned to that worker go back to Unassigned (draft only, not saved yet)
-  Object.keys(assign).forEach(id=>{ if(assign[id]===wid) assign[id]=''; });
+  // jobs assigned to that worker go back to Unassigned (draft only, not saved yet);
+  // a locked job here gets unlocked, since its worker is being removed.
+  Object.keys(assign).forEach(id=>{ if(assign[id]===wid){ assign[id]=''; lockedJobs.delete(id); } });
   colWorkers=colWorkers.filter(w=>w.id!==wid); renderWorkerPicker(); renderBoard();
 }
 
@@ -561,76 +570,106 @@ async function geocodeWorkers(){
   toast(`Mapped ${done} worker${done===1?'':'s'}${fail?`, ${fail} failed`:''}`);
 }
 
-// ----- auto-assign: split the UNASSIGNED, VISIBLE jobs across the columns -----
-// Greedy + capacity aware: area workers get their home cluster, flex workers mop up
-// the far outliers, nobody respects a cap they can't. Pure in-memory (draft) — Confirm saves.
+// ----- auto-assign: build each worker a clean, non-overlapping, fluid route -----
+// RULES (Noam): never create a time conflict. Each job blocks a full hour. Each worker
+// gets a CHAIN of nearby jobs (each stop close to the next), one per hour, back to back.
+// Any job that can't be placed cleanly stays in Unassigned. Overflow is expected and fine.
+const JOB_MINUTES=60;   // each job blocks the worker for one hour
+
 function autoAssign(){
   if(!colWorkers.length){ toast('Add the workers for this run first'); return; }
-  // candidate jobs: visible + currently unassigned
-  const jobs=visibleJobs().filter(j=>!assign[j.id]);
-  if(!jobs.length){ toast('No unassigned jobs in this view to split'); return; }
+  // candidate jobs: visible + currently unassigned, that HAVE a time slot
+  const pool=visibleJobs().filter(j=>!assign[j.id]);
+  const withTime=pool.filter(j=>j.time_slot);
+  if(!withTime.length){ toast(pool.length?'These jobs have no time slot — give them a time first':'No unassigned jobs in this view'); return; }
 
-  // remaining capacity per worker (counting what they ALREADY hold for the whole day)
+  const isFlex=w=>!!w.is_flex, isLast=w=>!!w.last_resort;
+  const minOf=t=>toMin(t);   // "HH:MM" -> minutes
+
+  // remaining capacity per worker (counts what they already hold for the whole day)
   const room={}; colWorkers.forEach(w=>{
     room[w.id] = (w.max_jobs_per_day!=null) ? Math.max(0, w.max_jobs_per_day - totalAssigned(w.id)) : Infinity;
   });
-  // anchor point per worker: their home, else the centroid of what they already hold
-  const anchor={}; colWorkers.forEach(w=>{
-    let p=workerPt(w);
-    if(!p){ const held=dayJobs.filter(j=>assign[j.id]===w.id).map(jobPt).filter(Boolean);
-      if(held.length){ p={lat:held.reduce((s,x)=>s+x.lat,0)/held.length, lng:held.reduce((s,x)=>s+x.lng,0)/held.length}; } }
-    anchor[w.id]=p;
+
+  // For each worker: the busy intervals [startMin, startMin+60) they ALREADY have,
+  // and the point/time of their LAST stop (to grow a fluid chain from).
+  const busy={};   // wid -> [{s,e}]
+  colWorkers.forEach(w=>{
+    busy[w.id] = dayJobs.filter(j=>assign[j.id]===w.id && j.time_slot)
+      .map(j=>({s:minOf(j.time_slot), e:minOf(j.time_slot)+JOB_MINUTES}));
   });
+  const overlaps=(wid,startMin)=> busy[wid].some(b=> startMin < b.e && (startMin+JOB_MINUTES) > b.s);
 
-  const isFlex=w=>!!w.is_flex, isLast=w=>!!w.last_resort;
+  // Can worker w take job j at j's promised time? (room, no overlap, past available_from)
+  function canTake(w,j){
+    if(room[w.id]<=0) return false;
+    const start=minOf(j.time_slot);
+    if(start==null) return false;
+    if(overlaps(w.id,start)) return false;                 // never create a conflict
+    if(w.available_from && start < minOf(w.available_from)) return false;  // respect availability
+    return true;
+  }
 
-  // Track which times each worker is already taken (from jobs they ALREADY hold),
-  // so we never put two jobs on one worker at the same time unless unavoidable.
-  const busyAt={}; colWorkers.forEach(w=>{ busyAt[w.id]=new Set(
-    dayJobs.filter(j=>assign[j.id]===w.id && j.time_slot).map(j=>j.time_slot)
-  ); });
+  // the "reach" point for a worker: their last-assigned job's location, else home
+  function reachPoint(w){
+    const theirs=dayJobs.filter(j=>assign[j.id]===w.id && jobPt(j) && j.time_slot)
+      .sort((a,b)=>minOf(b.time_slot)-minOf(a.time_slot));   // latest first
+    return (theirs[0]&&jobPt(theirs[0])) || workerPt(w) || null;
+  }
 
-  // location score for a job on a worker (lower = better fit)
-  const fit=(w,j)=>{
-    const p=jobPt(j);
-    const d = p && anchor[w.id] ? miBetween(p,anchor[w.id]) : (p?50:10);
-    return d + (isFlex(w)?8:0) + (isLast(w)?1000:0);
-  };
+  // Greedy chain growth: repeatedly pick the (worker, job) pair where the job is the
+  // nearest unplaced job to that worker's current reach point and fits cleanly. This
+  // builds fluid routes (each stop close to the last) and never double-books.
+  let placed=0;
+  let progress=true;
+  while(progress){
+    progress=false;
+    // workers that still have room, hardest-constrained first (area before flex, flex before last-resort)
+    const workers=colWorkers.filter(w=>room[w.id]>0)
+      .sort((a,b)=> (isLast(a)-isLast(b)) || (isFlex(a)-isFlex(b)) );
+    let best=null;  // {w, j, dist}
+    for(const w of workers){
+      const rp=reachPoint(w);
+      const takeable=withTime.filter(j=>!assign[j.id] && canTake(w,j));
+      for(const j of takeable){
+        const p=jobPt(j);
+        const dist = (rp&&p) ? miBetween(rp,p) : (p?30:15);
+        // prefer the chain-nearest job; flex/last-resort workers pay a small penalty so
+        // area workers fill their circuit first and flex mops up the leftovers.
+        const score = dist + (isFlex(w)?6:0) + (isLast(w)?500:0);
+        if(!best || score<best.score) best={w,j,score,start:minOf(j.time_slot)};
+      }
+    }
+    if(best){
+      assign[best.j.id]=best.w.id;
+      busy[best.w.id].push({s:best.start,e:best.start+JOB_MINUTES});
+      room[best.w.id]--;
+      placed++; progress=true;
+    }
+  }
 
-  // Go TIME SLOT BY TIME SLOT. Within one time, hand the jobs to DIFFERENT workers
-  // (best location fit among those free at that time + with room + available). Only
-  // double-book a worker at a time when there are more jobs than free workers — and
-  // when we must, pick the worker it fits best (the clash panel then flags it).
-  const slots={}; jobs.forEach(j=>{ const t=j.time_slot||'~'; (slots[t]=slots[t]||[]).push(j); });
-  const times=Object.keys(slots).sort();   // earliest first
-  let placed=0, forced=0;
-
-  times.forEach(t=>{
-    // within a slot, place the hardest-to-fit (outliers) first so they get the best worker
-    const group=slots[t].slice().sort((a,b)=>{
-      const am=Math.min(...colWorkers.map(w=>fit(w,a))), bm=Math.min(...colWorkers.map(w=>fit(w,b)));
-      return bm-am; // larger min-fit (more remote) first
-    });
-    const usedThisSlot=new Set();   // workers already given a job at THIS time in this pass
-    group.forEach(j=>{
-      // prefer workers free at this time, with room, and allowed by availability
-      const freeFirst = colWorkers.filter(w=>room[w.id]>0 && !usedThisSlot.has(w.id) && !busyAt[w.id].has(t) && (t==='~'||!tooEarly(j,w)));
-      let cands = freeFirst;
-      // if everyone free is used up (more jobs than workers at this time), allow a double-book
-      if(!cands.length) cands = colWorkers.filter(w=>room[w.id]>0 && (t==='~'||!tooEarly(j,w)));
-      if(!cands.length) cands = colWorkers.filter(w=>room[w.id]>0); // last resort: ignore availability
-      if(!cands.length) return;     // nobody has room at all
-      const w = cands.slice().sort((a,b)=>fit(a,j)-fit(b,j))[0];
-      if(busyAt[w.id].has(t) || usedThisSlot.has(w.id)) forced++;   // this one is a forced double-book
-      assign[j.id]=w.id; room[w.id]--; busyAt[w.id].add(t); usedThisSlot.add(w.id); placed++;
-    });
-  });
-
+  const left = pool.length - placed;
   routeInfo={}; // assignments changed — any old routes are stale
   renderBoard();
-  toast(`Auto-assigned ${placed} job${placed===1?'':'s'}${forced?` · ${forced} had no free worker at their time (see conflicts)`:' · no time conflicts'}`);
+  toast(`Placed ${placed} job${placed===1?'':'s'} in clean routes${left>0?` · ${left} left in Unassigned for you`:''}`);
 }
 function tooEarly(j,w){ return beforeAvailable(j,w); }
+
+// Move every job back to Unassigned, EXCEPT locked ones (draft only — Confirm still saves).
+function clearAll(){
+  const movable=Object.keys(assign).filter(id=>assign[id] && !lockedJobs.has(id));
+  if(!movable.length){ toast('Nothing to clear (locked jobs stay put)'); return; }
+  if(!confirm(`Move ${movable.length} job${movable.length===1?'':'s'} back to Unassigned? Locked jobs stay where they are. (Nothing saves until you Confirm.)`)) return;
+  movable.forEach(id=>{ assign[id]=''; });
+  routeInfo={}; renderBoard();
+  toast(`Moved ${movable.length} job${movable.length===1?'':'s'} to Unassigned`);
+}
+
+// Lock / unlock a job so Auto-assign and Clear-all leave it exactly where it is.
+function toggleLock(id){
+  if(lockedJobs.has(id)) lockedJobs.delete(id); else lockedJobs.add(id);
+  renderBoard();
+}
 
 // ----- optimize each column's driving order via Google (one call per worker) -----
 async function optimizeRoutes(){
@@ -925,6 +964,7 @@ $('#confirmBtn').addEventListener('click', confirmAssignments);
 $('#geoBtn').addEventListener('click', geocodeWorkers);
 $('#autoBtn').addEventListener('click', autoAssign);
 $('#optBtn').addEventListener('click', optimizeRoutes);
+$('#clearBtn').addEventListener('click', clearAll);
 
 // view toggle + map worker picker
 $('#tabBoard').addEventListener('click', ()=>switchView('board'));
@@ -942,6 +982,7 @@ $('#clashPanel').addEventListener('click', e=>{
 });
 
 $('#board').addEventListener('click', e=>{
+  const lk=e.target.closest('[data-lock]'); if(lk){ e.stopPropagation(); toggleLock(lk.dataset.lock); return; }
   const rm=e.target.closest('[data-removecol]'); if(rm){ removeColumn(rm.dataset.removecol); return; }
   const lim=e.target.closest('[data-limits]'); if(lim){ openLimits(lim.dataset.limits); return; }
 });
