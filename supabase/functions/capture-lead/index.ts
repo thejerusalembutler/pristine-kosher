@@ -121,24 +121,14 @@ Deno.serve(async (req) => {
       }
     } catch (_) { /* never block lead capture on contact-saving */ }
 
-    // Alert on-duty staff about a NEW website abandoned-cart lead (cell + Mac push,
-    // via push-notify). Not phone leads (the secretary made those). Fire-and-forget:
-    // a failure here must never affect saving the lead.
-    try {
-      const FN_BASE = Deno.env.get("PUBLIC_FN_BASE") || "";
-      const internalSecret = Deno.env.get("CRON_SECRET") || "";
-      const src = (row.source as string) || "website";
-      if (isNew && src === "website" && (row.status ?? "open") !== "dismissed" && FN_BASE && internalSecret) {
-        const nm = (row.name as string) || (phone as string) || (email as string) || "someone";
-        const want = [row.market, row.size, row.requested_date].filter(Boolean).join(" · ");
-        const preview = want ? `wants ${want}` : "didn't finish a booking";
-        fetch(`${FN_BASE}/push-notify`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json", "x-internal-secret": internalSecret },
-          body: JSON.stringify({ kind: "lead", from: (phone as string) || "", name: `New lead: ${nm}`, preview }),
-        }).catch(() => {});
-      }
-    } catch (_) { /* never block lead capture on alerting */ }
+    // NOTE: we deliberately do NOT alert staff here anymore. A website lead and a
+    // completed booking arrive within seconds of each other, which produced a
+    // duplicate "new lead" + "new booking" ping for the same person. Instead the
+    // scheduled `lead-alerts` job pings staff ~10 min later, and ONLY for leads
+    // that never became a booking (status still 'open'). Phone leads (made by the
+    // secretary) were never alerted and still aren't. The lead row + contact
+    // auto-save above happen immediately, as before. (isNew kept for clarity.)
+    void isNew;
 
     return json({ ok: true });
   } catch (e) {
