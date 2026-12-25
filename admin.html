@@ -2650,7 +2650,11 @@ function renderMessages(){
     : `<button class="msgcall-btn" data-savecontact="${esc(sel.key)}" title="Save this number as a customer">＋ Save contact</button>`):'';
   // Prefer the saved customer's name in the header (so Save-contact updates it).
   const headName=(threadCust&&threadCust.full_name)||sel&&sel.name||'';
-  const header=sel?`<div class="msgthread-head"><b>${esc(headName||sel.phone||sel.key)}</b>${headName?`<span class="muted"> · ${esc(sel.phone||sel.key||'')}</span>`:''}${smartBtn}${!replyDisabled?`<button class="msgcall-btn" data-msgbooking="${esc(sel.key)}" title="Text the booking link">🔗 Send booking link</button>`:''}${sel&&isVerifiedVoiceReady()?`<button class="msgcall-btn" data-msgcall="${esc(sel.phone||sel.key)}" title="Call this number">📞 Call</button>`:''}</div>`:'';
+  // If this thread is a saved customer, make their name open their full file.
+  const nameHtml=threadCust
+    ? `<a data-opencust="${esc(threadCust.id)}" style="cursor:pointer" title="Open ${esc(headName)}'s file">${esc(headName||sel.phone||sel.key)}</a>`
+    : `${esc(headName||sel.phone||sel.key)}`;
+  const header=sel?`<div class="msgthread-head"><b>${nameHtml}</b>${headName?`<span class="muted"> · ${esc(sel.phone||sel.key||'')}</span>`:''}${smartBtn}${!replyDisabled?`<button class="msgcall-btn" data-msgbooking="${esc(sel.key)}" title="Text the booking link">🔗 Send booking link</button>`:''}${sel&&isVerifiedVoiceReady()?`<button class="msgcall-btn" data-msgcall="${esc(sel.phone||sel.key)}" title="Call this number">📞 Call</button>`:''}</div>`:'';
 
   const replyBox=sel?`<div class="msgreply">
       ${optedOut?`<div class="msgreply-note">🚫 This customer opted out of texts (replied STOP). Sending is disabled. They can text START to opt back in.</div>`:''}
