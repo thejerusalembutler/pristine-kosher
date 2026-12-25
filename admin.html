@@ -2666,21 +2666,22 @@ function renderMessages(){
     : `<div class="muted" style="padding:16px">${msgFilter==='unread'?'No unread conversations.':msgFilter==='followup'?'No conversations flagged for follow-up.':sq?'':'No messages yet.'}</div>`);
 
   // When searching, also offer matching CUSTOMERS who have no text thread yet —
-  // clicking one starts a fresh conversation so you can text them.
+  // from the FULL customer database (msgCustResults), so any of all ~3,900 show
+  // up. Clicking one starts a fresh conversation so you can text them.
   let custMatchHtml='';
-  if(sq && custCache){
+  if(sq){
     const haveKeys=new Set(allConvs.map(c=>msgDigits(c.key)));
-    const matches=custCache.filter(c=>{
+    const matches=(msgCustResults||[]).filter(c=>{
       const digits=msgDigits(c.phone);
       if(!digits || haveKeys.has(digits)) return false;        // skip ones already in a thread
       if(String(c.full_name||'').toLowerCase().includes('test')) return false;
-      const nameHit=String(c.full_name||'').toLowerCase().includes(sq);
-      const numHit=sqDigits.length>=3 && digits.includes(sqDigits);
-      return nameHit || numHit;
-    }).slice(0,20);
-    if(matches.length){
-      custMatchHtml=`<div class="muted" style="font-size:11px;font-weight:800;letter-spacing:.03em;text-transform:uppercase;padding:10px 10px 4px">Customers — no texts yet</div>`
-        +matches.map(c=>`<button class="msgconv" data-msgto="${encodeURIComponent(c.phone)}" data-msgtoname="${encodeURIComponent(c.full_name||'')}">
+      return true;
+    }).slice(0,30);
+    const heading=`<div class="muted" style="font-size:11px;font-weight:800;letter-spacing:.03em;text-transform:uppercase;padding:10px 10px 4px">Customers — no texts yet</div>`;
+    if(msgCustResults===null){
+      custMatchHtml=heading+`<div class="muted" style="padding:6px 10px;font-size:12.5px">Searching all customers…</div>`;
+    } else if(matches.length){
+      custMatchHtml=heading+matches.map(c=>`<button class="msgconv" data-msgto="${encodeURIComponent(c.phone)}" data-msgtoname="${encodeURIComponent(c.full_name||'')}">
             <div class="msgconv-top"><span class="msgconv-name">${esc(c.full_name||c.phone)}</span></div>
             <div class="msgconv-prev">${esc(c.phone||'')} · tap to start a text</div>
           </button>`).join('');
@@ -2746,7 +2747,28 @@ function renderMessages(){
   const sc=$('#msgThreadScroll'); if(sc) sc.scrollTop=sc.scrollHeight;
   // Wire the conversation search box (re-render the list as you type, keep focus).
   const sb=$('#msgSearchBox');
-  if(sb){ sb.oninput=()=>{ const pos=sb.selectionStart; msgSearch=sb.value; renderMessages(); const nb=$('#msgSearchBox'); if(nb){ nb.focus(); try{ nb.setSelectionRange(pos,pos); }catch(_){} } }; }
+  if(sb){ sb.oninput=()=>{ const pos=sb.selectionStart; msgSearch=sb.value; scheduleMsgCustSearch(); renderMessages(); const nb=$('#msgSearchBox'); if(nb){ nb.focus(); try{ nb.setSelectionRange(pos,pos); }catch(_){} } }; }
+}
+// Full-database customer lookup for the Messages search (so ALL customers show up,
+// not just the 1,000 loaded). Debounced; mirrors the Customers-tab live search.
+let msgCustResults=null, msgCustTimer=null, msgCustSeq=0;
+function scheduleMsgCustSearch(){
+  const q=msgSearch.trim();
+  clearTimeout(msgCustTimer);
+  if(q.length<2){ msgCustResults=[]; return; }    // too short: no customer lookup
+  msgCustResults=null;                             // show "Searching…"
+  msgCustTimer=setTimeout(runMsgCustSearch, 300);
+}
+async function runMsgCustSearch(){
+  const q=msgSearch.trim(); if(q.length<2) return;
+  const seq=++msgCustSeq;
+  const like=encodeURIComponent('*'+q+'*');
+  const url=`${SUPABASE_URL}/rest/v1/customers?select=id,full_name,phone,phone2,email`
+    +`&or=(full_name.ilike.${like},phone.ilike.${like},email.ilike.${like})&order=full_name.asc&limit=50`;
+  const res=await fetch(url,{headers:H()}).then(r=>r.json()).catch(()=>[]);
+  if(seq!==msgCustSeq) return;                     // a newer search already ran
+  msgCustResults=Array.isArray(res)?res:[];
+  if(tab==='messages') renderMessages();
 }
 
 // Best-known NAME for a phone number, pulled from any lead, the pending new-thread,
