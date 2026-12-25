@@ -588,7 +588,7 @@ let msgNewThread=null;
 // convReads: { [phoneKey]: last_read_at_ISO };  convPins: Set of pinned phone keys.
 // convFollowups: Map of phoneKey -> note string ('' if flagged with no note).
 // msgFilter: which conversations the list shows — 'all' | 'unread' | 'followup'.
-let convReads={}, convPins=new Set(), convFollowups=new Map(), msgFilter='all';
+let convReads={}, convPins=new Set(), convFollowups=new Map(), msgFilter='all', msgSearch='';
 // A2P approved 2026-12-18 and live verification SMS confirmed delivered, so
 // customer-care texting from the Message Center is ON.
 const SMS_SENDING_LIVE=true;
@@ -2601,9 +2601,17 @@ function renderMessages(){
   const followupCount=allConvs.filter(c=>convFollowups.has(c.key)).length;
   // Apply the dropdown filter to the visible list (which conversation is selected
   // is unaffected). 'all' shows everything; 'unread' and 'followup' narrow it.
-  const convs=msgFilter==='unread'?allConvs.filter(c=>convIsUnread(c,convReads))
+  let convs=msgFilter==='unread'?allConvs.filter(c=>convIsUnread(c,convReads))
     :msgFilter==='followup'?allConvs.filter(c=>convFollowups.has(c.key))
     :allConvs;
+  // Search box: match by saved customer name, the name on the thread, or the number.
+  const sq=msgSearch.trim().toLowerCase();
+  if(sq){
+    convs=convs.filter(c=>{
+      const nm=(customerForThread(c.key)||{}).full_name||c.name||'';
+      return nm.toLowerCase().includes(sq) || String(c.phone||c.key||'').toLowerCase().includes(sq) || msgDigits(c.key).includes(sq.replace(/[^0-9]/g,''));
+    });
+  }
   if(msgSel===null && allConvs.length) msgSel=allConvs[0].key;  // auto-select only; does NOT mark read
   let sel=allConvs.find(c=>c.key===msgSel)||null;
   // No existing conversation for the selected number? Synthesize an empty but
@@ -2624,7 +2632,8 @@ function renderMessages(){
     +opt('unread',`Unread${unreadCount?` (${unreadCount})`:''}`)
     +opt('followup',`Follow-up${followupCount?` (${followupCount})`:''}`)
     +`</select>`;
-  const listHtml=`<div class="msglist-head" style="display:flex;align-items:center;flex-wrap:wrap;gap:4px;padding:6px 6px 2px">${newBtn}${filterBtn}</div>`+(convs.length
+  const searchBox=`<input id="msgSearchBox" placeholder="🔍 Search name or number…" value="${esc(msgSearch)}" style="width:100%;box-sizing:border-box;margin:2px 6px 4px;padding:7px 10px;border:1.5px solid var(--line);border-radius:8px;font-size:13px;font-family:inherit">`;
+  const listHtml=`<div class="msglist-head" style="display:flex;align-items:center;flex-wrap:wrap;gap:4px;padding:6px 6px 2px">${newBtn}${filterBtn}</div>${searchBox}`+(convs.length
     ? convs.map(c=>{
         const last=c.items[c.items.length-1]||{};
         // Prefer a saved customer's name (so Save-contact updates the list), then
@@ -2679,7 +2688,16 @@ function renderMessages(){
   const nameHtml=threadCust
     ? `<a data-opencust="${esc(threadCust.id)}" style="cursor:pointer" title="Open ${esc(headName)}'s file">${esc(headName||sel.phone||sel.key)}</a>`
     : `${esc(headName||sel.phone||sel.key)}`;
-  const header=sel?`<div class="msgthread-head"><b>${nameHtml}</b>${headName?`<span class="muted"> · ${esc(sel.phone||sel.key||'')}</span>`:''}${smartBtn}${!replyDisabled?`<button class="msgcall-btn" data-msgbooking="${esc(sel.key)}" title="Text the booking link">🔗 Send booking link</button>`:''}${sel&&isVerifiedVoiceReady()?`<button class="msgcall-btn" data-msgcall="${esc(sel.phone||sel.key)}" title="Call this number">📞 Call</button>`:''}</div>`:'';
+  // Staff-only quick link to this customer's most recent job (opens the editable
+  // drawer). Only shown in YOUR admin — the customer never sees it.
+  let jobLinkBtn='';
+  if(threadCust){
+    const theirJobs=[...(openJobs||[]),...(filedJobs||[])]
+      .filter(j=>j.customer_id===threadCust.id)
+      .sort((a,b)=>(''+(b.service_date||'')).localeCompare(''+(a.service_date||'')));
+    if(theirJobs.length) jobLinkBtn=`<button class="msgcall-btn" data-job-open="${esc(theirJobs[0].id)}" title="Open this customer's job">🧰 Open job</button>`;
+  }
+  const header=sel?`<div class="msgthread-head"><b>${nameHtml}</b>${headName?`<span class="muted"> · ${esc(sel.phone||sel.key||'')}</span>`:''}${smartBtn}${jobLinkBtn}${!replyDisabled?`<button class="msgcall-btn" data-msgbooking="${esc(sel.key)}" title="Text the booking link">🔗 Send booking link</button>`:''}${sel&&isVerifiedVoiceReady()?`<button class="msgcall-btn" data-msgcall="${esc(sel.phone||sel.key)}" title="Call this number">📞 Call</button>`:''}</div>`:'';
 
   const replyBox=sel?`<div class="msgreply">
       ${optedOut?`<div class="msgreply-note">🚫 This customer opted out of texts (replied STOP). Sending is disabled. They can text START to opt back in.</div>`:''}
@@ -2702,6 +2720,9 @@ function renderMessages(){
   </div>`;
   // scroll newest into view
   const sc=$('#msgThreadScroll'); if(sc) sc.scrollTop=sc.scrollHeight;
+  // Wire the conversation search box (re-render the list as you type, keep focus).
+  const sb=$('#msgSearchBox');
+  if(sb){ sb.oninput=()=>{ const pos=sb.selectionStart; msgSearch=sb.value; renderMessages(); const nb=$('#msgSearchBox'); if(nb){ nb.focus(); try{ nb.setSelectionRange(pos,pos); }catch(_){} } }; }
 }
 
 // Best-known NAME for a phone number, pulled from any lead, the pending new-thread,
