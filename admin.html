@@ -695,21 +695,30 @@ function renderJobsBoard(){
   const all=[...(openJobs||[]),...(filedJobs||[])];
   // de-dupe by id (a job could be in both arrays in edge cases)
   const seen={}, jobs=[]; for(const j of all){ if(seen[j.id])continue; seen[j.id]=1; jobs.push(j); }
-  const byStage={new:[],scheduled:[],done:[]};
-  jobs.forEach(j=>{ byStage[jobStage(j)].push(j); });
+  // 'filed' = finished and fully handled; it never goes on the board.
+  const byStage={new:[],scheduled:[],review:[]};
+  jobs.forEach(j=>{ const s=jobStage(j); if(byStage[s]) byStage[s].push(j); });
   byStage.new.sort((a,b)=>(a.service_date||'~').localeCompare(b.service_date||'~'));
   byStage.scheduled.sort((a,b)=>(a.service_date||'').localeCompare(b.service_date||''));
-  byStage.done.sort((a,b)=>(b.service_date||'').localeCompare(a.service_date||''));
+  byStage.review.sort((a,b)=>(b.service_date||'').localeCompare(a.service_date||''));
   const card=(j,stage)=>{
     const area=esc(jobArea(j)||'');
     const date=j.service_date?esc(dlabel(j.service_date))+(j.time_slot?' · '+esc(tlabel(j.time_slot)):''):'<span style="color:var(--orange)">No date yet</span>';
+    // For the review column, say WHY it needs attention.
+    let reason='';
+    if(stage==='review'){
+      const owed=owedOf(j), bits=[];
+      if(owed>0) bits.push(`💰 ${d0(owed)} to collect`);
+      if(hasUnreviewedRev(j.id)) bits.push('📝 change to approve');
+      reason=`<div class="jm" style="color:var(--blue);font-weight:600">${bits.join(' · ')}</div>`;
+    }
     const action = stage==='new'
       ? `<button data-job-open="${esc(j.id)}">Schedule →</button>`
       : stage==='scheduled'
         ? `<button class="ghost" data-markdone="${esc(j.id)}">Mark done</button><button class="ghost" data-job-open="${esc(j.id)}">Open</button>`
-        : `<button class="ghost" data-job-open="${esc(j.id)}">Open</button>`;
+        : `<button data-job-open="${esc(j.id)}">Review →</button>`;
     return `<div class="jobcard"><div class="jh">${j.job_number?`#${esc(j.job_number)} `:''}${esc(j.customer_name||'')}</div>
-      <div class="jm">${area?area+' · ':''}${date}</div>
+      <div class="jm">${area?area+' · ':''}${date}</div>${reason}
       <div class="ja">${action}</div></div>`;
   };
   const col=(key,ico,label,sub)=>{
@@ -721,16 +730,16 @@ function renderJobsBoard(){
   $('#view').innerHTML=`
     <div style="margin-bottom:12px">
       <h2 style="margin:0;font-size:20px">Jobs</h2>
-      <div class="muted" style="font-size:13px;margin-top:2px">Every job, left to right: just came in → on the schedule → finished.</div>
+      <div class="muted" style="font-size:13px;margin-top:2px">Every job, left to right: just came in → on the schedule → done &amp; needs your check. Once collected and approved, it leaves the board.</div>
     </div>
     <div class="chiprow" style="margin-bottom:12px"><span class="lbl">View</span>
       <button class="chip on" data-jobsview="board">🗂️ Board</button>
       <button class="chip" data-jobsview="list">📃 List</button>
     </div>
     <div class="jobcols">
-      ${col('new','🆕','New','Needs a date &amp; worker — tap Schedule')}
-      ${col('scheduled','📅','Scheduled','Booked and on the calendar')}
-      ${col('done','✅','Done','Finished jobs')}
+      ${col('new','🆕','New','Needs a worker, date &amp; time — tap Schedule')}
+      ${col('scheduled','📅','Scheduled','Worker + date + time, on the calendar')}
+      ${col('review','🔎','To Review','Done — collect money / approve changes')}
     </div>
     <p class="muted" style="font-size:12.5px;margin-top:10px">Need filters, search, or delete? Switch to <b>List</b>.</p>`;
 }
@@ -3339,13 +3348,16 @@ function homeUnread(){
   let convs=[]; try{ convs=msgConversations(); }catch(_){ return []; }
   return convs.filter(c=>convIsUnread(c, convReads));
 }
-// Job lifecycle stage for a booking: 'new' | 'scheduled' | 'done'.
-// NEW = came in but not yet scheduled (no worker or no date). SCHEDULED = has a
-// worker AND a date and isn't finished. DONE = marked done / filed.
+// Job lifecycle stage for a booking: 'new' | 'scheduled' | 'review' | 'filed'.
+// NEW = came in but not fully scheduled (missing a worker, a date, or a time).
+// SCHEDULED = has a worker AND a date AND a time slot, and isn't finished.
+// REVIEW = finished but still needs the office: money to collect or a change to approve.
+// FILED = finished AND fully handled (paid, nothing pending) — drops off the board.
 function jobStage(j){
   const st=String(j.status||'').toLowerCase();
-  if(st==='done'||st==='completed'||j.filed_at) return 'done';
-  if(j.assigned_worker_id && j.service_date) return 'scheduled';
+  const done = st==='done'||st==='completed'||j.filed_at;
+  if(done) return (owedOf(j)>0 || hasUnreviewedRev(j.id)) ? 'review' : 'filed';
+  if(j.assigned_worker_id && j.service_date && j.time_slot) return 'scheduled';
   return 'new';
 }
 // Date N days from today (YYYY-MM-DD), local.
