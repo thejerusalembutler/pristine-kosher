@@ -210,7 +210,12 @@
   #plusMenu.open{display:block}
   #plusMenu button{display:flex;align-items:center;gap:9px;width:100%;text-align:left;font-family:inherit;font-size:14.5px;font-weight:600;color:var(--ink);background:none;border:none;border-radius:8px;padding:11px 12px;cursor:pointer}
   #plusMenu button:hover{background:var(--mist)}
-  /* --- Home split (schedule + unread) --- */
+  /* --- Home: 4 blocks (jobs / messages / calls / calendar) --- */
+  #home4{display:grid;grid-template-columns:1fr 1fr;grid-auto-rows:1fr;gap:14px;align-items:stretch}
+  @media(max-width:860px){ #home4{grid-template-columns:1fr} }
+  #home4 .homecard{display:flex;flex-direction:column;max-height:42vh;overflow:hidden}
+  #home4 .homecard h3{flex:none}
+  #home4 .homecard>*:not(h3){overflow-y:auto}
   #homeSplit{display:grid;grid-template-columns:1fr 1fr;gap:14px;align-items:start}
   @media(max-width:860px){ #homeSplit{grid-template-columns:1fr} }
   .homecard{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;box-shadow:var(--shadow)}
@@ -398,6 +403,7 @@
         <button class="navitem" data-tab="calendarview"><span class="ico">📅</span>Calendar</button>
         <button class="navitem" data-tab="open"><span class="ico">🧰</span>Jobs <span class="badge zero" id="sOpen">0</span></button>
         <button class="navitem" data-tab="messages"><span class="ico">💬</span>Messages <span class="badge zero" id="sMsgs">0</span></button>
+        <button class="navitem" data-tab="calls"><span class="ico">📞</span>Calls</button>
         <button class="navitem" data-tab="customers"><span class="ico">👤</span>Customers</button>
         <div class="navsec">More</div>
         <button class="navitem" data-tab="today"><span class="ico">📋</span>Today</button>
@@ -406,7 +412,6 @@
         <button class="navitem" data-tab="workers"><span class="ico">🧑‍🔧</span>Workers</button>
         <button class="navitem" data-tab="leads" id="leadsNav"><span class="ico">✨</span>Leads <span class="badge zero" id="sLeads">0</span></button>
         <button class="navitem" data-tab="areas" id="areasNav"><span class="ico">🗺️</span>Areas <span class="badge zero" id="sAreas">0</span></button>
-        <button class="navitem" data-tab="calls"><span class="ico">📞</span>Calls</button>
         <button class="navitem" data-tab="referrals" id="referralsNav"><span class="ico">🎁</span>Referrals <span class="badge zero" id="sRefs">0</span></button>
         <div class="navsec">Pages</div>
         <a class="navlink" href="calendar.html"><span class="ico">🗓️</span>Full calendar</a>
@@ -3311,46 +3316,72 @@ function jobStage(j){
   if(j.assigned_worker_id && j.service_date) return 'scheduled';
   return 'new';
 }
+// Date N days from today (YYYY-MM-DD), local.
+function ymdPlus(n){ const d=new Date(); d.setDate(d.getDate()+n); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`; }
 function renderHome(){
-  const t=todayStr();
-  const today=(openJobs||[]).filter(j=>j.service_date===t).sort((a,b)=>(a.time_slot||'').localeCompare(b.time_slot||''));
-  const schedRows = today.length ? today.map(j=>{
+  const t=todayStr(), weekEnd=ymdPlus(7);
+  // --- Block 1: This week's jobs (today .. +7 days), soonest first ---
+  const week=(openJobs||[]).filter(j=>j.service_date&&j.service_date>=t&&j.service_date<=weekEnd)
+    .sort((a,b)=>(a.service_date||'').localeCompare(b.service_date||'')||(a.time_slot||'').localeCompare(b.time_slot||''));
+  const jobRows = week.length ? week.slice(0,12).map(j=>{
     const w=j.assigned_worker_id?esc(workerName(j.assigned_worker_id)):'<span style="color:var(--orange)">Unassigned</span>';
     return `<div class="homerow" data-job="${esc(j.id)}" style="cursor:pointer">
-      <div class="t">${j.time_slot?esc(tlabel(j.time_slot)):'—'}</div>
-      <div class="m">${j.job_number?`#${esc(j.job_number)} `:''}${esc(j.customer_name||'')} · ${esc(jobArea(j)||'')}</div></div>`;
-  }).join('') : '<div class="homeempty">No jobs scheduled for today. 🎉</div>';
+      <div class="t">${esc(dlabel(j.service_date))}${j.time_slot?' · '+esc(tlabel(j.time_slot)):''}</div>
+      <div class="m">${j.job_number?`#${esc(j.job_number)} `:''}${esc(j.customer_name||'')} · ${esc(jobArea(j)||'')} · ${w}</div></div>`;
+  }).join('') : '<div class="homeempty">No jobs scheduled this week.</div>';
 
+  // --- Block 2: Messages (unread conversations) ---
   const unread=homeUnread().slice(0,8);
   const msgRows = unread.length ? unread.map(c=>{
     const nm=c.name||nameForNumber(c.key)||c.phone||'Unknown';
     const last=c.items[c.items.length-1];
     return `<div class="homerow" data-openconv="${esc(c.key)}" style="cursor:pointer">
-      <div class="m"><b>${esc(nm)}</b> — ${esc((last&&last.body||'').slice(0,60))}</div>
+      <div class="m"><b>${esc(nm)}</b> — ${esc((last&&last.body||'').slice(0,50))}</div>
       <div class="t" style="color:var(--muted)">${esc(msgWhen(c.last))}</div></div>`;
   }).join('') : '<div class="homeempty">No unread messages. ✅</div>';
 
-  // Job counts by stage (across open + filed).
-  const allJobs=[...(openJobs||[]),...(filedJobs||[])];
-  const nNew=allJobs.filter(j=>jobStage(j)==='new').length;
-  const nSched=allJobs.filter(j=>jobStage(j)==='scheduled').length;
-  const nDone=allJobs.filter(j=>jobStage(j)==='done').length;
+  // --- Block 3: Calls (recent, missed highlighted; one-tap call/text back) ---
+  const recentCalls=(calls||[]).slice(0,8);
+  const callRows = recentCalls.length ? recentCalls.map(c=>{
+    const missed=(c.status||'').toLowerCase()==='missed'||(c.status||'').toLowerCase()==='voicemail';
+    const num=c.direction==='in'?(c.from_number||''):(c.to_number||'');
+    const nm=c.customer_name||num||'Unknown';
+    return `<div class="homerow">
+      <div class="m">${missed?'<span style="color:var(--red);font-weight:800">⚠ </span>':''}<b>${esc(nm)}</b> <span class="muted" style="font-size:11.5px">${c.direction==='in'?(missed?'missed':'in'):'out'} · ${esc(msgWhen(c.created_at))}</span></div>
+      <div style="flex:none">${num?contactButtons(num, c.customer_name||''):''}</div></div>`;
+  }).join('') : '<div class="homeempty">No recent calls.</div>';
+
+  // --- Block 4: Calendar (compact next-days agenda) ---
+  const agenda=(openJobs||[]).filter(j=>j.service_date&&j.service_date>=t)
+    .sort((a,b)=>(a.service_date||'').localeCompare(b.service_date||'')||(a.time_slot||'').localeCompare(b.time_slot||''));
+  const byDay={}; agenda.forEach(j=>{ (byDay[j.service_date]=byDay[j.service_date]||[]).push(j); });
+  const days=Object.keys(byDay).sort().slice(0,5);
+  const calRows = days.length ? days.map(d=>`
+    <div style="margin-bottom:8px">
+      <div style="font-weight:700;font-size:12.5px;color:var(--teal-dark);margin-bottom:3px">${esc(dlabel(d))}</div>
+      ${byDay[d].map(j=>`<div class="homerow" data-job="${esc(j.id)}" style="cursor:pointer;padding:5px 0">
+        <div class="t">${j.time_slot?esc(tlabel(j.time_slot)):'—'}</div>
+        <div class="m">${esc(j.customer_name||'')} · ${esc(jobArea(j)||'')}</div></div>`).join('')}
+    </div>`).join('') : '<div class="homeempty">Nothing upcoming.</div>';
 
   $('#view').innerHTML=`
-    <div id="homeSplit">
+    <div id="home4">
       <div class="homecard">
-        <h3>📅 Today's schedule <a data-gotab="calendarview">see calendar →</a></h3>
-        ${schedRows}
+        <h3>🧰 This week's jobs <a data-gotab="open">all jobs →</a></h3>
+        ${jobRows}
       </div>
       <div class="homecard">
-        <h3>💬 Unread messages <a data-gotab="messages">open inbox →</a></h3>
+        <h3>💬 Messages <a data-gotab="messages">inbox →</a></h3>
         ${msgRows}
       </div>
-    </div>
-    <div class="homestage">
-      <button data-gotab="open" data-stage="new"><div class="n">${nNew}</div><div class="l">🆕 New</div></button>
-      <button data-gotab="open" data-stage="scheduled"><div class="n">${nSched}</div><div class="l">📅 Scheduled</div></button>
-      <button data-gotab="open" data-stage="done"><div class="n">${nDone}</div><div class="l">✅ Done</div></button>
+      <div class="homecard">
+        <h3>📞 Calls <a data-gotab="calls">all calls →</a></h3>
+        ${callRows}
+      </div>
+      <div class="homecard">
+        <h3>📅 Calendar <a data-gotab="calendarview">full calendar →</a></h3>
+        ${calRows}
+      </div>
     </div>`;
 }
 // Simple embedded calendar view = the existing full calendar page, framed.
@@ -3372,7 +3403,7 @@ async function goTab(name){
   tab=name;
   if(tab==='workers'&&selWorker&&!wData) await loadWorkerData();
   if(tab==='messages'&&!msgLoaded){ await loadMessages(); await ensureCustCache(); }
-  if(tab==='home'){ if(!msgLoaded){ await loadMessages(); await ensureCustCache(); } }
+  if(tab==='home'){ if(!msgLoaded){ await loadMessages(); await ensureCustCache(); } if(!calls||!calls.length){ try{ await loadCalls(); }catch(_){} } }
   if(tab==='calls'){ await loadCalls(); voiceInit(); }
   if(tab==='money'&&moneyPayments===null){ render(); await loadMoney(); }
   // Keep the live inbox auto-refresh running on the pages that show messages.
@@ -3742,8 +3773,9 @@ async function start(){
   // Deep links from push/app-icon: #messages or #leads opens that tab. Lets a
   // tapped notification land on the right place.
   applyHashTab();
-  // Home shows unread messages, so load the inbox before the first render.
+  // Home shows unread messages + recent calls, so load them before first render.
   if((tab==='home'||tab==='messages')&&!msgLoaded){ try{ await loadMessages(); await ensureCustCache(); }catch(_){} }
+  if(tab==='home'){ try{ await loadCalls(); }catch(_){} }
   await loadAll(); render();
   if(tab==='messages'||tab==='home') startMsgPoll();   // auto-refresh the inbox
   loadLoginStatuses().then(()=>{ if(tab==='workers'&&!selWorker) render(); });  // badges fill in after
