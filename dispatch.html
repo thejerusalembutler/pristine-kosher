@@ -116,6 +116,26 @@
 
   .addbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
   .msg{padding:50px 24px;color:var(--muted);font-size:14px;text-align:center;width:100%}
+  /* freeze toggle on worker columns */
+  .colhead .freeze{margin-left:auto;font-size:10.5px;font-weight:700;line-height:1;cursor:pointer;
+    padding:3px 8px;border-radius:99px;border:1px solid rgba(255,255,255,.5);background:rgba(255,255,255,.15);color:#fff}
+  .colhead .freeze.on{background:#fff;color:var(--red);border-color:#fff}
+  .colhead .freeze + .lim{margin-left:4px}
+  .col.frozen{opacity:.92}
+  .col.frozen .colbody{background:repeating-linear-gradient(45deg,transparent,transparent 10px,rgba(0,0,0,.025) 10px,rgba(0,0,0,.025) 20px)}
+
+  /* placement-tips panel */
+  .tips{flex:none;background:#eef6ff;border-top:2px solid var(--blue);padding:12px 24px;max-height:32vh;overflow:auto}
+  @media (prefers-color-scheme: dark){ .tips{background:#0f2033} }
+  .tips.hidden{display:none}
+  .tipshead{font-weight:800;font-size:14px;color:var(--blue);margin-bottom:10px;display:flex;align-items:center}
+  .tipsx{margin-left:auto;background:none;border:none;color:var(--muted);cursor:pointer;font-size:16px}
+  .tiprow{display:flex;align-items:center;gap:10px;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:9px 12px;margin-bottom:7px}
+  .tipicon{font-size:17px;flex:none}
+  .tiptext{flex:1;font-size:13px;line-height:1.4}
+  .tiprow .btn{padding:6px 13px;font-size:12.5px;flex:none}
+  .tipnote{font-size:12px;color:var(--muted);flex:none}
+
   /* time-clash panel */
   .clash{flex:none;background:#fdecec;border-top:2px solid var(--red);padding:12px 24px;max-height:32vh;overflow:auto}
   @media (prefers-color-scheme: dark){ .clash{background:#2a1212} }
@@ -233,6 +253,8 @@
   </div>
 </div>
 
+<div class="tips hidden" id="tipsPanel"></div>
+
 <div class="clash hidden" id="clashPanel"></div>
 
 <div class="nudge hidden" id="nudgePanel"></div>
@@ -280,6 +302,7 @@ let activeAreas=new Set();      // area keys currently ticked in the location fi
 let routeInfo={};               // workerId -> {order:[jobId...], legMin:{jobId:min}, totalMin, totalMi}
 let mapsReady=false;
 let lockedJobs=new Set();        // jobIds the user pinned — Auto-assign & Clear never move them
+let frozenWorkers=new Set();     // workerIds frozen at their current load — Auto-assign adds nothing
 let view='board';               // 'board' | 'map'
 let gmap=null, gRenderer=null, gService=null;   // the map objects (built on first use)
 let mapWorkerId='';             // which worker the map is showing
@@ -325,7 +348,7 @@ async function loadDay(){
   dayJobs=await get(`bookings?select=${cols}&service_date=eq.${date}&status=neq.declined&order=time_slot.asc`);
 
   // baseline + working assignment from the DB
-  assign={}; baseline={}; lockedJobs=new Set();
+  assign={}; baseline={}; lockedJobs=new Set(); frozenWorkers=new Set();
   const colSet=new Map();     // worker id -> worker obj (auto-add workers that already have jobs)
   dayJobs.forEach(j=>{
     const wid=j.assigned_worker_id||'';
@@ -436,13 +459,15 @@ function column(worker){
     ? jobs.map((j,i)=>jobCard(j,worker, sameSet?i+1:null, sameSet?ri.legMin[j.id]:null)).join('')
     : `<div class="colempty">⬇ Drop ${esc(worker.name.split(' ')[0])}'s jobs here</div>`;
   const badges=limitBadges(worker);
+  const frozen=frozenWorkers.has(worker.id);
   const routeline = sameSet ? `<div class="routeline">🚗 ${ri.totalMin} min · ${ri.totalMi} mi round trip</div>` : '';
-  return `<div class="col${over?' over':''}${atCap?' atcap':''}" data-col="${esc(worker.id)}">
+  return `<div class="col${over?' over':''}${atCap?' atcap':''}${frozen?' frozen':''}" data-col="${esc(worker.id)}">
     <div class="colhead">
       <div class="cn">🧑‍🔧 ${esc(worker.name)}
+        <button class="freeze ${frozen?'on':''}" data-freeze="${esc(worker.id)}" title="${frozen?'Frozen — Auto-assign adds no new jobs. Click to unfreeze.':'Freeze: keep these jobs but let Auto-assign add no more'}">${frozen?'🚫 No more':'＋ allow more'}</button>
         <button class="lim" data-limits="${esc(worker.id)}" title="Set this worker's limits">⚙</button>
         <button class="x" data-removecol="${esc(worker.id)}" title="Remove column">✕</button></div>
-      <div class="cm"><span class="${over?'overtxt':''}">${countTxt}</span>${over?' · over cap!':atCap?' · at cap':''}${worker.home_base?` · ${esc(worker.home_base)}`:''}</div>
+      <div class="cm"><span class="${over?'overtxt':''}">${countTxt}</span>${over?' · over cap!':atCap?' · at cap':''}${frozen?' · 🚫 frozen':''}${worker.home_base?` · ${esc(worker.home_base)}`:''}</div>
       ${badges?`<div class="cbadges">${badges}</div>`:''}
       ${routeline}
     </div>
@@ -651,8 +676,10 @@ function autoAssign(){
   const isFlex=w=>!!w.is_flex, isLast=w=>!!w.last_resort;
   const minOf=t=>toMin(t);   // "HH:MM" -> minutes
 
-  // remaining capacity per worker (counts what they already hold for the whole day)
+  // remaining capacity per worker (counts what they already hold for the whole day).
+  // A FROZEN worker has 0 room — Auto-assign never adds to them (frozen means frozen).
   const room={}; colWorkers.forEach(w=>{
+    if(frozenWorkers.has(w.id)){ room[w.id]=0; return; }
     room[w.id] = (w.max_jobs_per_day!=null) ? Math.max(0, w.max_jobs_per_day - totalAssigned(w.id)) : Infinity;
   });
 
@@ -713,12 +740,93 @@ function autoAssign(){
     }
   }
 
-  const left = pool.length - placed;
+  const leftovers = pool.filter(j=>!assign[j.id]);   // couldn't place cleanly
   routeInfo={}; // assignments changed — any old routes are stale
   renderBoard();
-  toast(`Placed ${placed} job${placed===1?'':'s'} in clean routes${left>0?` · ${left} left in Unassigned for you`:''}`);
+  buildPlacementTips(leftovers, {room, busy, overlaps, minOf, isFlex, isLast});
+  toast(`Placed ${placed} job${placed===1?'':'s'} in clean routes${leftovers.length?` · ${leftovers.length} need your help below`:' · all placed 🎉'}`);
 }
 function tooEarly(j,w){ return beforeAvailable(j,w); }
+
+// Freeze / unfreeze a worker: frozen = keep their jobs but Auto-assign adds no more.
+function toggleFreeze(wid){
+  if(frozenWorkers.has(wid)) frozenWorkers.delete(wid); else frozenWorkers.add(wid);
+  renderBoard();
+}
+// Manually give a specific job to a worker (overrides their cap/freeze — it's your call).
+function giveJobTo(jid, wid){
+  assign[jid]=wid; delete routeInfo[wid];
+  renderBoard();
+  renderPlacementTips((($('#tipsPanel')._tips)||[]).filter(t=>t.job.id!==jid));
+  toast('Assigned — remember to Confirm');
+}
+
+function renderPlacementTips(tips){
+  const panel=$('#tipsPanel'); if(!panel) return;
+  panel._tips=tips||[];
+  if(!tips || !tips.length){ panel.classList.add('hidden'); panel.innerHTML=''; return; }
+  panel.classList.remove('hidden');
+  panel.innerHTML = `<div class="tipshead">🧩 ${tips.length} job${tips.length===1?'':'s'} still need a spot — here's how to place them
+      <button class="tipsx" id="tipsClose" title="Dismiss">✕</button></div>
+    ${tips.map((t,i)=>`<div class="tiprow">
+      <span class="tipicon">${t.kind==='text'?'🕒':t.kind==='lift'?'🔓':'➕'}</span>
+      <span class="tiptext">${t.text}</span>
+      ${t.action?`<button class="btn" data-tip="${i}">${t.action.label}</button>`:'<span class="tipnote">add a worker</span>'}
+    </div>`).join('')}`;
+}
+
+// ----- "how to place the rest" recommendations after Auto-assign -----
+// For each leftover job, work out WHY it didn't fit and the best way to clear it:
+//  (a) too many at this time -> text the best-to-move customer in that slot
+//  (b) a capped/frozen worker is right there -> lift their cap / unfreeze
+//  (c) nobody covers this time/area -> add a worker
+function buildPlacementTips(leftovers, ctx){
+  if(!leftovers || !leftovers.length){ renderPlacementTips([]); return; }
+  const {minOf}=ctx;
+  const tips=leftovers.map(j=>{
+    const t=j.time_slot, tm=minOf(t), p=jobPt(j);
+    // workers whose only problem is being full/frozen but who are free at this time
+    const nearlyFree=colWorkers.filter(w=>{
+      const start=tm; if(start==null) return false;
+      const busyHere=(dayJobs.filter(x=>assign[x.id]===w.id && x.time_slot)
+        .some(x=>{const s=minOf(x.time_slot); return start<s+JOB_MINUTES && start+JOB_MINUTES>s;}));
+      if(busyHere) return false;                                   // genuinely busy at this time
+      if(w.available_from && start<minOf(w.available_from)) return false;
+      return frozenWorkers.has(w.id) || (w.max_jobs_per_day!=null);  // only blocked by a cap/freeze
+    });
+    // how many jobs share this exact time (to judge "too many at this time")
+    const sameTime=dayJobs.filter(x=>x.time_slot===t);
+    const freeAtTime=colWorkers.filter(w=>{
+      const busyHere=dayJobs.filter(x=>assign[x.id]===w.id && x.time_slot)
+        .some(x=>{const s=minOf(x.time_slot); return tm<s+JOB_MINUTES && tm+JOB_MINUTES>s;});
+      return !busyHere && !(w.available_from && tm<minOf(w.available_from));
+    }).length;
+
+    if(nearlyFree.length){
+      // pick the nearest such worker (by home location) to suggest lifting
+      const near=nearlyFree.map(w=>{
+        const wp=workerPt(w);
+        const d=(p&&wp)?miBetween(p,wp):999;   // no coords → push to the back
+        return {w,d};
+      }).sort((a,b)=>a.d-b.d)[0].w;
+      return { job:j, kind:'lift', worker:near,
+        text:`${esc(j.customer_name||'This job')} at ${esc(fmt12(t))} — <b>${esc(near.name)}</b> is free then but ${frozenWorkers.has(near.id)?'frozen':'at cap'}. Let him take it?`,
+        action:{label:`Give to ${esc(near.name.split(' ')[0])}`, type:'give', wid:near.id} };
+    }
+    if(sameTime.length>freeAtTime){
+      // too many at this time → offer to text one of that slot's customers
+      const slotJobs=dayJobs.filter(x=>x.time_slot===t && x.customer_name);
+      const cand=slotJobs.find(x=>x.phone && !askedForFlex.has(x.id)) || slotJobs[0];
+      return { job:j, kind:'text',
+        text:`<b>${sameTime.length} jobs at ${esc(fmt12(t))}</b> but only ${freeAtTime} worker(s) free then. Text a customer to move?`,
+        action: cand&&cand.phone ? {label:`Text ${esc((cand.customer_name||'').split(' ')[0])}`, type:'textflex', jid:cand.id} : null };
+    }
+    return { job:j, kind:'addworker',
+      text:`${esc(j.customer_name||'This job')} at ${esc(fmt12(t))} — no worker is free at this time. Add another worker for this slot.`,
+      action:null };
+  });
+  renderPlacementTips(tips);
+}
 
 // Move every job back to Unassigned, EXCEPT locked ones (draft only — Confirm still saves).
 function clearAll(){
@@ -1049,8 +1157,17 @@ $('#clashPanel').addEventListener('click', e=>{
 
 $('#board').addEventListener('click', e=>{
   const lk=e.target.closest('[data-lock]'); if(lk){ e.stopPropagation(); toggleLock(lk.dataset.lock); return; }
+  const fz=e.target.closest('[data-freeze]'); if(fz){ toggleFreeze(fz.dataset.freeze); return; }
   const rm=e.target.closest('[data-removecol]'); if(rm){ removeColumn(rm.dataset.removecol); return; }
   const lim=e.target.closest('[data-limits]'); if(lim){ openLimits(lim.dataset.limits); return; }
+});
+// placement-tips panel actions
+$('#tipsPanel').addEventListener('click', e=>{
+  if(e.target.id==='tipsClose'){ $('#tipsPanel').classList.add('hidden'); return; }
+  const b=e.target.closest('[data-tip]'); if(!b) return;
+  const t=($('#tipsPanel')._tips||[])[+b.dataset.tip]; if(!t||!t.action) return;
+  if(t.action.type==='give') giveJobTo(t.job.id, t.action.wid);
+  else if(t.action.type==='textflex') textFlex(t.action.jid);
 });
 
 // location filter popover
