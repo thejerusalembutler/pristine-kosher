@@ -385,7 +385,22 @@ function buildSteps(){
 let STEPS = buildSteps();
 
 /* ---------------- Content data ---------------- */
-const MARKETS = ['Lakewood, NJ','Monsey, NY','Brooklyn, NY','Miami, FL','Los Angeles, CA','Toronto, ON','Other / not sure'];
+// Service areas are loaded live from the DB (via the public service-areas function)
+// so the booking picker always matches what the office actually serves.
+let AREAS = [];            // [{id,name,cities:[...]}]
+let areasLoaded = false;
+let areaQuery = '';        // what the customer has typed in the location search box
+async function loadAreas(){
+  try{
+    const res = await fetch(`${SUPABASE_URL}/functions/v1/service-areas`, {
+      headers:{ apikey:SUPABASE_KEY, Authorization:`Bearer ${SUPABASE_KEY}` }
+    });
+    const data = await res.json();
+    AREAS = Array.isArray(data.areas) ? data.areas : [];
+  }catch(_){ AREAS = []; }
+  areasLoaded = true;
+  if(STEPS[step] && STEPS[step].id==='market') render();   // refresh the picker if it's showing
+}
 
 /* ---------------- Helpers ---------------- */
 const $ = s => document.querySelector(s);
@@ -422,10 +437,31 @@ function render(){
   let html='';
 
   if(s.id==='market'){
-    html = head('Where do we clean?','Choose your city or market. Close to a boundary? Pick “Other” — we review it, we never auto-decline.')
-      + `<div class="opts">` + MARKETS.map(m=>
-        `<button class="opt ${state.market===m?'sel':''}" data-v="${m}">
-          <div class="oicon">📍</div><div class="otxt"><b>${m}</b></div><span class="check">✓</span></button>`).join('') + `</div>`;
+    // Type-to-search picker. Matches area name OR a mapped city. "Other" always offered.
+    const q = areaQuery.trim().toLowerCase();
+    let resultsHtml;
+    if(!areasLoaded){
+      resultsHtml = `<div class="reassure" style="margin-top:6px">🔎 <span>Loading areas…</span></div>`;
+    } else {
+      const matches = q.length<1 ? AREAS : AREAS.filter(a=>{
+        const hay = (a.name+' '+(a.cities||[]).join(' ')).toLowerCase();
+        return hay.includes(q);
+      });
+      const areaBtns = matches.map(a=>{
+        const sub = (a.cities&&a.cities.length) ? a.cities.join(' · ') : '';
+        return `<button class="opt ${state.market===a.name?'sel':''}" data-market="${esc(a.name)}">
+          <div class="oicon">📍</div><div class="otxt"><b>${esc(a.name)}</b>${sub?`<small>${esc(sub)}</small>`:''}</div><span class="check">✓</span></button>`;
+      }).join('');
+      // "Other" — type your own and proceed; office reviews, never auto-declined.
+      const otherLabel = (q && matches.length===0) ? `Use “${esc(areaQuery.trim())}”` : 'Other / not sure';
+      const otherBtn = `<button class="opt ${state.market && !AREAS.some(a=>a.name===state.market)?'sel':''}" data-market-other="1">
+        <div class="oicon">✏️</div><div class="otxt"><b>${otherLabel}</b><small>We’ll review it — we never auto-decline</small></div><span class="check">✓</span></button>`;
+      resultsHtml = `<div class="opts" style="margin-top:6px">${areaBtns}${otherBtn}</div>`
+        + (q && matches.length===0 ? `<p class="multihint">No area matches “${esc(areaQuery.trim())}”. Tap the option above and we’ll take it from there.</p>` : '');
+    }
+    html = head('Where are you located?','Start typing your city or area. Don’t see it? Choose “Other” — we review every request.')
+      + `<div class="field"><input type="text" id="areaSearch" placeholder="🔎 Type your city or area" value="${esc(areaQuery)}" autocomplete="off" style="font-size:16px"></div>`
+      + resultsHtml;
   }
 
   else if(s.id==='base'){
@@ -772,6 +808,37 @@ function bindStep(){
     });
   });
 
+  // --- location type-to-search (market step) ---
+  const areaBox = slot.querySelector('#areaSearch');
+  if(areaBox){
+    if(!areasLoaded) loadAreas();                 // kick off the load if not done yet
+    areaBox.addEventListener('input', e=>{
+      areaQuery = e.target.value;
+      const pos = e.target.selectionStart;
+      render();                                   // re-render results
+      const nb = document.querySelector('#areaSearch');
+      if(nb){ nb.focus(); try{ nb.setSelectionRange(pos,pos); }catch(_){} }
+    });
+  }
+  slot.querySelectorAll('.opt[data-market]').forEach(btn=>{
+    btn.addEventListener('click',()=>{
+      state.market = btn.dataset.market;
+      slot.querySelectorAll('.opt[data-market],.opt[data-market-other]').forEach(o=>o.classList.remove('sel'));
+      btn.classList.add('sel'); paintNav(); paintEstimate();
+      setTimeout(()=>{ if(!done) go(1); }, 240);
+    });
+  });
+  const otherBtn = slot.querySelector('.opt[data-market-other]');
+  if(otherBtn){
+    otherBtn.addEventListener('click',()=>{
+      const typed = areaQuery.trim();
+      state.market = typed || 'Other / not sure';   // keep what they typed, else a generic label
+      slot.querySelectorAll('.opt[data-market],.opt[data-market-other]').forEach(o=>o.classList.remove('sel'));
+      otherBtn.classList.add('sel'); paintNav(); paintEstimate();
+      setTimeout(()=>{ if(!done) go(1); }, 240);
+    });
+  }
+
   // island (single-select within addons step)
   slot.querySelectorAll('.opt[data-island]').forEach(btn=>{
     btn.addEventListener('click',()=>{
@@ -986,6 +1053,7 @@ $('#theme').addEventListener('click',()=>{
   document.documentElement.setAttribute('data-theme',next);
 });
 
+loadAreas();   // start fetching service areas for the location picker
 render();
 </script>
 <script async

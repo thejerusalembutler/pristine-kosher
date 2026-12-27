@@ -133,6 +133,21 @@ location list is both wrong and clumsy.
 
 ---
 
+## Zip codes (Noam wants this; data doesn't exist yet)
+
+`area_city_rules` has city + state only, no zips, and only 3 rules today. So zip
+search can't work yet. Part A ships as **city/area-name search** now, built so zips
+can be added later with no rework. Options for linking zips to areas, to pick later:
+
+1. **Noam lists zips per area** (most reliable; a small field next to the capacity
+    editor). Customer typing a zip lands on that area.
+2. **Public zip→city dataset** maps any US zip to a place, then to the nearest area —
+    automatic "nearby zips" behavior, US-only, needs a sanity check.
+3. **Distance-based**: match a zip's lat-long to the closest area center (areas/workers
+    already carry lat-long). The fullest "nearby" experience; most work.
+
+Recommendation: start with option 1 when ready; layer 2/3 on later.
+
 ## What's left to the builder (my calls, flagged for Noam)
 
 - Exact shape of the `area_capacity` table and whether a blank date means "use a default."
