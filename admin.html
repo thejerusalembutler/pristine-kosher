@@ -103,6 +103,19 @@
   .rates{display:flex;gap:12px;align-items:flex-end;flex-wrap:wrap}
   .rates label{font-size:12px;color:var(--muted);display:flex;flex-direction:column;gap:4px}
   .rates input{width:110px}
+  /* Time-clock card in the top bar */
+  .clockcard{display:flex;align-items:center;gap:10px;background:#fff;border:1.5px solid var(--line);border-radius:999px;padding:5px 7px 5px 13px;font-size:13px;font-weight:600;white-space:nowrap}
+  .clockcard .dot{font-size:12px}
+  .clockcard.on{border-color:#1f9d55;background:#f0fbf4}
+  .clockcard.warn{border-color:var(--orange,#e08a00);background:#fff8ec}
+  .clockcard button{font-family:inherit;font-size:12.5px;font-weight:700;padding:6px 13px;border:none;border-radius:999px;background:var(--teal);color:#fff;cursor:pointer}
+  .clockcard .elapsed{color:var(--muted);font-weight:600}
+  /* Clock-out earnings celebration */
+  .clockcelebrate{position:fixed;inset:0;z-index:9999;display:flex;align-items:center;justify-content:center;background:rgba(10,30,25,.45)}
+  .clockcelebrate .box{background:#fff;border-radius:18px;padding:30px 34px;max-width:360px;text-align:center;box-shadow:0 20px 60px rgba(0,0,0,.3);font-size:17px;line-height:1.5;animation:popin .25s ease}
+  .clockcelebrate .box .amt{font-size:34px;font-weight:800;color:#1f9d55;display:block;margin:8px 0}
+  .clockcelebrate .box .sub{font-size:13.5px;color:var(--muted)}
+  @keyframes popin{from{transform:scale(.85);opacity:0}to{transform:scale(1);opacity:1}}
   .btn{font-family:inherit;font-size:13.5px;font-weight:700;padding:9px 15px;border:none;border-radius:10px;background:var(--teal);color:#fff;cursor:pointer}
   .btn.ghost{background:none;border:1.5px solid var(--line);color:inherit}
   .btn:disabled{opacity:.5;cursor:default}
@@ -417,6 +430,7 @@
   <img class="mark" src="logo/pk-mark.jpg" alt="Pristine Kosher" style="width:38px;height:auto;background:#fff;border-radius:7px;padding:4px 5px;box-sizing:content-box;display:block">
   <div class="name">PRISTINE <span>KOSHER</span></div>
   <div class="crumb">Admin</div>
+  <div id="clockCard" class="clockcard" style="display:none"></div>
   <div class="navlinks">
     <a href="calendar.html">Calendar</a>
     <a href="route.html">Routes</a>
@@ -427,6 +441,7 @@
 <div class="page">
   <div id="blocked" class="panel" style="display:none"><b>This page is for office staff.</b><div class="muted" style="margin-top:6px">You are signed in as a worker. <a href="worker.html">Go to your jobs</a> or <a href="#" id="signout">sign out</a>.</div></div>
   <div id="app" style="display:none">
+    <div id="clockCelebrate" class="clockcelebrate" style="display:none"><div class="box"></div></div>
     <div id="adminShell">
       <!-- Left sidebar: core sections on top, everything else under "More". -->
       <nav id="sideNav" aria-label="Sections">
@@ -617,6 +632,85 @@ function crunchInfo(){
   const end=new Date(erev); end.setDate(end.getDate()-1);          // crunch ends day BEFORE Erev Pesach
   const fmt=d=>d.toLocaleDateString(undefined,{weekday:'short',month:'short',day:'numeric'});
   return { pesach:p, erev, start, end, days, label:`${fmt(start)} – ${fmt(end)}`, erevLabel:fmt(erev) };
+}
+
+/* ===== Admin time clock ===== */
+// Pure math (unit-tested in scratchpad/clock_calc.test.mjs before inlining).
+function shiftElapsedMs(clockIn, clockOut, now){
+  const start=new Date(clockIn).getTime();
+  const end=clockOut?new Date(clockOut).getTime():(now!==undefined?new Date(now).getTime():Date.now());
+  return Math.max(0, end-start);
+}
+function shiftEarnings(clockIn, clockOut, rate){
+  if(rate==null || clockOut==null) return 0;            // no rate, or still open → 0
+  return (shiftElapsedMs(clockIn, clockOut)/3600000)*Number(rate);
+}
+function fmtDur(ms){ const mins=Math.floor(ms/60000), h=Math.floor(mins/60), m=mins%60; return h>0?`${h}h ${m}m`:`${m}m`; }
+const fmtClock=d=>new Date(d).toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit'});
+// Day label in US Eastern, e.g. "Wed 9:02 AM".
+const fmtDayClock=d=>new Date(d).toLocaleString('en-US',{weekday:'short',hour:'numeric',minute:'2-digit',timeZone:'America/New_York'});
+// YYYY-MM-DD of an instant in US Eastern (for "is this before today?").
+const etDay=d=>new Date(d).toLocaleDateString('en-CA',{timeZone:'America/New_York'});
+
+let myShift=null;         // the caller's open shift row, or null
+let clockTick=null;       // interval id for the live elapsed text
+
+async function loadMyShift(){
+  if(!staffUserId){ myShift=null; return; }
+  try{
+    const r=await fetch(`${SUPABASE_URL}/rest/v1/admin_shifts?user_id=eq.${encodeURIComponent(staffUserId)}&clock_out=is.null&order=clock_in.desc&limit=1`,{headers:H()});
+    const rows=r.ok?await r.json():[]; myShift=Array.isArray(rows)&&rows.length?rows[0]:null;
+  }catch(_){ myShift=null; }
+}
+async function clockIn(){
+  if(!staffUserId) return;
+  const rate=(myPhone()&&myPhone().admin_hourly_rate!=null)?myPhone().admin_hourly_rate:null;
+  const body={user_id:staffUserId, staff_email:staffEmail||null, rate_used:rate};
+  const r=await fetch(`${SUPABASE_URL}/rest/v1/admin_shifts`,{method:'POST',headers:H({'Content-Type':'application/json',Prefer:'return=representation'}),body:JSON.stringify(body)});
+  if(r.ok){ const rows=await r.json().catch(()=>[]); myShift=Array.isArray(rows)?rows[0]:rows; renderClockCard(); }
+  else { await loadMyShift(); renderClockCard(); }   // e.g. already clocked in elsewhere
+}
+async function clockOut(){
+  const r=await fetch(`${SUPABASE_URL}/rest/v1/rpc/admin_clock_out`,{method:'POST',headers:H({'Content-Type':'application/json'}),body:'{}'});
+  let row=null; if(r.ok){ const out=await r.json().catch(()=>null); row=Array.isArray(out)?out[0]:out; }
+  myShift=null; renderClockCard();
+  if(row && row.clock_out) showEarningsCelebration(row);
+}
+function renderClockCard(){
+  const el=$('#clockCard'); if(!el) return;
+  el.className='clockcard';
+  if(!myShift){
+    el.innerHTML=`<span class="dot">⚪</span><span>Not clocked in</span><button id="clockInBtn">Clock In</button>`;
+    el.style.display='';
+    if(clockTick){ clearInterval(clockTick); clockTick=null; }
+    return;
+  }
+  const started=myShift.clock_in;
+  const stale=etDay(started)!==etDay(Date.now());     // open since an earlier day
+  const dur=fmtDur(shiftElapsedMs(started,null));
+  if(stale){ el.classList.add('warn');
+    el.innerHTML=`<span class="dot">⚠</span><span>Still clocked in since ${esc(fmtDayClock(started))}</span><span class="elapsed">· ${esc(dur)}</span><button id="clockOutBtn">Clock Out</button>`;
+  } else { el.classList.add('on');
+    el.innerHTML=`<span class="dot">🟢</span><span>On the clock since ${esc(fmtClock(started))}</span><span class="elapsed">· ${esc(dur)}</span><button id="clockOutBtn">Clock Out</button>`;
+  }
+  el.style.display='';
+  if(clockTick) clearInterval(clockTick);
+  clockTick=setInterval(()=>{ const e=$('#clockCard .elapsed'); if(e&&myShift) e.textContent='· '+fmtDur(shiftElapsedMs(myShift.clock_in,null)); else if(clockTick){ clearInterval(clockTick); clockTick=null; } }, 30000);
+}
+function showEarningsCelebration(row){
+  const wrap=$('#clockCelebrate'); if(!wrap) return;
+  const box=wrap.querySelector('.box');
+  const dur=fmtDur(shiftElapsedMs(row.clock_in,row.clock_out));
+  if(row.rate_used==null){
+    box.innerHTML=`🎉<br>Thanks for the <b>${esc(dur)}</b>!<div class="sub" style="margin-top:10px">Ask the office to set your rate.</div>`;
+  } else {
+    const amt=shiftEarnings(row.clock_in,row.clock_out,row.rate_used);
+    box.innerHTML=`🎉 Nice work!<span class="amt">${esc(usd(amt))}</span><div class="sub">this shift — ${esc(dur)} × $${esc(row.rate_used)}/hr</div>`;
+  }
+  wrap.style.display='flex';
+  const close=()=>{ wrap.style.display='none'; wrap.removeEventListener('click',close); clearTimeout(t); };
+  wrap.addEventListener('click',close);
+  const t=setTimeout(close, 5000);
 }
 // Message center: all SMS in/out, grouped into conversations by phone.
 let msgs=[], msgSel=null, msgLoaded=false, optOuts=new Set();
@@ -4445,6 +4539,10 @@ async function start(){
   loadLoginStatuses().then(()=>{ if(tab==='workers'&&!selWorker) render(); });  // badges fill in after
   // Reveal the admin-only Money section once we know whether this user is an admin.
   loadStaffPhones().then(()=>{ if(iAmAdmin()){ const mt=$('#moneyTab'); if(mt) mt.style.display=''; const mn=$('#moneyNav'); if(mn) mn.style.display=''; } voiceEnsureRegistered(); });
+  // Time clock: show the card for everyone (every logged-in office user can clock in).
+  await loadMyShift(); renderClockCard();
+  const cc=$('#clockCard');
+  if(cc) cc.addEventListener('click',e=>{ const b=e.target.closest('button'); if(!b) return; if(b.id==='clockInBtn'){ b.disabled=true; clockIn(); } else if(b.id==='clockOutBtn'){ b.disabled=true; clockOut(); } });
 }
 // ---------------- In-app Help (no AI; a written guide to THIS app) ----------------
 // Each entry: category, question, keywords (for search), and a plain answer.
