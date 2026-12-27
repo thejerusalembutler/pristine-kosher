@@ -2164,6 +2164,8 @@ function openApp(id){
       ${rowk('When', avail)}
       <div class="dsec">Details</div>
       ${rowk('Phone', a.phone||'—')}${rowk('Email', a.email||'—')}${rowk('Address', a.address||'—')}
+      ${a.in_israel?rowk('In Israel', 'Yes'):''}${a.in_israel?rowk('Israeli contact', a.israeli_phone||'—'):''}
+      ${a.has_smartphone!=null?rowk('Smartphone at work', a.has_smartphone?'Yes':'No'):''}
       ${rowk('Has car', a.has_car?'Yes':'No')}${a.is_returning?rowk('Returning', 'Yes'+(a.prior_years?` (${a.prior_years})`:'')):''}${a.yeshiva?rowk('Yeshiva', a.yeshiva):''}
       <div class="dmsg" id="appMsg" style="margin-top:12px"></div>
       ${resolved?`<div style="margin-top:12px;font-weight:700;color:${a.status==='approved'?'var(--green)':'var(--red)'}">${a.status==='approved'?'✓ Approved — added as a worker':'Declined'}</div>`

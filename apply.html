@@ -188,6 +188,13 @@
       <div class="field" data-req><label>Email <span class="req">*</span></label><input id="email" type="email" placeholder="you@email.com"><div class="err">Please enter a valid email.</div></div>
     </div>
     <div class="field" data-req><label>Home address <span class="req">*</span></label><input id="address" autocomplete="off"><div class="err">Please enter your address.</div></div>
+    <label style="font-size:13px;font-weight:600;display:block;margin:6px 0 8px">Are you currently in Israel? <span class="req">*</span></label>
+    <div class="radioset" data-radio="inIsrael" data-req>
+      <label class="radio"><input type="radio" name="inIsrael" value="yes"><span>Yes</span></label>
+      <label class="radio"><input type="radio" name="inIsrael" value="no"><span>No</span></label>
+    </div>
+    <div class="err" id="inIsraelErr" style="color:var(--orange);font-size:12px;margin-top:5px;display:none">Please answer this question.</div>
+    <div class="field" id="ilPhoneWrap" data-req style="display:none;margin-top:12px"><label>Israeli phone / WhatsApp number <span class="req">*</span></label><input id="ilPhone" type="tel" placeholder="+972 5X XXX XXXX"><div class="err">Please enter your Israeli contact number.</div></div>
   </div>
 
   <!-- 2 Work area -->
@@ -226,6 +233,12 @@
       <label class="radio"><input type="radio" name="comm" value="sms"><span>SMS text</span></label>
     </div>
     <div class="err" id="commErr" style="color:var(--orange);font-size:12px;margin-top:5px;display:none">Please pick one.</div>
+    <label style="font-size:13px;font-weight:600;display:block;margin:14px 0 8px">Do you have access to a smartphone during work? <span class="req">*</span></label>
+    <div class="radioset" data-radio="smartphone" data-req>
+      <label class="radio"><input type="radio" name="smartphone" value="yes"><span>Yes</span></label>
+      <label class="radio"><input type="radio" name="smartphone" value="no"><span>No</span></label>
+    </div>
+    <div class="err" id="smartphoneErr" style="color:var(--orange);font-size:12px;margin-top:5px;display:none">Please answer this question.</div>
   </div>
 
   <!-- 5 Background -->
@@ -393,6 +406,9 @@ async function saveApplication(profile){
     phone: profile.personal.phone,
     email: profile.personal.email,
     address: profile.personal.address,
+    in_israel: profile.inIsrael === 'yes',
+    israeli_phone: profile.israeliPhone || null,
+    has_smartphone: profile.hasSmartphone ? (profile.hasSmartphone === 'yes') : null,
     market: profile.market,
     has_car: profile.hasCar === 'yes',
     communication: profile.communication,
@@ -562,13 +578,20 @@ function updateTotals(){
 buildCal();
 
 /* ---------------- Validation + submit ---------------- */
-function clearErr(){ document.querySelectorAll('.field.invalid').forEach(f=>f.classList.remove('invalid')); $('#carErr').style.display='none'; $('#commErr').style.display='none'; }
+function clearErr(){ document.querySelectorAll('.field.invalid').forEach(f=>f.classList.remove('invalid')); $('#carErr').style.display='none'; $('#commErr').style.display='none'; $('#inIsraelErr').style.display='none'; $('#smartphoneErr').style.display='none'; }
+// Show/require the Israeli-number field only when "in Israel" is Yes.
+function syncIsrael(){
+  const inIsrael=(document.querySelector('input[name="inIsrael"]:checked')||{}).value==='yes';
+  $('#ilPhoneWrap').style.display=inIsrael?'':'none';
+}
+document.querySelectorAll('input[name="inIsrael"]').forEach(r=>r.addEventListener('change',syncIsrael));
 $('#app').addEventListener('submit',e=>{
   e.preventDefault(); clearErr();
   let ok=true, firstBad=null;
 
-  // required text/select fields
+  // required text/select fields (skip any that are hidden, e.g. Israeli phone when not in Israel)
   document.querySelectorAll('.field[data-req]').forEach(f=>{
+    if(f.offsetParent===null) return;   // hidden field: not required right now
     const inp=f.querySelector('input,select');
     let bad=!inp.value.trim();
     if(inp.type==='email' && inp.value && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(inp.value)) bad=true;
@@ -577,6 +600,8 @@ $('#app').addEventListener('submit',e=>{
   // required radios
   if(!document.querySelector('input[name="car"]:checked')){ $('#carErr').style.display='block'; ok=false; firstBad=firstBad||$('#carErr'); }
   if(!document.querySelector('input[name="comm"]:checked')){ $('#commErr').style.display='block'; ok=false; firstBad=firstBad||$('#commErr'); }
+  if(!document.querySelector('input[name="inIsrael"]:checked')){ $('#inIsraelErr').style.display='block'; ok=false; firstBad=firstBad||$('#inIsraelErr'); }
+  if(!document.querySelector('input[name="smartphone"]:checked')){ $('#smartphoneErr').style.display='block'; ok=false; firstBad=firstBad||$('#smartphoneErr'); }
 
   // required acknowledgments (all data-ack checkboxes must be checked)
   let missingAck=false;
@@ -590,6 +615,9 @@ $('#app').addEventListener('submit',e=>{
     status:'Pending',
     submittedAt:new Date().toISOString(),
     personal:{ fullName:$('#fullName').value.trim(), phone:$('#phone').value.trim(), email:$('#email').value.trim(), address:$('#address').value.trim() },
+    inIsrael:(document.querySelector('input[name="inIsrael"]:checked')||{}).value||'no',
+    israeliPhone:(document.querySelector('input[name="inIsrael"]:checked')||{}).value==='yes' ? $('#ilPhone').value.trim() : '',
+    hasSmartphone:(document.querySelector('input[name="smartphone"]:checked')||{}).value||'',
     market:$('#market').value,
     hasCar:(document.querySelector('input[name="car"]:checked')||{}).value,
     communication:(document.querySelector('input[name="comm"]:checked')||{}).value,
