@@ -2701,6 +2701,8 @@ function renderMessages(){
     });
   }
   if(msgSel===null && allConvs.length) msgSel=allConvs[0].key;  // auto-select only; does NOT mark read
+  // Tell other staff which conversation I now have open (live presence badge).
+  if(tab==='messages' && window.PKPresence){ window.PKPresence.setConversation(msgSel); }
   let sel=allConvs.find(c=>c.key===msgSel)||null;
   // No existing conversation for the selected number? Synthesize an empty but
   // fully usable thread so the reply box and header show and the first text can be
@@ -2735,11 +2737,15 @@ function renderMessages(){
         const note=flagged?convFollowups.get(c.key):'';
         // Show the follow-up note (if any) as a small line under the preview.
         const noteHtml=flagged&&note?`<div class="msgconv-note" style="font-size:.78rem;color:var(--teal-dark);margin-top:2px">🔖 ${esc(note)}</div>`:'';
+        // Live presence: another secretary currently viewing this conversation.
+        const viewers=(window.PKPresence?window.PKPresence.othersOn(c.key):[]);
+        const viewHtml=viewers.length?`<div class="msgconv-viewing" style="font-size:.74rem;color:var(--teal-dark);margin-top:2px;font-weight:700">👁 ${esc(viewers.join(', '))} viewing</div>`:'';
         return `<button class="msgconv${c.key===msgSel?' on':''}${unread?' unread':''}" data-msgconv="${esc(c.key)}">
           <div class="msgconv-top">
             <span class="msgconv-name">${unread?'<span class="msgdot" title="Unread" aria-label="Unread"></span>':''}${flagged?'<span class="msgdot followup" title="Needs follow-up" aria-label="Needs follow-up"></span>':''}${pinned?'📌 ':''}${esc(name)}</span>
             <span class="msgconv-when">${esc(msgWhen(c.last))}</span>
           </div>
+          ${viewHtml}
           <div class="msgconv-prev">${esc(preview).slice(0,80)}</div>
           ${noteHtml}
           <div class="msgconv-actions">
@@ -2819,11 +2825,15 @@ function renderMessages(){
       <div class="msgreply-status" id="msgSendStatus"></div>
     </div>`:'';
 
+  // Live banner: another secretary is also viewing the OPEN conversation.
+  const hereNow=sel?(window.PKPresence?window.PKPresence.othersOn(sel.key):[]):[];
+  const viewingBanner=hereNow.length?`<div style="padding:7px 16px;background:#fff7ed;border-bottom:1px solid var(--line);font-size:13px;font-weight:700;color:#9a3412">👁 ${esc(hereNow.join(', '))} ${hereNow.length>1?'are':'is'} also viewing this conversation</div>`:'';
   $('#view').innerHTML=`<div class="panel msgcenter" style="padding:0">
     <div class="msgcols">
       <div class="msglist">${listHtml}${custMatchHtml}</div>
       <div class="msgthread">
         ${header}
+        ${viewingBanner}
         <div class="msgthread-scroll" id="msgThreadScroll">${threadHtml}</div>
         ${replyBox}
       </div>
@@ -3973,6 +3983,8 @@ async function goTab(name){
   if(tab==='money'&&moneyPayments===null){ render(); await loadMoney(); }
   // Keep the live inbox auto-refresh running on the pages that show messages.
   if(tab==='messages'||tab==='home') startMsgPoll(); else stopMsgPoll();
+  // Leaving Messages clears my "viewing this" presence for other staff.
+  if(tab!=='messages' && window.PKPresence){ window.PKPresence.setConversation(null); }
   render();
 }
 $('#tabs').addEventListener('click',async e=>{
@@ -4526,6 +4538,10 @@ wireHelp();
   document.addEventListener('keydown',e=>{ if(e.key==='Escape') close(); });
 })();
 
+// When another secretary's presence changes, refresh the Messages view so the
+// "viewing this" badges update live. Only re-render if we're on that tab.
+window.onPresenceChange = function(){ if(tab==='messages') renderMessages(); };
+
 PKAuth.protect(start);
 // PWA: register the shared service worker so the office app is installable
 // and opens even on a flaky connection. It never caches data/API calls.
@@ -4535,6 +4551,66 @@ if ('serviceWorker' in navigator) {
   // which makes pushManager.subscribe() fail. '/sw.js' with scope '/' fixes that.
   window.addEventListener('load', () => { navigator.serviceWorker.register('/sw.js', { scope: '/' }).catch(() => {}); });
 }
+</script>
+
+<!-- Live "another secretary is viewing this" presence (Supabase Realtime).
+     Broadcasts {name, key} = my short name + the conversation I have open.
+     Other staff pages see it live; it auto-clears ~30s after someone leaves. -->
+<script type="module">
+import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
+const SB_URL='https://qkgdobpazyoxesyiznus.supabase.co';
+const SB_KEY='sb_publishable_cjaMPpEPhe-HxUd616SSRg_ShraAso2';
+
+let sb=null, channel=null, meName='', myKey=null, others={};   // others: ref -> {name,key}
+
+function shortName(email){ return String(email||'').split('@')[0] || 'office'; }
+
+// Everyone EXCEPT me who currently has conversation `key` open.
+function othersOn(key){
+  if(!key) return [];
+  const names=[];
+  Object.values(others).forEach(p=>{ if(p && p.key===key && p.name && p.name!==meName) names.push(p.name); });
+  return [...new Set(names)];
+}
+// Let the main app react when presence changes (re-render the Messages tab).
+function notify(){ try{ if(typeof window.onPresenceChange==='function') window.onPresenceChange(); }catch(_){} }
+
+async function start(){
+  // Identify me from the logged-in staff user (email prefix).
+  let email='';
+  try{
+    const token=localStorage.getItem('pk_staff_token')||SB_KEY;
+    const u=await (await fetch(`${SB_URL}/auth/v1/user`,{headers:{apikey:SB_KEY,Authorization:`Bearer ${token}`}})).json();
+    email=u.email||'';
+  }catch(_){}
+  meName=shortName(email);
+
+  sb=createClient(SB_URL, SB_KEY, { realtime:{ params:{ eventsPerSecond:2 } } });
+  channel=sb.channel('secretary-presence', { config:{ presence:{ key: meName+'-'+Math.random().toString(36).slice(2,8) } } });
+
+  channel.on('presence',{event:'sync'},()=>{
+    const state=channel.presenceState();   // ref -> [ {name,key,...} ]
+    others={};
+    Object.entries(state).forEach(([ref,metas])=>{ const m=metas&&metas[0]; if(m) others[ref]={name:m.name,key:m.key}; });
+    notify();
+  });
+  channel.subscribe(async (status)=>{
+    if(status==='SUBSCRIBED'){ await channel.track({ name: meName, key: myKey }); }
+  });
+}
+
+// Public API the main (non-module) app calls.
+window.PKPresence = {
+  // Tell everyone which conversation I now have open (null = none).
+  setConversation(key){
+    myKey = key || null;
+    if(channel){ channel.track({ name: meName, key: myKey }).catch(()=>{}); }
+  },
+  // Names of OTHER staff currently viewing this conversation key.
+  othersOn(key){ return othersOn(key); }
+};
+
+start().catch(()=>{ /* presence is best-effort; the app works without it */ });
 </script>
 </body>
 </html>
