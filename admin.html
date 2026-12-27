@@ -2678,6 +2678,8 @@ function msgWhen(iso){
     ? d.toLocaleTimeString(undefined,{hour:'numeric',minute:'2-digit'})
     : d.toLocaleDateString(undefined,{month:'short',day:'numeric'})+' '+d.toLocaleTimeString(undefined,{hour:'numeric',minute:'2-digit'});
 }
+// Short staff label from an email: "info@pristinekosher.com" -> "info".
+function staffShort(email){ return String(email||'').split('@')[0] || 'office'; }
 function renderMessages(){
   // Pinned-first ordering, shared across staff.
   const allConvs=sortConversations(msgConversations(), convPins);
@@ -2775,7 +2777,7 @@ function renderMessages(){
   const threadHtml=sel
     ? sel.items.map(m=>{
         const out=m.direction==='out';
-        const who=out?(m.staff_email?esc(m.staff_email):'Office'):esc(sel.name||sel.phone||'Customer');
+        const who=out?(m.staff_email?esc(staffShort(m.staff_email)):'Automated'):esc(sel.name||sel.phone||'Customer');
         return `<div class="msgbubble-row ${out?'out':'in'}">
           <div class="msgbubble ${out?'out':'in'}">
             <div class="msgbubble-body">${esc(m.body||'')}</div>
@@ -3284,7 +3286,7 @@ function renderCalls(){
     const other=c.direction==='in'?c.from_number:c.to_number;
     const rec=c.recording_sid?`<button class="playrec" data-rec="${esc(c.recording_sid)}">▶ Play recording</button>`:'<span class="muted" style="font-size:12px">—</span>';
     // Who answered (inbound) or placed (outbound) this call, if we captured it.
-    const byName=c.answered_by_name||c.answered_by_email||'';
+    const byName=c.answered_by_name||(c.answered_by_email?staffShort(c.answered_by_email):'')||(c.staff_email?staffShort(c.staff_email):'');
     const how=c.answered_how==='cell'?' (cell)':(c.answered_how==='browser'?' (browser)':'');
     const by=byName?`${esc(byName)}<div class="muted" style="font-size:11px">${c.direction==='in'?'answered':'placed'}${how}</div>`:'<span class="muted" style="font-size:12px">—</span>';
     // Missed calls stand out, and get Call-back / Text buttons on the caller's number.
