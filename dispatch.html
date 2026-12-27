@@ -213,6 +213,8 @@
   .pclock input{font:inherit;padding:5px 8px;border:1.5px solid var(--line);border-radius:8px}
   .planwarn{font-size:13px;font-weight:700;color:#b45309}
   .pjob .ptag{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:7px;vertical-align:middle}
+  .chipx{margin-left:8px;font-weight:800;opacity:.6;padding:0 2px;border-radius:4px}
+  .chipx:hover{opacity:1;background:rgba(220,38,38,.15);color:#dc2626}
   .plansplit{flex:1;display:grid;grid-template-columns:340px 1fr;min-height:0}
   .planjobs{overflow-y:auto;border-right:1px solid var(--line);background:var(--paper);padding:8px}
   .pjob{border:1.5px solid var(--line);border-radius:10px;padding:10px 12px;margin:7px 4px;background:var(--card);cursor:pointer;transition:.12s}
@@ -384,6 +386,7 @@ let routeInfo={};               // workerId -> {order:[jobId...], legMin:{jobId:
 let mapsReady=false;
 let lockedJobs=new Set();        // jobIds the user pinned — Auto-assign & Clear never move them
 let frozenWorkers=new Set();     // workerIds frozen at their current load — Auto-assign adds nothing
+let offToday=new Set();          // workerIds removed from TODAY's run (hidden on Board AND Plan)
 let view='board';               // 'board' | 'map'
 let gmap=null, gService=null, gInfo=null;        // the map objects (built on first use)
 let shownWorkers=new Set();      // worker ids whose routes are drawn on the map
@@ -443,7 +446,7 @@ async function loadDay(){
   dayJobs=await get(`bookings?select=${cols}&service_date=eq.${date}&status=neq.declined&order=time_slot.asc`);
 
   // baseline + working assignment from the DB
-  assign={}; baseline={}; lockedJobs=new Set(); frozenWorkers=new Set(); planNowMin=null; planRouteWorker='';
+  assign={}; baseline={}; lockedJobs=new Set(); frozenWorkers=new Set(); offToday=new Set(); planNowMin=null; planRouteWorker='';
   const colSet=new Map();     // worker id -> worker obj (auto-add workers that already have jobs)
   dayJobs.forEach(j=>{
     const wid=j.assigned_worker_id||'';
@@ -639,6 +642,7 @@ function renderWorkerPicker(){
 function addColumn(wid){
   if(!wid || colWorkers.some(w=>w.id===wid)) return;
   const wk=allWorkers.find(w=>w.id===wid); if(!wk) return;
+  offToday.delete(wid);   // re-adding brings them back to today's run (Plan too)
   colWorkers.push(wk); renderWorkerPicker(); renderBoard();
   // bring the newly added column into view and flash it, so it's obvious
   const el=document.querySelector(`.col[data-col="${CSS.escape(wk.id)}"]`);
@@ -654,7 +658,21 @@ function removeColumn(wid){
 // The Plan tab works with EVERY active worker (so you can assign to anyone),
 // WITHOUT adding columns to the Board. Colors stay consistent with the Board by
 // using the worker's position in this full list.
-function planWorkers(){ return allWorkers.slice(); }
+function planWorkers(){ return allWorkers.filter(w=>!offToday.has(w.id)); }
+
+// Remove a worker from TODAY's run entirely: off the Plan chips AND the Board,
+// with their jobs sent back to unplaced. Re-add them via the Board's dropdown.
+function removeFromDay(wid){
+  const wk=allWorkers.find(w=>w.id===wid);
+  if(!confirm(`Remove ${wk?wk.name:'this worker'} from today? Their jobs go back to unplaced. (Nothing saves until you Confirm.)`)) return;
+  offToday.add(wid);
+  Object.keys(assign).forEach(id=>{ if(assign[id]===wid){ assign[id]=''; lockedJobs.delete(id); } });
+  colWorkers=colWorkers.filter(w=>w.id!==wid);
+  frozenWorkers.delete(wid);
+  if(planRouteWorker===wid) planRouteWorker='';
+  renderWorkerPicker(); renderBoard(); renderPlan();
+  toast(`${wk?wk.name:'Worker'} removed from today`);
+}
 
 // ---------- confirm (the only write) ----------
 async function confirmAssignments(){
@@ -1225,10 +1243,10 @@ function renderPlanChips(){
   const el=$('#planChips'); if(!el) return;
   const PW=planWorkers();
   if(!PW.length){ el.innerHTML=''; return; }
-  el.innerHTML = `<span style="font-size:11px;font-weight:700;color:#64748b;align-self:center">Click a worker to see their route:</span>` +
+  el.innerHTML = `<span style="font-size:11px;font-weight:700;color:#64748b;align-self:center">Click a worker for their route · ✕ removes from today:</span>` +
     PW.map(w=>{ const on=planRouteWorker===w.id;
       return `<button class="mapchip ${on?'on':''}" data-planchip="${w.id}" style="${on?`background:${colorForWorker(w.id)};`:''}">
-        <span class="dot" style="background:${colorForWorker(w.id)}"></span>${esc(w.name)}<span class="ct">${totalAssigned(w.id)}</span></button>`;
+        <span class="dot" style="background:${colorForWorker(w.id)}"></span>${esc(w.name)}<span class="ct">${totalAssigned(w.id)}</span><span class="chipx" data-planremove="${w.id}" title="Remove from today">✕</span></button>`;
     }).join('');
 }
 
@@ -1547,7 +1565,10 @@ $('#tabBoard').addEventListener('click', ()=>switchView('board'));
 $('#tabMap').addEventListener('click', ()=>switchView('map'));
 $('#tabPlan').addEventListener('click', ()=>switchView('plan'));
 $('#planNow').addEventListener('change', e=>{ planNowMin = e.target.value?toMin(e.target.value):null; renderPlan(); });
-$('#planChips').addEventListener('click', e=>{ const b=e.target.closest('[data-planchip]'); if(b) selectPlanWorker(b.dataset.planchip); });
+$('#planChips').addEventListener('click', e=>{
+  const x=e.target.closest('[data-planremove]'); if(x){ e.stopPropagation(); removeFromDay(x.dataset.planremove); return; }
+  const b=e.target.closest('[data-planchip]'); if(b) selectPlanWorker(b.dataset.planchip);
+});
 $('#planJobs').addEventListener('click', e=>{
   const g=e.target.closest('[data-plangive]'); if(g){ const [jid,wid]=g.dataset.plangive.split('|'); assignInPlan(jid,wid); return; }
   const u=e.target.closest('[data-planunassign]'); if(u){ e.preventDefault(); assignInPlan(u.dataset.planunassign,''); return; }
