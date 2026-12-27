@@ -3741,9 +3741,11 @@ function renderAreas(){
   // My areas (with the cities mapped to each)
   const rulesByArea={}; Object.keys(cityRules).forEach(k=>{ const id=cityRules[k]; (rulesByArea[id]=rulesByArea[id]||[]).push(k.split('|')[0]); });
   const areaRows=serviceAreas.length?serviceAreas.map(a=>`
-    <div class="a2row" style="cursor:default">
+    <div class="a2row" style="cursor:default;flex-wrap:wrap">
       <div class="main"><div class="t">${esc(a.name)}</div>
         <div class="muted" style="font-size:12.5px">${(rulesByArea[a.id]||[]).length?(rulesByArea[a.id]||[]).map(c=>esc(c)).join(', '):''}</div></div>
+      <button class="msgreply-btn capBtn" data-caparea="${esc(a.id)}" data-capname="${esc(a.name)}" style="padding:7px 12px">⚙ Capacity</button>
+      <div class="capEditor" id="capEditor-${esc(a.id)}" style="display:none;flex-basis:100%;margin-top:10px"></div>
     </div>`).join(''):'<div class="muted" style="padding:10px 0">No areas yet — assign a city below to create your first.</div>';
   $('#view').innerHTML=`
     <div class="panel" style="padding:14px;margin-bottom:12px">
@@ -3758,6 +3760,92 @@ function renderAreas(){
       </div>
       ${areaRows}
     </div>`;
+}
+
+// ---- Area worker-capacity editor (per area, per date, per hour) ----
+// Hours offered in the editor: 8 AM through 11 PM (matches booking service hours).
+const CAP_HOURS=[8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23];
+function capHHMM(h){ return String(h).padStart(2,'0')+':00'; }
+function cap12(h){ const ap=h>=12?'PM':'AM'; let hh=h%12||12; return `${hh} ${ap}`; }
+let capOpenArea=null;   // which area's editor is open (only one at a time)
+async function toggleCapEditor(areaId, areaName){
+  const box=$('#capEditor-'+areaId); if(!box) return;
+  if(capOpenArea===areaId){ box.style.display='none'; box.innerHTML=''; capOpenArea=null; return; }
+  // close any other open editor
+  if(capOpenArea){ const prev=$('#capEditor-'+capOpenArea); if(prev){ prev.style.display='none'; prev.innerHTML=''; } }
+  capOpenArea=areaId;
+  box.style.display='block';
+  const today=todayStr();
+  box.innerHTML=`<div style="border:1px solid var(--line);border-radius:10px;padding:12px;background:var(--mist,#f7f9fa)">
+    <div style="font-weight:700;margin-bottom:8px">Workers available in ${esc(areaName)}</div>
+    <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:10px">
+      <label style="font-size:13px;font-weight:600">Date <input type="date" id="capDate-${esc(areaId)}" value="${today}" style="padding:6px 9px;border:1.5px solid var(--line);border-radius:8px;font-family:inherit"></label>
+      <label style="font-size:13px;font-weight:600">Whole-day default <input type="number" min="0" id="capDefault-${esc(areaId)}" style="width:64px;padding:6px 9px;border:1.5px solid var(--line);border-radius:8px;font-family:inherit"></label>
+      <span class="muted" style="font-size:12px">Leave an hour blank to use the default.</span>
+    </div>
+    <div id="capGrid-${esc(areaId)}" class="muted" style="font-size:13px">Loading…</div>
+    <div style="display:flex;gap:10px;align-items:center;margin-top:10px">
+      <button class="msgreply-btn capSave" data-caparea="${esc(areaId)}" style="padding:7px 14px">Save</button>
+      <span class="capMsg muted" id="capMsg-${esc(areaId)}" style="font-size:12px"></span>
+    </div>
+  </div>`;
+  const dateInp=$('#capDate-'+areaId);
+  if(dateInp) dateInp.addEventListener('change', ()=>loadCapGrid(areaId));
+  await loadCapGrid(areaId);
+}
+async function loadCapGrid(areaId){
+  const grid=$('#capGrid-'+areaId); const dateInp=$('#capDate-'+areaId); const defInp=$('#capDefault-'+areaId);
+  if(!grid||!dateInp) return;
+  const date=dateInp.value||todayStr();
+  grid.innerHTML='Loading…';
+  // rows for this area: the date's rows + the area's whole-day default (sentinel date 0001-01-01)
+  let rows=[];
+  try{
+    const r=await fetch(`${SUPABASE_URL}/rest/v1/area_capacity?area_id=eq.${areaId}&or=(cap_date.eq.${date},cap_date.eq.0001-01-01)&select=cap_date,time_slot,worker_count`,{headers:H()});
+    rows=await r.json().catch(()=>[]);
+  }catch(_){ grid.innerHTML='<span style="color:var(--orange)">Could not load capacity.</span>'; return; }
+  const bySlot={}; let dayDefault='';
+  (Array.isArray(rows)?rows:[]).forEach(x=>{
+    if(x.cap_date==='0001-01-01' && (x.time_slot||'')===''){ dayDefault=x.worker_count; }   // whole-day default
+    else if(x.cap_date===date && x.time_slot){ bySlot[x.time_slot.slice(0,5)]=x.worker_count; }
+  });
+  if(defInp && defInp.value==='') defInp.value=dayDefault;
+  grid.innerHTML=`<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:8px">`+
+    CAP_HOURS.map(h=>{ const key=capHHMM(h); const v=bySlot[key]; return `
+      <label style="display:flex;align-items:center;gap:6px;font-size:13px;border:1px solid var(--line);border-radius:8px;padding:5px 8px;background:var(--card)">
+        <span style="width:46px;font-weight:600">${cap12(h)}</span>
+        <input type="number" min="0" class="capSlot" data-slot="${key}" value="${v!=null?v:''}" placeholder="—" style="width:48px;padding:4px 6px;border:1px solid var(--line);border-radius:6px;font-family:inherit">
+      </label>`; }).join('')+`</div>`;
+}
+async function saveCapacity(areaId){
+  const dateInp=$('#capDate-'+areaId), defInp=$('#capDefault-'+areaId), msg=$('#capMsg-'+areaId);
+  const box=$('#capEditor-'+areaId); if(!box||!dateInp) return;
+  const date=dateInp.value||todayStr();
+  if(msg){ msg.textContent='Saving…'; msg.style.color='var(--muted)'; }
+  // Build the rows to upsert: the whole-day default (cap_date NULL, time_slot NULL),
+  // and each hour the user filled in. A blank hour deletes any existing override.
+  const upserts=[], deletes=[];
+  const defVal=(defInp&&defInp.value.trim()!=='')?Math.max(0,parseInt(defInp.value,10)||0):null;
+  if(defVal!=null) upserts.push({area_id:areaId, cap_date:'0001-01-01', time_slot:'', worker_count:defVal});
+  box.querySelectorAll('.capSlot').forEach(inp=>{
+    const slot=inp.dataset.slot;
+    if(inp.value.trim()===''){ deletes.push(slot); }
+    else upserts.push({area_id:areaId, cap_date:date, time_slot:slot, worker_count:Math.max(0,parseInt(inp.value,10)||0)});
+  });
+  try{
+    // Upsert on the unique key (area_id, cap_date, time_slot).
+    if(upserts.length){
+      const r=await fetch(`${SUPABASE_URL}/rest/v1/area_capacity?on_conflict=area_id,cap_date,time_slot`,
+        {method:'POST',headers:H({'Content-Type':'application/json',Prefer:'resolution=merge-duplicates,return=minimal'}),body:JSON.stringify(upserts)});
+      if(!r.ok){ if(msg){ msg.textContent='Could not save.'; msg.style.color='var(--orange)'; } return; }
+    }
+    // Remove hours the user cleared, for this date.
+    for(const slot of deletes){
+      await fetch(`${SUPABASE_URL}/rest/v1/area_capacity?area_id=eq.${areaId}&cap_date=eq.${date}&time_slot=eq.${encodeURIComponent(slot)}`,
+        {method:'DELETE',headers:H({Prefer:'return=minimal'})}).catch(()=>{});
+    }
+    if(msg){ msg.textContent='✓ Saved'; msg.style.color='var(--green)'; }
+  }catch(_){ if(msg){ msg.textContent='Could not reach the server.'; msg.style.color='var(--orange)'; } }
 }
 
 // ---- Home: today's schedule + unread messages, side by side ----
@@ -3910,6 +3998,8 @@ $('#view').addEventListener('click',async e=>{
   if(t.id==='addCustomer'){ openAddCustomer(); return; }
   // --- Areas tab ---
   if(t.id==='addAreaBtn'){ const nm=($('#newAreaName')&&$('#newAreaName').value||'').trim(); if(nm){ t.disabled=true; await createArea(nm); t.disabled=false; renderAreas(); } return; }
+  if(t.dataset.caparea!==undefined && t.classList.contains('capBtn')){ e.preventDefault(); toggleCapEditor(t.dataset.caparea, t.dataset.capname||'this area'); return; }
+  if(t.dataset.caparea!==undefined && t.classList.contains('capSave')){ e.preventDefault(); saveCapacity(t.dataset.caparea); return; }
   if(t.classList.contains('areaAssign')){
     const city=decodeURIComponent(t.dataset.city), state=decodeURIComponent(t.dataset.state);
     const row=t.closest('.a2row'); const sel=row&&row.querySelector('.areaPick'); const nw=row&&row.querySelector('.areaNew');
