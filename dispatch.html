@@ -645,6 +645,13 @@ function removeColumn(wid){
   Object.keys(assign).forEach(id=>{ if(assign[id]===wid){ assign[id]=''; lockedJobs.delete(id); } });
   colWorkers=colWorkers.filter(w=>w.id!==wid); renderWorkerPicker(); renderBoard();
 }
+// Plan tab shows EVERY active worker, so you can assign to anyone without adding
+// columns on the Board first. Pulls any missing active worker into colWorkers.
+function addAllActiveWorkers(){
+  let added=0;
+  allWorkers.forEach(w=>{ if(!colWorkers.some(c=>c.id===w.id)){ colWorkers.push(w); added++; } });
+  if(added){ renderWorkerPicker(); renderBoard(); }
+}
 
 // ---------- confirm (the only write) ----------
 async function confirmAssignments(){
@@ -718,6 +725,7 @@ function miBetween(a,b){
   return 2*R*Math.asin(Math.sqrt(s));
 }
 function jobPt(j){ return (j.lat!=null&&j.lng!=null)?{lat:+j.lat,lng:+j.lng}:null; }
+function jobPrice(j){ return (j.estimate!=null)?`$${Math.round(Number(j.estimate)+Number(j.adjustment||0))}`:''; }
 function workerPt(w){ return (w.lat!=null&&w.lng!=null)?{lat:+w.lat,lng:+w.lng}:null; }
 
 // ----- one-time: geocode worker home addresses (fills workers.lat/lng) -----
@@ -977,7 +985,7 @@ function switchView(v){
     if(!shownWorkers.size) shownWorkers=new Set(haveJobs.length?haveJobs:colWorkers.map(w=>w.id));
     renderMapChips(); ensureMap(); redrawMap();
   }
-  if(v==='plan'){ ensureMap(); ensurePlanMap(); renderPlan(); }
+  if(v==='plan'){ addAllActiveWorkers(); ensureMap(); ensurePlanMap(); renderPlan(); }
 }
 
 function renderMapChips(){
@@ -1197,7 +1205,7 @@ function renderPlan(){
     const dot = placed ? colorForWorker(wid) : BAND_COLOR[planBand(j)];
     const giveBtns = colWorkers.map(cw=>`<button data-plangive="${j.id}|${cw.id}"><span class="gd" style="background:${colorForWorker(cw.id)}"></span>${esc(cw.name)}</button>`).join('');
     return `<div class="pjob ${placed?'placed':''}" data-planjob="${j.id}">
-      <div class="pt"><span class="ptag" style="background:${dot}"></span>${esc(fmt12(j.time_slot))||'no time'}</div>
+      <div class="pt"><span class="ptag" style="background:${dot}"></span>${esc(fmt12(j.time_slot))||'no time'}${jobPrice(j)?` · <span style="color:var(--teal-dark)">${jobPrice(j)}</span>`:''}</div>
       <div class="pn">${esc(j.customer_name||'Job')}</div>
       <div class="pa">${esc([j.address,j.city].filter(Boolean).join(', '))||'no address'}</div>
       ${placed?`<div class="pw" style="color:${colorForWorker(wid)}">● with ${esc(w.name)} — <a href="#" data-planunassign="${j.id}" style="color:var(--muted)">remove</a></div>`
@@ -1231,9 +1239,10 @@ function drawPlanMap(jobs){
     const p=jobPt(j); if(!p) return;
     const wid=assign[j.id];
     const color = wid ? colorForWorker(wid) : BAND_COLOR[planBand(j)];
+    const pr=jobPrice(j);
     const m=new google.maps.Marker({map:planMap,position:p,
       icon:{path:google.maps.SymbolPath.CIRCLE,scale:wid?12:9,fillColor:color,fillOpacity:wid?1:.9,strokeColor:'#fff',strokeWeight:2},
-      title:`${fmt12(j.time_slot)||'no time'} · ${j.customer_name||'Job'}${wid?' · '+(colWorkers.find(x=>x.id===wid)||{}).name:''}`,
+      title:`${fmt12(j.time_slot)||'no time'} · ${j.customer_name||'Job'}${pr?' · '+pr:''}${wid?' · '+(colWorkers.find(x=>x.id===wid)||{}).name:''}`,
       zIndex:wid?60:(planBand(j)==='now'?55:40)});
     m.addListener('click',()=>openPlanAssign(j,m));
     m.addListener('mouseover',()=>highlightPlanJob(j.id,true));
@@ -1291,7 +1300,8 @@ function openPlanAssign(job,marker){
   if(!planInfo) return;
   const body=document.createElement('div'); body.className='gassign';
   const cur=assign[job.id];
-  body.innerHTML=`<h4>${esc(fmt12(job.time_slot)||'no time')} · ${esc(job.customer_name||'Job')}</h4>`
+  body.innerHTML=`<h4>${esc(fmt12(job.time_slot)||'no time')} · ${esc(job.customer_name||'Job')}${jobPrice(job)?' · '+jobPrice(job):''}</h4>`
+    + `<div class="pa" style="font-size:12px;color:#64748b;margin:-2px 0 6px">${esc([job.address,job.city].filter(Boolean).join(', '))||''}</div>`
     + (colWorkers.length? colWorkers.map(w=>`<button data-give="${w.id}"><span class="gdot" style="background:${colorForWorker(w.id)}"></span>${esc(w.name)}${cur===w.id?' ✓':''} <span style="color:#64748b;font-weight:600">(${totalAssigned(w.id)})</span></button>`).join('')
        : '<div class="msg" style="font-size:12px">Add a worker on the Board tab first.</div>')
     + (cur?`<button data-give="">✕ Unassign</button>`:'');
