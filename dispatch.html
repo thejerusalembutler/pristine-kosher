@@ -206,8 +206,13 @@
   .planview{flex:1;display:flex;flex-direction:column;min-height:0}
   .planview.hidden{display:none}
   .planbar{display:flex;align-items:center;gap:12px;padding:12px 24px;background:var(--paper);border-bottom:1px solid var(--line);flex:none;flex-wrap:wrap}
-  .planwindow{font-size:16px;font-weight:800;min-width:150px;text-align:center}
+  .plegend{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:600;color:var(--muted)}
+  .pdot{width:11px;height:11px;border-radius:50%;flex:none}
+  .planspacer{flex:1}
+  .pclock{font-size:12px;font-weight:600;color:var(--muted);display:inline-flex;align-items:center;gap:6px}
+  .pclock input{font:inherit;padding:5px 8px;border:1.5px solid var(--line);border-radius:8px}
   .planwarn{font-size:13px;font-weight:700;color:#b45309}
+  .pjob .ptag{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:7px;vertical-align:middle}
   .plansplit{flex:1;display:grid;grid-template-columns:340px 1fr;min-height:0}
   .planjobs{overflow-y:auto;border-right:1px solid var(--line);background:var(--paper);padding:8px}
   .pjob{border:1.5px solid var(--line);border-radius:10px;padding:10px 12px;margin:7px 4px;background:var(--card);cursor:pointer;transition:.12s}
@@ -295,13 +300,15 @@
   </div>
 </div>
 
-<!-- ============ Plan the day (hour-by-hour) ============ -->
+<!-- ============ Plan the day (whole day, color by time until assigned) ============ -->
 <div class="planview hidden" id="planView">
   <div class="planbar">
-    <button class="chipbtn" id="planPrev">‹ Prev hour</button>
-    <div class="planwindow" id="planWindow">—</div>
-    <button class="chipbtn" id="planNext">Next hour ›</button>
-    <button class="btn" id="planAuto">✨ Auto-fill this hour</button>
+    <span class="plegend"><span class="pdot" style="background:#16a34a"></span>Now (this hour)</span>
+    <span class="plegend"><span class="pdot" style="background:#ea580c"></span>Next ~2 hrs</span>
+    <span class="plegend"><span class="pdot" style="background:#94a3b8"></span>Later today</span>
+    <span class="plegend"><span class="pdot" style="background:#111"></span>→ turns a worker's color once assigned</span>
+    <div class="planspacer"></div>
+    <label class="pclock">Treat “now” as <input type="time" id="planNow"></label>
     <span class="planwarn" id="planWarn"></span>
   </div>
   <div class="plansplit">
@@ -386,10 +393,8 @@ let mapLines=[];                 // google.maps.Polyline objects currently on th
 const COLORS=['#2563eb','#059669','#ea580c','#7c3aed','#db2777','#0891b2','#ca8a04','#dc2626'];
 function colorForWorker(wid){ const i=colWorkers.findIndex(w=>w.id===wid); return COLORS[(i<0?0:i)%COLORS.length]; }
 
-// ---- Plan the day (hour-by-hour) state ----
+// ---- Plan the day state (map instance; the rest lives with the Plan engine below) ----
 let planMap=null, planInfo=null;     // separate map instance for the Plan view
-let planMarkers={};                  // jobId -> google.maps.Marker (for hover-linking)
-let planHourStart=null;              // minutes-from-midnight of the hour window start (e.g. 540 = 9:00)
 
 const UNKNOWN='__unknown__';
 // Google Maps callback — the script loads async; mark ready when it arrives.
@@ -432,7 +437,7 @@ async function loadDay(){
   dayJobs=await get(`bookings?select=${cols}&service_date=eq.${date}&status=neq.declined&order=time_slot.asc`);
 
   // baseline + working assignment from the DB
-  assign={}; baseline={}; lockedJobs=new Set(); frozenWorkers=new Set(); planHourStart=null;
+  assign={}; baseline={}; lockedJobs=new Set(); frozenWorkers=new Set(); planNowMin=null; planRouteWorker='';
   const colSet=new Map();     // worker id -> worker obj (auto-add workers that already have jobs)
   dayJobs.forEach(j=>{
     const wid=j.assigned_worker_id||'';
@@ -972,7 +977,7 @@ function switchView(v){
     if(!shownWorkers.size) shownWorkers=new Set(haveJobs.length?haveJobs:colWorkers.map(w=>w.id));
     renderMapChips(); ensureMap(); redrawMap();
   }
-  if(v==='plan'){ ensurePlanMap(); if(planHourStart==null) planHourStart=firstJobHour(); renderPlan(); }
+  if(v==='plan'){ ensureMap(); ensurePlanMap(); renderPlan(); }
 }
 
 function renderMapChips(){
@@ -1138,25 +1143,35 @@ function openAssignPopup(job, marker){
   gInfo.open({map:gmap,anchor:marker});
 }
 
-// ================= Plan the day (hour-by-hour) =================
-// A semi-manual / semi-automatic planner. You step through the day one hour at a
-// time; for each hour you see those jobs on the map, hover to locate them, and
-// either drag/click them onto a worker or let "Auto-fill this hour" place them —
-// each onto whoever is nearest their last stop. Builds routes forward in time.
+// ================= Plan the day (whole day on one map) =================
+// The whole day's jobs sit on one map at once. UNASSIGNED jobs are colored by
+// WHEN they are due relative to "now": green = this hour, orange = next ~2 hrs,
+// grey = later. The moment you assign a job it takes that WORKER's color, so the
+// map fills in worker-by-worker as you build the day. Click a worker chip to
+// draw that worker's route (his stops in order). "Now" defaults to the earliest
+// job and you can set it with the clock box (you're planning a future day).
 
-// Every hour-window (minutes-from-midnight) that actually has a job, sorted.
-function hoursWithJobs(){
-  const set=new Set();
-  visibleJobs().forEach(j=>{ if(j.time_slot){ const m=toMin(j.time_slot); if(m!=null) set.add(Math.floor(m/60)*60); } });
-  return [...set].sort((a,b)=>a-b);
+let planMarkers={};              // jobId -> google.maps.Marker (for hover-linking)
+let planRouteLine=null;          // the single route polyline when a worker is selected
+let planRouteWorker='';          // which worker's route is drawn ('' = none)
+let planNowMin=null;             // minutes-from-midnight that counts as "now"
+
+function planNow(){
+  if(planNowMin!=null) return planNowMin;
+  // default: the earliest timed job in view
+  const times=visibleJobs().map(j=>j.time_slot&&toMin(j.time_slot)).filter(x=>x!=null);
+  return times.length?Math.min(...times):540;
 }
-function firstJobHour(){ const h=hoursWithJobs(); return h.length?h[0]:540; }
-// jobs whose promised time falls inside [planHourStart, planHourStart+60)
-function jobsThisHour(){
-  return visibleJobs().filter(j=>{ if(!j.time_slot) return false; const m=toMin(j.time_slot); return m!=null && m>=planHourStart && m<planHourStart+60; })
-    .sort((a,b)=>toMin(a.time_slot)-toMin(b.time_slot));
+
+// time-band of an unassigned job: 'now' (this hour), 'next' (next ~2h), 'later'
+function planBand(j){
+  const m=j.time_slot?toMin(j.time_slot):null; if(m==null) return 'later';
+  const now=planNow();
+  if(m < now+60) return 'now';          // due within the current hour (incl. already-due)
+  if(m < now+180) return 'next';        // the next ~2 hours
+  return 'later';
 }
-function hourLabel(startMin){ return `${fmt12(toHHMM(startMin))}–${fmt12(toHHMM(startMin+60))}`; }
+const BAND_COLOR={now:'#16a34a', next:'#ea580c', later:'#94a3b8'};
 
 function ensurePlanMap(){
   if(planMap || !mapsReady) return;
@@ -1164,45 +1179,31 @@ function ensurePlanMap(){
   planInfo=new google.maps.InfoWindow();
 }
 
-// step to the previous / next hour that has jobs (skips empty hours)
-function planStep(dir){
-  const hrs=hoursWithJobs(); if(!hrs.length) return;
-  let i=hrs.indexOf(planHourStart);
-  if(i<0){ // not on a job-hour; snap to nearest in that direction
-    i = dir>0 ? hrs.findIndex(h=>h>planHourStart) : (()=>{ for(let k=hrs.length-1;k>=0;k--) if(hrs[k]<planHourStart) return k; return -1; })();
-    if(i<0) i = dir>0 ? hrs.length-1 : 0;
-  } else { i=Math.min(hrs.length-1, Math.max(0, i+dir)); }
-  planHourStart=hrs[i];
-  renderPlan();
-}
-
 function renderPlan(){
-  const win=$('#planWindow'), jobsEl=$('#planJobs'), warnEl=$('#planWarn');
-  if(!colWorkers.length){ jobsEl.innerHTML='<div class="msg">Add the workers for this run on the Board tab first.</div>'; win.textContent='—'; warnEl.textContent=''; }
-  const hrs=hoursWithJobs();
-  if(!hrs.length){ win.textContent='No timed jobs'; jobsEl.innerHTML='<div class="msg">No jobs with a time in view.</div>'; drawPlanMap([]); return; }
-  if(!hrs.includes(planHourStart)) planHourStart=firstJobHour();
-  win.textContent=hourLabel(planHourStart);
+  const jobsEl=$('#planJobs'), warnEl=$('#planWarn');
+  if(!$('#planNow').value){ const n=planNow(); $('#planNow').value=toHHMM(n); }
+  if(!colWorkers.length){ warnEl.textContent='Add workers on the Board tab first'; } else warnEl.textContent='';
 
-  const jobs=jobsThisHour();
-  const freeWorkers=colWorkers.filter(w=>!frozenWorkers.has(w.id)).length;
-  const unplaced=jobs.filter(j=>!assign[j.id]);
-  warnEl.textContent = (unplaced.length>freeWorkers && freeWorkers>=0)
-    ? `⚠ ${unplaced.length} unplaced this hour, ${freeWorkers} worker(s) free` : '';
+  // the whole day's jobs, in time order (untimed last)
+  const jobs=visibleJobs().slice().sort((a,b)=>{
+    const ta=a.time_slot?toMin(a.time_slot):9999, tb=b.time_slot?toMin(b.time_slot):9999; return ta-tb;
+  });
+  if(!jobs.length){ jobsEl.innerHTML='<div class="msg">No jobs in view. Pick a date (and check the Locations filter).</div>'; drawPlanMap([]); renderPlanChips(); return; }
 
-  // job list (left)
+  // side list — whole day, in order; each row shows its band color (or worker color if placed)
   jobsEl.innerHTML = jobs.map(j=>{
     const wid=assign[j.id], w=wid&&colWorkers.find(x=>x.id===wid);
     const placed=!!w;
+    const dot = placed ? colorForWorker(wid) : BAND_COLOR[planBand(j)];
     const giveBtns = colWorkers.map(cw=>`<button data-plangive="${j.id}|${cw.id}"><span class="gd" style="background:${colorForWorker(cw.id)}"></span>${esc(cw.name)}</button>`).join('');
     return `<div class="pjob ${placed?'placed':''}" data-planjob="${j.id}">
-      <div class="pt">${esc(fmt12(j.time_slot))}</div>
+      <div class="pt"><span class="ptag" style="background:${dot}"></span>${esc(fmt12(j.time_slot))||'no time'}</div>
       <div class="pn">${esc(j.customer_name||'Job')}</div>
       <div class="pa">${esc([j.address,j.city].filter(Boolean).join(', '))||'no address'}</div>
       ${placed?`<div class="pw" style="color:${colorForWorker(wid)}">● with ${esc(w.name)} — <a href="#" data-planunassign="${j.id}" style="color:var(--muted)">remove</a></div>`
               :`<div class="give">${giveBtns||'<span class="pa">add a worker first</span>'}</div>`}
     </div>`;
-  }).join('') || '<div class="msg">No jobs this hour.</div>';
+  }).join('');
 
   renderPlanChips();
   drawPlanMap(jobs);
@@ -1210,97 +1211,99 @@ function renderPlan(){
 
 function renderPlanChips(){
   const el=$('#planChips'); if(!el) return;
-  el.innerHTML = colWorkers.length
-    ? `<span style="font-size:11px;font-weight:700;color:#64748b;align-self:center">Workers:</span>` + colWorkers.map(w=>
-        `<span class="mapchip on" style="background:${colorForWorker(w.id)};cursor:default"><span class="dot" style="background:#fff"></span>${esc(w.name)}<span class="ct">${totalAssigned(w.id)}</span></span>`).join('')
-    : '';
+  if(!colWorkers.length){ el.innerHTML=''; return; }
+  el.innerHTML = `<span style="font-size:11px;font-weight:700;color:#64748b;align-self:center">Click a worker to see their route:</span>` +
+    colWorkers.map(w=>{ const on=planRouteWorker===w.id;
+      return `<button class="mapchip ${on?'on':''}" data-planchip="${w.id}" style="${on?`background:${colorForWorker(w.id)};`:''}">
+        <span class="dot" style="background:${colorForWorker(w.id)}"></span>${esc(w.name)}<span class="ct">${totalAssigned(w.id)}</span></button>`;
+    }).join('');
 }
 
-// draw this hour's jobs as pins; placed jobs in their worker's color, unplaced grey.
+// draw EVERY job in view: unassigned colored by band, assigned by worker color.
 function drawPlanMap(jobs){
-  if(!mapsReady){ return; }
+  if(!mapsReady) return;
   ensurePlanMap();
   Object.values(planMarkers).forEach(m=>m.setMap(null)); planMarkers={};
+  if(planRouteLine){ planRouteLine.setMap(null); planRouteLine=null; }
   if(planInfo) planInfo.close();
   const bounds=new google.maps.LatLngBounds(); let any=false;
   jobs.forEach(j=>{
     const p=jobPt(j); if(!p) return;
     const wid=assign[j.id];
-    const color = wid ? colorForWorker(wid) : '#64748b';
+    const color = wid ? colorForWorker(wid) : BAND_COLOR[planBand(j)];
     const m=new google.maps.Marker({map:planMap,position:p,
-      label:{text:fmt12(j.time_slot).replace(/ (AM|PM)/,''),color:'#fff',fontSize:'10px',fontWeight:'700'},
-      icon:{path:google.maps.SymbolPath.CIRCLE,scale:wid?13:11,fillColor:color,fillOpacity:wid?1:.85,strokeColor:'#fff',strokeWeight:2.5},
-      title:`${fmt12(j.time_slot)} · ${j.customer_name||'Job'}`,zIndex:wid?60:50});
+      icon:{path:google.maps.SymbolPath.CIRCLE,scale:wid?12:9,fillColor:color,fillOpacity:wid?1:.9,strokeColor:'#fff',strokeWeight:2},
+      title:`${fmt12(j.time_slot)||'no time'} · ${j.customer_name||'Job'}${wid?' · '+(colWorkers.find(x=>x.id===wid)||{}).name:''}`,
+      zIndex:wid?60:(planBand(j)==='now'?55:40)});
     m.addListener('click',()=>openPlanAssign(j,m));
     m.addListener('mouseover',()=>highlightPlanJob(j.id,true));
     m.addListener('mouseout',()=>highlightPlanJob(j.id,false));
     planMarkers[j.id]=m; bounds.extend(p); any=true;
   });
-  // also show each worker's home as a faint anchor
+  // worker homes as faint anchors
   colWorkers.forEach(w=>{ const hp=workerPt(w); if(hp){ const hm=new google.maps.Marker({map:planMap,position:hp,
-      icon:{path:google.maps.SymbolPath.BACKWARD_CLOSED_ARROW,scale:3.5,fillColor:colorForWorker(w.id),fillOpacity:.6,strokeColor:'#fff',strokeWeight:1},
+      icon:{path:google.maps.SymbolPath.BACKWARD_CLOSED_ARROW,scale:3.5,fillColor:colorForWorker(w.id),fillOpacity:.55,strokeColor:'#fff',strokeWeight:1},
       title:`${w.name}'s home`,zIndex:10}); planMarkers['home_'+w.id]=hm; bounds.extend(hp); any=true; } });
-  if(any) planMap.fitBounds(bounds,70);
+  if(any && !planRouteWorker) planMap.fitBounds(bounds,70);
+  if(planRouteWorker) drawPlanRoute(planRouteWorker);
 }
 
-// hover-link: light up a job's row and its pin together
+// draw one worker's route: his stops in time order, connected. Tries Google roads,
+// falls back to a straight dashed line (works without billing).
+async function drawPlanRoute(wid){
+  if(planRouteLine){ planRouteLine.setMap(null); planRouteLine=null; }
+  const w=colWorkers.find(x=>x.id===wid); if(!w) return;
+  const stops=dayJobs.filter(j=>assign[j.id]===wid && jobPt(j) && j.time_slot)
+    .sort((a,b)=>toMin(a.time_slot)-toMin(b.time_slot));
+  if(stops.length<1) return;
+  const c=colorForWorker(wid);
+  const home=workerPt(w)||jobPt(stops[0]);
+  // number the stops
+  stops.forEach((j,i)=>{ const m=planMarkers[j.id]; if(m) m.setLabel({text:String(i+1),color:'#fff',fontSize:'11px',fontWeight:'700'}); });
+  if(gService){
+    try{
+      const waypoints=stops.map(j=>({location:jobPt(j),stopover:true}));
+      const res=await new Promise((ok,no)=>gService.route({origin:home,destination:home,waypoints,optimizeWaypoints:false,travelMode:google.maps.TravelMode.DRIVING},(r,s)=>s==='OK'?ok(r):no(s)));
+      planRouteLine=new google.maps.Polyline({map:planMap,path:res.routes[0].overview_path,strokeColor:c,strokeWeight:4,strokeOpacity:.85});
+      return;
+    }catch(_){}
+  }
+  const path=[]; if(home) path.push(home); stops.forEach(j=>path.push(jobPt(j))); if(home) path.push(home);
+  planRouteLine=new google.maps.Polyline({map:planMap,path,strokeColor:c,strokeWeight:3,strokeOpacity:.7,
+    icons:[{icon:{path:'M 0,-1 0,1',strokeOpacity:1,scale:3},offset:'0',repeat:'14px'}]});
+}
+
+function selectPlanWorker(wid){
+  planRouteWorker = (planRouteWorker===wid) ? '' : wid;   // toggle
+  renderPlanChips();
+  renderPlan();   // re-renders markers (resets labels) then redraws the route
+}
+
 function highlightPlanJob(jobId,on){
   const row=document.querySelector(`[data-planjob="${jobId}"]`);
   if(row) row.classList.toggle('hot',on);
-  const m=planMarkers[jobId];
-  if(m){ m.setZIndex(on?200:(assign[jobId]?60:50));
-    const ic=m.getIcon(); if(ic){ ic.scale = on?17:(assign[jobId]?13:11); ic.strokeColor= on?'#111':'#fff'; m.setIcon(ic); } }
+  const m=planMarkers[jobId]; if(!m) return;
+  m.setZIndex(on?200:(assign[jobId]?60:40));
+  const ic=m.getIcon(); if(ic){ ic.scale = on? (assign[jobId]?16:14) : (assign[jobId]?12:9); ic.strokeColor= on?'#111':'#fff'; m.setIcon(ic); }
 }
 
-// click a pin -> pick which worker to give it to (this hour)
 function openPlanAssign(job,marker){
   if(!planInfo) return;
   const body=document.createElement('div'); body.className='gassign';
-  body.innerHTML=`<h4>${esc(fmt12(job.time_slot))} · ${esc(job.customer_name||'Job')}</h4>`
-    + (colWorkers.length? colWorkers.map(w=>`<button data-give="${w.id}"><span class="gdot" style="background:${colorForWorker(w.id)}"></span>${esc(w.name)} <span style="color:#64748b;font-weight:600">(${totalAssigned(w.id)})</span></button>`).join('')
-       : '<div class="msg" style="font-size:12px">Add a worker on the Board tab first.</div>');
+  const cur=assign[job.id];
+  body.innerHTML=`<h4>${esc(fmt12(job.time_slot)||'no time')} · ${esc(job.customer_name||'Job')}</h4>`
+    + (colWorkers.length? colWorkers.map(w=>`<button data-give="${w.id}"><span class="gdot" style="background:${colorForWorker(w.id)}"></span>${esc(w.name)}${cur===w.id?' ✓':''} <span style="color:#64748b;font-weight:600">(${totalAssigned(w.id)})</span></button>`).join('')
+       : '<div class="msg" style="font-size:12px">Add a worker on the Board tab first.</div>')
+    + (cur?`<button data-give="">✕ Unassign</button>`:'');
   body.addEventListener('click',e=>{ const b=e.target.closest('[data-give]'); if(!b) return; assignInPlan(job.id,b.dataset.give); planInfo.close(); });
   planInfo.setContent(body); planInfo.open({map:planMap,anchor:marker});
 }
 
-// assign within the Plan view and refresh everything that depends on it
 function assignInPlan(jobId,wid){
-  assign[jobId]=wid; delete routeInfo[wid];
+  assign[jobId]=wid||''; if(wid) delete routeInfo[wid];
   renderBoard();
   renderPlan();
-  toast('Assigned — remember to Confirm');
-}
-
-// Auto-fill ONLY this hour's unplaced jobs, each onto the nearest worker who can
-// take it. Respects what everyone already has (grows routes forward in time),
-// never double-books, honors caps / freeze / availability / flex order.
-function autoFillHour(){
-  if(!colWorkers.length){ toast('Add workers on the Board tab first'); return; }
-  const jobs=jobsThisHour().filter(j=>!assign[j.id] && j.time_slot);
-  if(!jobs.length){ toast('Nothing unplaced this hour'); return; }
-  const minOf=t=>toMin(t);
-  const isFlex=w=>!!w.is_flex, isLast=w=>!!w.last_resort;
-  const room={}; colWorkers.forEach(w=>{ room[w.id]= frozenWorkers.has(w.id)?0 : (w.max_jobs_per_day!=null?Math.max(0,w.max_jobs_per_day-totalAssigned(w.id)):Infinity); });
-  const busy={}; colWorkers.forEach(w=>{ busy[w.id]=dayJobs.filter(j=>assign[j.id]===w.id&&j.time_slot).map(j=>({s:minOf(j.time_slot),e:minOf(j.time_slot)+JOB_MINUTES})); });
-  const overlaps=(wid,s)=>busy[wid].some(b=> s<b.e && (s+JOB_MINUTES)>b.s);
-  const reach=w=>{ const t=dayJobs.filter(j=>assign[j.id]===w.id&&jobPt(j)&&j.time_slot).sort((a,b)=>minOf(b.time_slot)-minOf(a.time_slot)); return (t[0]&&jobPt(t[0]))||workerPt(w)||null; };
-  const canTake=(w,j)=>{ const s=minOf(j.time_slot); if(room[w.id]<=0) return false; if(s==null) return false; if(overlaps(w.id,s)) return false; if(w.available_from&&s<minOf(w.available_from)) return false; return true; };
-  let placed=0, progress=true;
-  const pending=jobs.slice();
-  while(progress){
-    progress=false;
-    const workers=colWorkers.filter(w=>room[w.id]>0).sort((a,b)=>(isLast(a)-isLast(b))||(isFlex(a)-isFlex(b)));
-    let best=null;
-    for(const w of workers){ const rp=reach(w);
-      for(const j of pending){ if(assign[j.id]||!canTake(w,j)) continue;
-        const p=jobPt(j); const dist=(rp&&p)?miBetween(rp,p):(p?30:15);
-        const score=dist+(isFlex(w)?6:0)+(isLast(w)?500:0);
-        if(!best||score<best.score) best={w,j,score,start:minOf(j.time_slot)}; } }
-    if(best){ assign[best.j.id]=best.w.id; busy[best.w.id].push({s:best.start,e:best.start+JOB_MINUTES}); room[best.w.id]--; placed++; progress=true; }
-  }
-  const left=jobs.filter(j=>!assign[j.id]).length;
-  routeInfo={}; renderBoard(); renderPlan();
-  toast(`Placed ${placed} this hour${left?` · ${left} couldn't fit (not enough free workers)`:' 🎉'}`);
+  toast(wid?'Assigned — remember to Confirm':'Unassigned');
 }
 
 // ================= Layer 4: time-slot nudges =================
@@ -1525,12 +1528,11 @@ $('#clearBtn').addEventListener('click', clearAll);
 $('#tabBoard').addEventListener('click', ()=>switchView('board'));
 $('#tabMap').addEventListener('click', ()=>switchView('map'));
 $('#tabPlan').addEventListener('click', ()=>switchView('plan'));
-$('#planPrev').addEventListener('click', ()=>planStep(-1));
-$('#planNext').addEventListener('click', ()=>planStep(1));
-$('#planAuto').addEventListener('click', autoFillHour);
+$('#planNow').addEventListener('change', e=>{ planNowMin = e.target.value?toMin(e.target.value):null; renderPlan(); });
+$('#planChips').addEventListener('click', e=>{ const b=e.target.closest('[data-planchip]'); if(b) selectPlanWorker(b.dataset.planchip); });
 $('#planJobs').addEventListener('click', e=>{
   const g=e.target.closest('[data-plangive]'); if(g){ const [jid,wid]=g.dataset.plangive.split('|'); assignInPlan(jid,wid); return; }
-  const u=e.target.closest('[data-planunassign]'); if(u){ e.preventDefault(); assign[u.dataset.planunassign]=''; renderBoard(); renderPlan(); return; }
+  const u=e.target.closest('[data-planunassign]'); if(u){ e.preventDefault(); assignInPlan(u.dataset.planunassign,''); return; }
 });
 $('#planJobs').addEventListener('mouseover', e=>{ const r=e.target.closest('[data-planjob]'); if(r) highlightPlanJob(r.dataset.planjob,true); });
 $('#planJobs').addEventListener('mouseout', e=>{ const r=e.target.closest('[data-planjob]'); if(r) highlightPlanJob(r.dataset.planjob,false); });
