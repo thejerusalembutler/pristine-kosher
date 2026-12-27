@@ -708,6 +708,124 @@ async function saveAdminRate(userId, email, rate){
   if(r.ok) await loadStaffPhones();
   return r.ok;
 }
+
+/* ===== Owner Hours & pay (admin-only) ===== */
+// Pure helpers (unit-tested in scratchpad/owed_calc.test.mjs before inlining).
+function etPartsClock(dateLike){
+  const d=new Date(dateLike);
+  const ymd=d.toLocaleDateString('en-CA',{timeZone:'America/New_York'});
+  const wd=new Date(d.toLocaleString('en-US',{timeZone:'America/New_York'})).getDay();
+  return {ymd, wd};
+}
+function addDaysYMD(ymd, n){ const [y,m,day]=ymd.split('-').map(Number); const dt=new Date(Date.UTC(y,m-1,day)); dt.setUTCDate(dt.getUTCDate()+n); return dt.toISOString().slice(0,10); }
+function weekRangeET(anchor){
+  const a=(typeof anchor==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(anchor))?anchor+'T12:00:00-05:00':anchor;
+  const {ymd, wd}=etPartsClock(a);
+  const start=addDaysYMD(ymd,-wd); return {start, end:addDaysYMD(start,7)};
+}
+function owedForPerson(shifts){
+  let owedNow=0, paidToDate=0;
+  for(const s of (shifts||[])){ if(!s.clock_out) continue; const pay=shiftEarnings(s.clock_in,s.clock_out,s.rate_used); if(s.paid_at) paidToDate+=pay; else owedNow+=pay; }
+  return {owedNow, paidToDate};
+}
+
+let allShifts=[];              // every shift (owner reads all via RLS)
+let payWeekAnchor=todayStr();  // which week the table shows
+
+async function loadAllShifts(){
+  try{ const r=await fetch(`${SUPABASE_URL}/rest/v1/admin_shifts?select=*&order=clock_in.desc`,{headers:H()});
+    allShifts=r.ok?await r.json():[];
+  }catch(_){ allShifts=[]; }
+  // People seen in shifts but not in the phone roster → let the roster offer a rate field.
+  const seen={}; allShifts.forEach(s=>{ if(s.user_id) seen[s.user_id]={user_id:s.user_id, staff_email:s.staff_email}; });
+  rosterExtra=Object.values(seen);
+}
+async function markShiftPaid(id, paid){
+  const body=paid?{paid_at:new Date().toISOString(), paid_by:staffEmail||'owner'}:{paid_at:null, paid_by:null};
+  const r=await fetch(`${SUPABASE_URL}/rest/v1/admin_shifts?id=eq.${encodeURIComponent(id)}`,{method:'PATCH',headers:H({'Content-Type':'application/json',Prefer:'return=minimal'}),body:JSON.stringify(body)});
+  if(r.ok){ const s=allShifts.find(x=>x.id===id); if(s){ s.paid_at=body.paid_at; s.paid_by=body.paid_by; } }
+  return r.ok;
+}
+async function markAllPaid(userId){
+  const now=new Date().toISOString();
+  const r=await fetch(`${SUPABASE_URL}/rest/v1/admin_shifts?user_id=eq.${encodeURIComponent(userId)}&clock_out=not.is.null&paid_at=is.null`,
+    {method:'PATCH',headers:H({'Content-Type':'application/json',Prefer:'return=minimal'}),body:JSON.stringify({paid_at:now, paid_by:staffEmail||'owner'})});
+  if(r.ok) await loadAllShifts();
+  return r.ok;
+}
+async function saveShiftTimes(id, clockInISO, clockOutISO){
+  const body={clock_in:clockInISO, clock_out:clockOutISO||null, edited_by:staffEmail||'owner', edited_at:new Date().toISOString()};
+  const r=await fetch(`${SUPABASE_URL}/rest/v1/admin_shifts?id=eq.${encodeURIComponent(id)}`,{method:'PATCH',headers:H({'Content-Type':'application/json',Prefer:'return=minimal'}),body:JSON.stringify(body)});
+  if(r.ok) await loadAllShifts();
+  return r.ok;
+}
+// A timestamptz → the value for a <input type="datetime-local"> in ET (approx; owner edits as needed).
+function toLocalInput(iso){ if(!iso) return ''; const d=new Date(iso); const p=n=>String(n).padStart(2,'0'); return `${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`; }
+const nameFor=s=>s.staff_email||(staffPhones.find(p=>p.user_id===s.user_id)||{}).email||s.user_id;
+
+function renderHoursPay(){
+  const host=$('#hoursPayBody'); if(!host) return;
+  const {start, end}=weekRangeET(payWeekAnchor);
+  const inWeek=s=>{ const d=etPartsClock(s.clock_in).ymd; return d>=start && d<end; };
+  // group ALL shifts by person for the owed summary; WEEK shifts for the table
+  const byPerson={}; allShifts.forEach(s=>{ (byPerson[s.user_id]=byPerson[s.user_id]||[]).push(s); });
+  let grand=0;
+  const summary=Object.keys(byPerson).map(uid=>{
+    const o=owedForPerson(byPerson[uid]); grand+=o.owedNow;
+    const nm=esc(nameFor(byPerson[uid][0]));
+    return `<div style="display:flex;align-items:center;gap:10px;padding:7px 0;border-top:1px solid var(--line,#eee);flex-wrap:wrap">
+      <div style="flex:1;min-width:140px;font-weight:600">${nm}</div>
+      <div><b style="color:#1f9d55">${esc(usd(o.owedNow))}</b> owed <span class="muted" style="font-size:12px">· ${esc(usd(o.paidToDate))} paid to date</span></div>
+      ${o.owedNow>0?`<button class="msgreply-btn payAll" data-uid="${esc(uid)}" style="padding:5px 11px;font-size:12px">Mark all paid</button>`:''}
+    </div>`;
+  }).join('')||'<div class="muted" style="font-size:13px;padding:8px 0">No shifts recorded yet.</div>';
+
+  const weekShifts=allShifts.filter(inWeek).slice().sort((a,b)=>a.clock_in<b.clock_in?-1:1);
+  const dayLbl=iso=>new Date(iso).toLocaleDateString('en-US',{weekday:'short',month:'short',day:'numeric',timeZone:'America/New_York'});
+  const tLbl=iso=>iso?new Date(iso).toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit',timeZone:'America/New_York'}):'';
+  const tableRows=weekShifts.map(s=>{
+    const open=!s.clock_out;
+    const hrs=open?'—':fmtDur(shiftElapsedMs(s.clock_in,s.clock_out));
+    const pay=open?'<span class="muted">— (open) ⚠</span>':(s.rate_used==null?'<span class="muted">no rate set</span>':esc(usd(shiftEarnings(s.clock_in,s.clock_out,s.rate_used))));
+    const paidCell=open?'' :(s.paid_at
+      ?`<span style="color:#1f9d55;font-weight:700">✓ paid</span> <button class="chip payToggle" data-id="${esc(s.id)}" data-paid="0" style="padding:2px 8px;font-size:11px">Unmark</button>`
+      :`<button class="chip payToggle" data-id="${esc(s.id)}" data-paid="1" style="padding:2px 10px;font-size:11.5px">Mark paid</button>`);
+    return `<tr style="border-top:1px solid var(--line,#eee)">
+      <td style="padding:7px 8px;font-weight:600">${esc(nameFor(s))}</td>
+      <td style="padding:7px 8px">${esc(dayLbl(s.clock_in))}</td>
+      <td style="padding:7px 8px">${esc(tLbl(s.clock_in))} → ${open?'<b>(open) ⚠</b>':esc(tLbl(s.clock_out))}</td>
+      <td style="padding:7px 8px">${hrs}</td>
+      <td style="padding:7px 8px">${pay}</td>
+      <td style="padding:7px 8px">${paidCell}</td>
+      <td style="padding:7px 8px"><button class="chip shiftEdit" data-id="${esc(s.id)}" style="padding:2px 9px;font-size:11.5px">Edit</button></td>
+    </tr>
+    <tr class="shiftEditRow" id="edit-${esc(s.id)}" style="display:none"><td colspan="7" style="padding:8px 8px;background:var(--card,#fafafa)">
+      <div style="display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap">
+        <label style="font-size:12px;font-weight:600;display:flex;flex-direction:column;gap:3px">Clock in<input type="datetime-local" class="editIn" data-id="${esc(s.id)}" value="${esc(toLocalInput(s.clock_in))}" style="padding:5px;border:1.5px solid var(--line);border-radius:6px;font-family:inherit"></label>
+        <label style="font-size:12px;font-weight:600;display:flex;flex-direction:column;gap:3px">Clock out<input type="datetime-local" class="editOut" data-id="${esc(s.id)}" value="${esc(toLocalInput(s.clock_out))}" style="padding:5px;border:1.5px solid var(--line);border-radius:6px;font-family:inherit"></label>
+        <button class="msgreply-btn shiftEditSave" data-id="${esc(s.id)}" style="padding:6px 12px;font-size:12px">Save times</button>
+        <span class="muted" style="font-size:11px">${s.edited_at?('edited '+esc(new Date(s.edited_at).toLocaleDateString())):''}</span>
+      </div>
+    </td></tr>`;
+  }).join('')||'<tr><td colspan="7" class="muted" style="padding:10px 8px">No shifts this week.</td></tr>';
+
+  host.innerHTML=`
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:6px">
+      <div style="font-weight:700">Amount owed <span class="muted" style="font-size:12px;font-weight:400">— all unpaid shifts</span></div>
+      <div style="font-weight:700">Grand total owed: <span style="color:#1f9d55">${esc(usd(grand))}</span></div>
+    </div>
+    ${summary}
+    <div style="display:flex;align-items:center;gap:10px;margin:14px 0 4px">
+      <button class="chip payWeekPrev" style="padding:3px 10px">◀</button>
+      <b>Week of ${esc(new Date(start+'T12:00:00').toLocaleDateString('en-US',{month:'short',day:'numeric'}))}</b>
+      <button class="chip payWeekNext" style="padding:3px 10px">▶</button>
+    </div>
+    <div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:13px">
+      <tr style="text-align:left"><th style="padding:6px 8px">Who</th><th style="padding:6px 8px">Day</th><th style="padding:6px 8px">In → Out</th><th style="padding:6px 8px">Hours</th><th style="padding:6px 8px">Pay</th><th style="padding:6px 8px">Paid?</th><th></th></tr>
+      ${tableRows}
+    </table></div>`;
+}
+
 function showEarningsCelebration(row){
   const wrap=$('#clockCelebrate'); if(!wrap) return;
   const box=wrap.querySelector('.box');
@@ -3403,6 +3521,10 @@ function renderCalls(){
       <div class="muted" style="font-size:12px;margin-top:4px">Turn each person's phone on or off. They can also control their own.</div>
       ${rows||'<div class="muted" style="font-size:13px;margin-top:10px">No staff phones yet.</div>'}
       <span id="adminRingMsg" class="muted" style="font-size:12px"></span>
+    </div>
+    <div class="panel" style="padding:14px;margin-bottom:12px">
+      <div class="h2" style="margin:0 0 4px">Hours &amp; pay <span class="muted" style="font-size:12px;font-weight:400">(admin)</span></div>
+      <div id="hoursPayBody"></div>
     </div>`;
   }
   // --- dial pad ---
@@ -3469,7 +3591,12 @@ function renderCalls(){
     <div id="recPlayer" style="padding:12px"></div>
   </div>`;
   if(callSearchQuery.trim().length>=2) drawCallSearch();   // keep results visible across a re-render
+  if(iAmAdmin()){
+    if(!allShiftsLoaded){ allShiftsLoaded=true; loadAllShifts().then(()=>{ if(iAmAdmin()&&tab==='calls') renderCalls(); }); }
+    else renderHoursPay();
+  }
 }
+let allShiftsLoaded=false;   // flips true on first owner load of the Calls tab
 // "Ring my cell first, then connect the customer" — originates via the server.
 // --- Call + Message buttons (shared for customers & workers) ---
 // Renders a 📞 Call + 💬 Message pair for a phone number. Call uses the same
@@ -4232,6 +4359,21 @@ $('#view').addEventListener('click',async e=>{
     const ok=await saveAdminRate(uid,email,rate); t.disabled=false;
     if(m) m.textContent=ok?'✓ Rate saved':'Could not save (admin only)';
     if(ok) renderCalls();   // re-render so the new rate shows
+    return;
+  }
+  if(t.classList.contains('payWeekPrev')){ payWeekAnchor=addDaysYMD(weekRangeET(payWeekAnchor).start,-1); renderHoursPay(); return; }
+  if(t.classList.contains('payWeekNext')){ payWeekAnchor=weekRangeET(payWeekAnchor).end; renderHoursPay(); return; }
+  if(t.classList.contains('payAll')){ t.disabled=true; await markAllPaid(t.dataset.uid); renderHoursPay(); return; }
+  if(t.classList.contains('payToggle')){ t.disabled=true; const ok=await markShiftPaid(t.dataset.id, t.dataset.paid==='1'); if(ok) renderHoursPay(); else t.disabled=false; return; }
+  if(t.classList.contains('shiftEdit')){ const row=$('#edit-'+t.dataset.id); if(row) row.style.display=row.style.display==='none'?'':'none'; return; }
+  if(t.classList.contains('shiftEditSave')){
+    const id=t.dataset.id;
+    const inp=document.querySelector(`.editIn[data-id="${id}"]`), outp=document.querySelector(`.editOut[data-id="${id}"]`);
+    if(!inp||!inp.value){ return; }
+    const inISO=new Date(inp.value).toISOString();
+    const outISO=outp&&outp.value?new Date(outp.value).toISOString():null;
+    t.disabled=true; const ok=await saveShiftTimes(id, inISO, outISO); t.disabled=false;
+    if(ok) renderHoursPay();
     return;
   }
   if(t.dataset.rec!==undefined){ playRecording(t.dataset.rec); return; }
