@@ -391,7 +391,13 @@ let mapMarkers=[];               // google.maps.Marker objects currently on the 
 let mapLines=[];                 // google.maps.Polyline objects currently on the map
 // A fixed palette; worker i (by column order) gets COLORS[i % COLORS.length].
 const COLORS=['#2563eb','#059669','#ea580c','#7c3aed','#db2777','#0891b2','#ca8a04','#dc2626'];
-function colorForWorker(wid){ const i=colWorkers.findIndex(w=>w.id===wid); return COLORS[(i<0?0:i)%COLORS.length]; }
+function colorForWorker(wid){
+  // color by Board-column position when it's a column; else by position among all
+  // active workers (so the Plan tab, which shows everyone, gives each a stable color).
+  let i=colWorkers.findIndex(w=>w.id===wid);
+  if(i<0) i=allWorkers.findIndex(w=>w.id===wid);
+  return COLORS[(i<0?0:i)%COLORS.length];
+}
 
 // ---- Plan the day state (map instance; the rest lives with the Plan engine below) ----
 let planMap=null, planInfo=null;     // separate map instance for the Plan view
@@ -645,13 +651,10 @@ function removeColumn(wid){
   Object.keys(assign).forEach(id=>{ if(assign[id]===wid){ assign[id]=''; lockedJobs.delete(id); } });
   colWorkers=colWorkers.filter(w=>w.id!==wid); renderWorkerPicker(); renderBoard();
 }
-// Plan tab shows EVERY active worker, so you can assign to anyone without adding
-// columns on the Board first. Pulls any missing active worker into colWorkers.
-function addAllActiveWorkers(){
-  let added=0;
-  allWorkers.forEach(w=>{ if(!colWorkers.some(c=>c.id===w.id)){ colWorkers.push(w); added++; } });
-  if(added){ renderWorkerPicker(); renderBoard(); }
-}
+// The Plan tab works with EVERY active worker (so you can assign to anyone),
+// WITHOUT adding columns to the Board. Colors stay consistent with the Board by
+// using the worker's position in this full list.
+function planWorkers(){ return allWorkers.slice(); }
 
 // ---------- confirm (the only write) ----------
 async function confirmAssignments(){
@@ -985,7 +988,7 @@ function switchView(v){
     if(!shownWorkers.size) shownWorkers=new Set(haveJobs.length?haveJobs:colWorkers.map(w=>w.id));
     renderMapChips(); ensureMap(); redrawMap();
   }
-  if(v==='plan'){ addAllActiveWorkers(); ensureMap(); ensurePlanMap(); renderPlan(); }
+  if(v==='plan'){ ensureMap(); ensurePlanMap(); renderPlan(); }
 }
 
 function renderMapChips(){
@@ -1190,7 +1193,8 @@ function ensurePlanMap(){
 function renderPlan(){
   const jobsEl=$('#planJobs'), warnEl=$('#planWarn');
   if(!$('#planNow').value){ const n=planNow(); $('#planNow').value=toHHMM(n); }
-  if(!colWorkers.length){ warnEl.textContent='Add workers on the Board tab first'; } else warnEl.textContent='';
+  const PW=planWorkers();
+  if(!PW.length){ warnEl.textContent='No active workers found'; } else warnEl.textContent='';
 
   // the whole day's jobs, in time order (untimed last)
   const jobs=visibleJobs().slice().sort((a,b)=>{
@@ -1200,10 +1204,10 @@ function renderPlan(){
 
   // side list — whole day, in order; each row shows its band color (or worker color if placed)
   jobsEl.innerHTML = jobs.map(j=>{
-    const wid=assign[j.id], w=wid&&colWorkers.find(x=>x.id===wid);
+    const wid=assign[j.id], w=wid&&PW.find(x=>x.id===wid);
     const placed=!!w;
     const dot = placed ? colorForWorker(wid) : BAND_COLOR[planBand(j)];
-    const giveBtns = colWorkers.map(cw=>`<button data-plangive="${j.id}|${cw.id}"><span class="gd" style="background:${colorForWorker(cw.id)}"></span>${esc(cw.name)}</button>`).join('');
+    const giveBtns = PW.map(cw=>`<button data-plangive="${j.id}|${cw.id}"><span class="gd" style="background:${colorForWorker(cw.id)}"></span>${esc(cw.name)}</button>`).join('');
     return `<div class="pjob ${placed?'placed':''}" data-planjob="${j.id}">
       <div class="pt"><span class="ptag" style="background:${dot}"></span>${esc(fmt12(j.time_slot))||'no time'}${jobPrice(j)?` · <span style="color:var(--teal-dark)">${jobPrice(j)}</span>`:''}</div>
       <div class="pn">${esc(j.customer_name||'Job')}</div>
@@ -1219,9 +1223,10 @@ function renderPlan(){
 
 function renderPlanChips(){
   const el=$('#planChips'); if(!el) return;
-  if(!colWorkers.length){ el.innerHTML=''; return; }
+  const PW=planWorkers();
+  if(!PW.length){ el.innerHTML=''; return; }
   el.innerHTML = `<span style="font-size:11px;font-weight:700;color:#64748b;align-self:center">Click a worker to see their route:</span>` +
-    colWorkers.map(w=>{ const on=planRouteWorker===w.id;
+    PW.map(w=>{ const on=planRouteWorker===w.id;
       return `<button class="mapchip ${on?'on':''}" data-planchip="${w.id}" style="${on?`background:${colorForWorker(w.id)};`:''}">
         <span class="dot" style="background:${colorForWorker(w.id)}"></span>${esc(w.name)}<span class="ct">${totalAssigned(w.id)}</span></button>`;
     }).join('');
@@ -1242,7 +1247,7 @@ function drawPlanMap(jobs){
     const pr=jobPrice(j);
     const m=new google.maps.Marker({map:planMap,position:p,
       icon:{path:google.maps.SymbolPath.CIRCLE,scale:wid?12:9,fillColor:color,fillOpacity:wid?1:.9,strokeColor:'#fff',strokeWeight:2},
-      title:`${fmt12(j.time_slot)||'no time'} · ${j.customer_name||'Job'}${pr?' · '+pr:''}${wid?' · '+(colWorkers.find(x=>x.id===wid)||{}).name:''}`,
+      title:`${fmt12(j.time_slot)||'no time'} · ${j.customer_name||'Job'}${pr?' · '+pr:''}${wid?' · '+(planWorkers().find(x=>x.id===wid)||{}).name:''}`,
       zIndex:wid?60:(planBand(j)==='now'?55:40)});
     m.addListener('click',()=>openPlanAssign(j,m));
     m.addListener('mouseover',()=>highlightPlanJob(j.id,true));
@@ -1250,7 +1255,7 @@ function drawPlanMap(jobs){
     planMarkers[j.id]=m; bounds.extend(p); any=true;
   });
   // worker homes as faint anchors
-  colWorkers.forEach(w=>{ const hp=workerPt(w); if(hp){ const hm=new google.maps.Marker({map:planMap,position:hp,
+  planWorkers().forEach(w=>{ const hp=workerPt(w); if(hp){ const hm=new google.maps.Marker({map:planMap,position:hp,
       icon:{path:google.maps.SymbolPath.BACKWARD_CLOSED_ARROW,scale:3.5,fillColor:colorForWorker(w.id),fillOpacity:.55,strokeColor:'#fff',strokeWeight:1},
       title:`${w.name}'s home`,zIndex:10}); planMarkers['home_'+w.id]=hm; bounds.extend(hp); any=true; } });
   if(any && !planRouteWorker) planMap.fitBounds(bounds,70);
@@ -1261,7 +1266,7 @@ function drawPlanMap(jobs){
 // falls back to a straight dashed line (works without billing).
 async function drawPlanRoute(wid){
   if(planRouteLine){ planRouteLine.setMap(null); planRouteLine=null; }
-  const w=colWorkers.find(x=>x.id===wid); if(!w) return;
+  const w=planWorkers().find(x=>x.id===wid); if(!w) return;
   const stops=dayJobs.filter(j=>assign[j.id]===wid && jobPt(j) && j.time_slot)
     .sort((a,b)=>toMin(a.time_slot)-toMin(b.time_slot));
   if(stops.length<1) return;
@@ -1302,7 +1307,7 @@ function openPlanAssign(job,marker){
   const cur=assign[job.id];
   body.innerHTML=`<h4>${esc(fmt12(job.time_slot)||'no time')} · ${esc(job.customer_name||'Job')}${jobPrice(job)?' · '+jobPrice(job):''}</h4>`
     + `<div class="pa" style="font-size:12px;color:#64748b;margin:-2px 0 6px">${esc([job.address,job.city].filter(Boolean).join(', '))||''}</div>`
-    + (colWorkers.length? colWorkers.map(w=>`<button data-give="${w.id}"><span class="gdot" style="background:${colorForWorker(w.id)}"></span>${esc(w.name)}${cur===w.id?' ✓':''} <span style="color:#64748b;font-weight:600">(${totalAssigned(w.id)})</span></button>`).join('')
+    + (planWorkers().length? planWorkers().map(w=>`<button data-give="${w.id}"><span class="gdot" style="background:${colorForWorker(w.id)}"></span>${esc(w.name)}${cur===w.id?' ✓':''} <span style="color:#64748b;font-weight:600">(${totalAssigned(w.id)})</span></button>`).join('')
        : '<div class="msg" style="font-size:12px">Add a worker on the Board tab first.</div>')
     + (cur?`<button data-give="">✕ Unassign</button>`:'');
   body.addEventListener('click',e=>{ const b=e.target.closest('[data-give]'); if(!b) return; assignInPlan(job.id,b.dataset.give); planInfo.close(); });
@@ -1310,6 +1315,9 @@ function openPlanAssign(job,marker){
 }
 
 function assignInPlan(jobId,wid){
+  // If you assign to a worker who isn't a Board column yet, add the column so the
+  // Board and Plan stay in sync (the job needs a home on the Board too).
+  if(wid && !colWorkers.some(c=>c.id===wid)){ const wk=allWorkers.find(w=>w.id===wid); if(wk){ colWorkers.push(wk); renderWorkerPicker(); } }
   assign[jobId]=wid||''; if(wid) delete routeInfo[wid];
   renderBoard();
   renderPlan();
