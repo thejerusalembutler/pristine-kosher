@@ -386,7 +386,7 @@ async function boot(){
 async function loadDay(){
   const date=$('#date').value;
   $('#board').innerHTML='<div class="msg">Loading the day\u2019s jobs…</div>';
-  const cols='id,job_number,customer_name,phone,address,city,state,area_id,market,service_area,time_slot,assigned_worker_id,dispatched_at,base,size,estimate,adjustment,lat,lng,status';
+  const cols='id,job_number,customer_name,phone,address,city,state,area_id,market,service_area,time_slot,assigned_worker_id,dispatched_at,base,size,estimate,adjustment,lat,lng,status,dispatch_locked';
   dayJobs=await get(`bookings?select=${cols}&service_date=eq.${date}&status=neq.declined&order=time_slot.asc`);
 
   // baseline + working assignment from the DB
@@ -395,6 +395,7 @@ async function loadDay(){
   dayJobs.forEach(j=>{
     const wid=j.assigned_worker_id||'';
     assign[j.id]=wid; baseline[j.id]=wid;
+    if(j.dispatch_locked) lockedJobs.add(j.id);   // remember locks saved in the DB
     if(wid){ const wk=allWorkers.find(x=>x.id===wid); if(wk) colSet.set(wid,wk); }
   });
   colWorkers=[...colSet.values()];
@@ -882,9 +883,24 @@ function clearAll(){
 }
 
 // Lock / unlock a job so Auto-assign and Clear-all leave it exactly where it is.
-function toggleLock(id){
-  if(lockedJobs.has(id)) lockedJobs.delete(id); else lockedJobs.add(id);
-  renderBoard();
+// The lock is saved to the DB (dispatch_locked) so a page reload can't lose it.
+async function toggleLock(id){
+  const nowLocked = !lockedJobs.has(id);
+  if(nowLocked) lockedJobs.add(id); else lockedJobs.delete(id);
+  renderBoard();   // update the button instantly
+  try{
+    const r=await fetch(`${SUPABASE_URL}/rest/v1/bookings?id=eq.${encodeURIComponent(id)}`,
+      {method:'PATCH',headers:H({'Content-Type':'application/json',Prefer:'return=minimal'}),
+       body:JSON.stringify({dispatch_locked:nowLocked})});
+    if(r.ok){ const j=dayJobs.find(x=>x.id===id); if(j) j.dispatch_locked=nowLocked; }
+    else { // save failed — roll the button back so the screen matches reality
+      if(nowLocked) lockedJobs.delete(id); else lockedJobs.add(id);
+      renderBoard(); toast('Could not save the lock — check your connection and try again');
+    }
+  }catch(_){
+    if(nowLocked) lockedJobs.delete(id); else lockedJobs.add(id);
+    renderBoard(); toast('Could not save the lock — check your connection and try again');
+  }
 }
 
 // ----- optimize each column's driving order via Google (one call per worker) -----
