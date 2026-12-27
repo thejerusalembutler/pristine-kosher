@@ -3103,6 +3103,44 @@ async function saveMyPhone(cell, ringOn){
 }
 function callWhen(iso){ if(!iso) return ''; const d=new Date(iso); return d.toLocaleDateString(undefined,{month:'short',day:'numeric'})+' '+d.toLocaleTimeString(undefined,{hour:'numeric',minute:'2-digit'}); }
 function dur(s){ s=Number(s||0); if(!s) return '—'; const m=Math.floor(s/60), ss=s%60; return `${m}:${String(ss).padStart(2,'0')}`; }
+
+// ---- "Search a customer to call" (in the Make-a-call panel) ----
+// Type a name/number; we live-search the full customers table; click a
+// result to drop their number into the dialer, ready to call.
+let callSearchQuery='', callSearchResults=null, callSearchTimer=null, callSearchSeq=0;
+function scheduleCallSearch(){
+  const q=callSearchQuery.trim();
+  clearTimeout(callSearchTimer);
+  if(q.length<2){ callSearchResults=null; drawCallSearch(); return; }
+  callSearchResults='loading'; drawCallSearch();
+  callSearchTimer=setTimeout(runCallSearch, 300);   // debounce the DB query
+}
+async function runCallSearch(){
+  const q=callSearchQuery.trim(); if(q.length<2) return;
+  const seq=++callSearchSeq;
+  const like=encodeURIComponent('*'+q+'*');
+  const url=`${SUPABASE_URL}/rest/v1/customers?select=id,full_name,phone,phone2,city,state`
+    +`&or=(full_name.ilike.${like},phone.ilike.${like})&order=full_name.asc&limit=30`;
+  const res=await fetch(url,{headers:H()}).then(r=>r.json()).catch(()=>[]);
+  if(seq!==callSearchSeq) return;                   // a newer search already ran
+  callSearchResults=Array.isArray(res)?res:[];
+  drawCallSearch();
+}
+function drawCallSearch(){
+  const box=$('#callSearchResults'); if(!box) return;
+  if(callSearchResults===null){ box.innerHTML=''; return; }
+  if(callSearchResults==='loading'){ box.innerHTML='<div class="muted" style="font-size:12.5px;padding:6px 2px">Searching…</div>'; return; }
+  const rows=callSearchResults.filter(c=>!String(c.full_name||'').toLowerCase().includes('test') && (c.phone||c.phone2));
+  if(!rows.length){ box.innerHTML='<div class="muted" style="font-size:12.5px;padding:6px 2px">No customers with a phone match that.</div>'; return; }
+  box.innerHTML=rows.slice(0,30).map(c=>{
+    const num=(c.phone||c.phone2||'').trim();
+    const where=[c.city,c.state].filter(Boolean).join(', ');
+    return `<button class="callpick" data-callpick="${esc(encodeURIComponent(num))}" style="all:unset;cursor:pointer;display:flex;justify-content:space-between;gap:10px;padding:8px 6px;border-top:1px solid var(--line);width:100%;box-sizing:border-box">
+      <span style="font-weight:600">${esc(c.full_name||'—')}${where?` <span class="muted" style="font-weight:400;font-size:12px">· ${esc(where)}</span>`:''}</span>
+      <span class="muted" style="font-size:13px">${esc(num)}</span>
+    </button>`;
+  }).join('');
+}
 function renderCalls(){
   const ready=isVerifiedVoiceReady();
   const mine=myPhone();
@@ -3165,6 +3203,10 @@ function renderCalls(){
   const dialer=`<div class="panel" style="padding:14px;margin-bottom:12px">
     <div class="h2" style="margin-top:0">Make a call</div>
     ${ready?'':'<div class="muted" style="font-size:12.5px;margin-bottom:8px">Calling is still connecting… if this persists, reload the page and allow microphone access.</div>'}
+    <div style="max-width:320px;margin-bottom:10px">
+      <input id="callSearch" value="${esc(callSearchQuery)}" placeholder="🔍 Search a customer by name or number" class="msgreply-input" style="width:100%;box-sizing:border-box;font-size:14px">
+      <div id="callSearchResults" style="margin-top:2px"></div>
+    </div>
     <input id="dialNum" class="msgreply-input" style="max-width:260px;font-size:18px;letter-spacing:1px" placeholder="Enter a number" inputmode="tel">
     <div class="dialpad">${pad}</div>
     <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:10px">
@@ -3219,6 +3261,7 @@ function renderCalls(){
     </table></div>
     <div id="recPlayer" style="padding:12px"></div>
   </div>`;
+  if(callSearchQuery.trim().length>=2) drawCallSearch();   // keep results visible across a re-render
 }
 // "Ring my cell first, then connect the customer" — originates via the server.
 // --- Call + Message buttons (shared for customers & workers) ---
@@ -3845,6 +3888,7 @@ $('#view').addEventListener('click',async e=>{
   if(t.dataset.msgcall!==undefined){ startCall(t.dataset.msgcall); return; }
   if(t.dataset.callnum!==undefined){ e.preventDefault(); e.stopPropagation(); callNumber(decodeURIComponent(t.dataset.callnum)); return; }
   if(t.dataset.msgnum!==undefined){ e.preventDefault(); e.stopPropagation(); openMessageTo(decodeURIComponent(t.dataset.msgnum), t.dataset.msgname?decodeURIComponent(t.dataset.msgname):''); return; }
+  if(t.dataset.callpick!==undefined){ e.preventDefault(); const num=decodeURIComponent(t.dataset.callpick); const inp=$('#dialNum'); if(inp) inp.value=num; callSearchQuery=''; callSearchResults=null; const sb=$('#callSearch'); if(sb) sb.value=''; drawCallSearch(); if(inp) inp.focus(); return; }
   if(t.id==='dialGo'){ const n=($('#dialNum')&&$('#dialNum').value||'').trim(); if(n) startCall(n); return; }
   if(t.id==='dialCell'){ callViaCell(); return; }
   if(t.dataset.dpad!==undefined){ const inp=$('#dialNum'); if(inp){ if(t.dataset.dpad==='back') inp.value=inp.value.slice(0,-1); else inp.value+=t.dataset.dpad; } return; }
@@ -3909,7 +3953,10 @@ $('#view').addEventListener('click',async e=>{
   }
 });
 $('#view').addEventListener('input',e=>{
-  if(e.target.id==='locSearch'){
+  if(e.target.id==='callSearch'){
+    callSearchQuery=e.target.value; scheduleCallSearch();   // updates only the results list, keeps focus
+  }
+  else if(e.target.id==='locSearch'){
     locQuery=e.target.value; const pos=e.target.selectionStart; render();
     const box=$('#locSearch'); if(box){ box.focus(); try{ box.setSelectionRange(pos,pos); }catch(_){}}
   }
