@@ -80,6 +80,20 @@
   .jobcard .warn{color:var(--orange)}
   .jobcard .jtag.sent{background:var(--teal);color:#fff;border-color:var(--teal)}
   .jobcard.locked{border-color:var(--teal);background:var(--teal-soft);cursor:default}
+  /* faded = outside the focus-window the time slider picks; brightens on hover */
+  .jobcard.faded{opacity:.4;filter:grayscale(.35)}
+  .jobcard.faded:hover{opacity:1;filter:none}
+  /* ---- day focus slider (two handles, midnight to midnight) ---- */
+  .focusbar{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:0 0 12px}
+  .focusbar .flabel{font-size:12.5px;font-weight:700;color:var(--muted)}
+  .focusbar .frange{position:relative;flex:1;min-width:240px;height:30px}
+  .focusbar .frange input[type=range]{position:absolute;left:0;top:0;width:100%;margin:0;background:none;pointer-events:none;-webkit-appearance:none;appearance:none}
+  .focusbar .frange input[type=range]::-webkit-slider-thumb{pointer-events:auto;-webkit-appearance:none;appearance:none;width:18px;height:18px;border-radius:50%;background:var(--teal,#0f766e);border:2px solid #fff;box-shadow:0 1px 3px rgba(0,0,0,.3);cursor:pointer}
+  .focusbar .frange input[type=range]::-moz-range-thumb{pointer-events:auto;width:18px;height:18px;border-radius:50%;background:var(--teal,#0f766e);border:2px solid #fff;cursor:pointer}
+  .focusbar .frange .ftrack{position:absolute;left:0;right:0;top:13px;height:5px;border-radius:99px;background:#d7dde3}
+  .focusbar .frange .ffill{position:absolute;top:13px;height:5px;border-radius:99px;background:var(--teal,#0f766e)}
+  .focusbar .ftimes{font-size:12.5px;font-weight:700;white-space:nowrap}
+  .focusbar .freset{font-size:11.5px;font-weight:700;border:1px solid var(--line,#e2e8f0);border-radius:7px;background:#fff;padding:4px 9px;cursor:pointer}
   /* unlocked = faint outline "Lock" pill; locked = bold filled teal "🔒 Locked" pill */
   .jobcard .lockbtn{float:right;cursor:pointer;font-size:10.5px;font-weight:700;line-height:1;
     padding:3px 8px;border-radius:99px;border:1px solid var(--line);background:transparent;color:var(--muted)}
@@ -254,6 +268,18 @@
   <div class="summary" id="summary"></div>
 </div>
 
+<div class="focusbar" id="focusBar">
+  <span class="flabel">🔎 Focus hours</span>
+  <div class="frange">
+    <div class="ftrack"></div>
+    <div class="ffill" id="focusFill"></div>
+    <input type="range" id="focusLo" min="0" max="1440" step="30" value="0">
+    <input type="range" id="focusHi" min="0" max="1440" step="30" value="1440">
+  </div>
+  <span class="ftimes" id="focusTimes">Whole day</span>
+  <button class="freset" id="focusReset">Reset</button>
+</div>
+
 <div class="board" id="board"><div class="msg">Pick a date to load the day's jobs.</div></div>
 
 <div class="mapview hidden" id="mapView">
@@ -381,6 +407,7 @@ async function boot(){
   cityRules={}; (acr||[]).forEach(r=>{ cityRules[cityKey(r.city,r.state)]=r.area_id; });
   renderWorkerPicker();
   await loadDay();
+  syncFocus();   // set the focus-slider fill/label to its default (whole day)
 }
 
 async function loadDay(){
@@ -466,7 +493,7 @@ function jobCard(j,worker,stopNum,legMin){
   const isLocked=lockedJobs.has(j.id);
   // lock toggle only shows on an ASSIGNED job (worker column), not the Unassigned pile
   const lockBtn = worker ? `<button class="lockbtn ${isLocked?'on':''}" data-lock="${esc(j.id)}" title="${isLocked?'Locked to this worker — Auto-assign and Clear won\u2019t move it. Click to unlock.':'Click to lock this job to this worker'}">${isLocked?'🔒 Locked':'Lock'}</button>` : '';
-  return `<div class="jobcard${isLocked?' locked':''}" draggable="${isLocked?'false':'true'}" data-job="${esc(j.id)}">
+  return `<div class="jobcard${isLocked?' locked':''}${isFadedJob(j)?' faded':''}" draggable="${isLocked?'false':'true'}" data-job="${esc(j.id)}">
     <div class="jt">${num}${j.time_slot?esc(fmt12(j.time_slot)):'No time'}${lockBtn}</div>
     <div class="jn">${j.job_number?`#${esc(j.job_number)} `:''}${esc(j.customer_name||'Job')}</div>
     <div class="ja">${esc(addr||bucket)}</div>
@@ -1118,6 +1145,15 @@ function openAssignPopup(job, marker){
 // the route sequence, where a ±1-hour shift would let the worker visit in time order.
 // Explainable, not a black box: the suggestion shows the worker's route order vs times.
 function toMin(t){ if(!t) return null; const [h,m]=String(t).slice(0,5).split(':').map(Number); return h*60+m; }
+// Focus window (minutes from midnight). Default 0..1440 = whole day, nothing faded.
+// Jobs whose time is OUTSIDE [focusStart, focusEnd] get faded so you can focus.
+let focusStart=0, focusEnd=1440;
+function isFadedJob(j){
+  if(!j || !j.time_slot) return false;              // no time → never fade
+  if(focusStart<=0 && focusEnd>=1440) return false; // full day → nothing faded
+  const m=toMin(j.time_slot); if(m==null) return false;
+  return m<focusStart || m>focusEnd;                // outside the chosen window
+}
 function toHHMM(min){ const h=Math.floor(min/60), m=min%60; return `${String(h).padStart(2,'0')}:${String(m).padStart(2,'0')}`; }
 
 function nudgeSuggestions(){
@@ -1381,6 +1417,23 @@ $('#filterRows').addEventListener('change', e=>{
 });
 $('#filterAll').addEventListener('click', ()=>{ activeAreas=new Set(dayJobs.map(jobBucket)); renderFilter(new Set(dayJobs.map(jobBucket))); refreshViews(); });
 $('#filterNone').addEventListener('click', ()=>{ activeAreas=new Set(); renderFilter(new Set(dayJobs.map(jobBucket))); refreshViews(); });
+
+// ---- day focus slider (two handles, midnight→midnight) ----
+function focusLabel(min){ let h=Math.floor(min/60), m=min%60; if(min>=1440) return '12:00 AM'; const ap=h>=12?'PM':'AM'; let hh=h%12||12; return `${hh}:${String(m).padStart(2,'0')} ${ap}`; }
+function syncFocus(){
+  const lo=$('#focusLo'), hi=$('#focusHi'); if(!lo||!hi) return;
+  let a=Number(lo.value), b=Number(hi.value);
+  if(a>b){ const t=a; a=b; b=t; }              // keep handles from crossing
+  focusStart=a; focusEnd=b;
+  // move the fill bar to match the chosen window
+  const fill=$('#focusFill'); if(fill){ fill.style.left=(a/1440*100)+'%'; fill.style.width=((b-a)/1440*100)+'%'; }
+  const whole=(a<=0 && b>=1440);
+  const lbl=$('#focusTimes'); if(lbl) lbl.textContent = whole ? 'Whole day' : `${focusLabel(a)} – ${focusLabel(b)}`;
+  refreshViews();
+}
+$('#focusLo').addEventListener('input', syncFocus);
+$('#focusHi').addEventListener('input', syncFocus);
+$('#focusReset').addEventListener('click', ()=>{ $('#focusLo').value=0; $('#focusHi').value=1440; syncFocus(); });
 
 // limits modal
 $('#limSave').addEventListener('click', saveLimits);

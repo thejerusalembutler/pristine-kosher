@@ -257,6 +257,20 @@
   .a2sec .sub{font-size:12.5px;color:var(--muted);margin-bottom:10px}
   .a2row{display:flex;align-items:center;gap:10px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;margin-bottom:8px;cursor:pointer;background:var(--card)}
   .a2row:hover{border-color:var(--teal)}
+  /* faded = outside the Today focus-window the time slider picks; bright on hover */
+  .a2row.faded{opacity:.4;filter:grayscale(.35)}
+  .a2row.faded:hover{opacity:1;filter:none}
+  /* ---- Today focus slider (two handles, midnight to midnight) ---- */
+  .focusbar{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:0 0 12px}
+  .focusbar .flabel{font-size:12.5px;font-weight:700;color:var(--muted)}
+  .focusbar .frange{position:relative;flex:1;min-width:200px;height:30px}
+  .focusbar .frange input[type=range]{position:absolute;left:0;top:0;width:100%;margin:0;background:none;pointer-events:none;-webkit-appearance:none;appearance:none}
+  .focusbar .frange input[type=range]::-webkit-slider-thumb{pointer-events:auto;-webkit-appearance:none;appearance:none;width:18px;height:18px;border-radius:50%;background:var(--teal);border:2px solid #fff;box-shadow:0 1px 3px rgba(0,0,0,.3);cursor:pointer}
+  .focusbar .frange input[type=range]::-moz-range-thumb{pointer-events:auto;width:18px;height:18px;border-radius:50%;background:var(--teal);border:2px solid #fff;cursor:pointer}
+  .focusbar .frange .ftrack{position:absolute;left:0;right:0;top:13px;height:5px;border-radius:99px;background:#d7dde3}
+  .focusbar .frange .ffill{position:absolute;top:13px;height:5px;border-radius:99px;background:var(--teal)}
+  .focusbar .ftimes{font-size:12.5px;font-weight:700;white-space:nowrap}
+  .focusbar .freset{font-size:11.5px;font-weight:700;border:1px solid var(--line);border-radius:7px;background:var(--card);padding:4px 9px;cursor:pointer}
   .a2row .main{flex:1;min-width:0}
   .a2row .t{font-weight:700;font-size:14px}
   .a2row .s{font-size:12.5px;color:var(--muted)}
@@ -2082,6 +2096,16 @@ async function deleteCustomer(id){
 }
 
 /* ---------- shell ---------- */
+// ---- Today focus slider: fade jobs outside a chosen time window ----
+let todayFocusStart=0, todayFocusEnd=1440;   // minutes; 0..1440 = whole day (nothing faded)
+function tdMin(t){ if(!t) return null; const [h,m]=String(t).slice(0,5).split(':').map(Number); if(isNaN(h)) return null; return h*60+m; }
+function tdFocusLabel(min){ if(min>=1440) return '12:00 AM'; let h=Math.floor(min/60), m=min%60; const ap=h>=12?'PM':'AM'; let hh=h%12||12; return `${hh}:${String(m).padStart(2,'0')} ${ap}`; }
+function isTodayFaded(j){
+  if(!j || !j.time_slot) return false;
+  if(todayFocusStart<=0 && todayFocusEnd>=1440) return false;
+  const m=tdMin(j.time_slot); if(m==null) return false;
+  return m<todayFocusStart || m>todayFocusEnd;
+}
 function renderToday(){
   const t=todayStr();
   // (a) today's schedule
@@ -2089,7 +2113,7 @@ function renderToday(){
     .sort((a,b)=>(a.time_slot||'').localeCompare(b.time_slot||''));
   const schedRows = today.length ? today.map(j=>{
     const w=j.assigned_worker_id?esc(workerName(j.assigned_worker_id)):'<span style="color:var(--orange)">Unassigned</span>';
-    return `<div class="a2row" data-job="${esc(j.id)}">
+    return `<div class="a2row${isTodayFaded(j)?' faded':''}" data-job="${esc(j.id)}">
       <div class="when" style="width:62px">${j.time_slot?esc(tlabel(j.time_slot)):'—'}</div>
       <div class="main"><div class="t">${j.job_number?`#${esc(j.job_number)} `:''}${esc(j.customer_name||'')}</div>
         <div class="s">${esc(svc(j))} · ${w}</div></div>
@@ -2134,6 +2158,17 @@ function renderToday(){
     <div class="a2sec panel">
       <h3>Today — ${esc(dlabel(t))}</h3>
       <div class="sub">${today.length} job${today.length===1?'':'s'} scheduled</div>
+      ${today.length?`<div class="focusbar" id="tdFocusBar">
+        <span class="flabel">🔎 Focus hours</span>
+        <div class="frange">
+          <div class="ftrack"></div>
+          <div class="ffill" id="tdFocusFill"></div>
+          <input type="range" id="tdFocusLo" min="0" max="1440" step="30" value="${todayFocusStart}">
+          <input type="range" id="tdFocusHi" min="0" max="1440" step="30" value="${todayFocusEnd}">
+        </div>
+        <span class="ftimes" id="tdFocusTimes"></span>
+        <button class="freset" id="tdFocusReset">Reset</button>
+      </div>`:''}
       ${schedRows}
     </div>
     <div class="a2sec panel a2attn">
@@ -2144,6 +2179,7 @@ function renderToday(){
       <h4>To review ${cnt(reviewItems.length)}</h4>${trRows}
     </div>
   </div>`;
+  if($('#tdFocusBar')) syncTodayFocus();   // set the slider fill/label + faded rows
 }
 // Clickable rows (divs, not buttons) → open the right drawer. Job + worker drawers
 // arrive in Tasks 4–5; these are safe stubs until then.
@@ -3908,6 +3944,7 @@ $('#view').addEventListener('click',async e=>{
   if(t.dataset.callnum!==undefined){ e.preventDefault(); e.stopPropagation(); callNumber(decodeURIComponent(t.dataset.callnum)); return; }
   if(t.dataset.msgnum!==undefined){ e.preventDefault(); e.stopPropagation(); openMessageTo(decodeURIComponent(t.dataset.msgnum), t.dataset.msgname?decodeURIComponent(t.dataset.msgname):''); return; }
   if(t.dataset.callpick!==undefined){ e.preventDefault(); const num=decodeURIComponent(t.dataset.callpick); const inp=$('#dialNum'); if(inp) inp.value=num; callSearchQuery=''; callSearchResults=null; const sb=$('#callSearch'); if(sb) sb.value=''; drawCallSearch(); if(inp) inp.focus(); return; }
+  if(t.id==='tdFocusReset'){ e.preventDefault(); const lo=$('#tdFocusLo'),hi=$('#tdFocusHi'); if(lo)lo.value=0; if(hi)hi.value=1440; syncTodayFocus(); return; }
   if(t.id==='dialGo'){ const n=($('#dialNum')&&$('#dialNum').value||'').trim(); if(n) startCall(n); return; }
   if(t.id==='dialCell'){ callViaCell(); return; }
   if(t.dataset.dpad!==undefined){ const inp=$('#dialNum'); if(inp){ if(t.dataset.dpad==='back') inp.value=inp.value.slice(0,-1); else inp.value+=t.dataset.dpad; } return; }
@@ -3971,7 +4008,24 @@ $('#view').addEventListener('click',async e=>{
     else { msg.textContent='Could not save — please try again.'; msg.style.color='var(--orange)'; }
   }
 });
+// Update the Today focus window in place (no re-render, so dragging stays smooth).
+function syncTodayFocus(){
+  const lo=$('#tdFocusLo'), hi=$('#tdFocusHi'); if(!lo||!hi) return;
+  let a=Number(lo.value), b=Number(hi.value);
+  if(a>b){ const t=a; a=b; b=t; }
+  todayFocusStart=a; todayFocusEnd=b;
+  const fill=$('#tdFocusFill'); if(fill){ fill.style.left=(a/1440*100)+'%'; fill.style.width=((b-a)/1440*100)+'%'; }
+  const whole=(a<=0 && b>=1440);
+  const lbl=$('#tdFocusTimes'); if(lbl) lbl.textContent = whole ? 'Whole day' : `${tdFocusLabel(a)} – ${tdFocusLabel(b)}`;
+  // re-apply the faded class to the schedule rows in place (Today section only)
+  const sec=$('#tdFocusBar') && $('#tdFocusBar').closest('.a2sec');
+  (sec||document).querySelectorAll('.a2row[data-job]').forEach(row=>{
+    const j=(openJobs||[]).find(x=>x.id===row.dataset.job);
+    if(j && j.service_date===todayStr()) row.classList.toggle('faded', isTodayFaded(j));
+  });
+}
 $('#view').addEventListener('input',e=>{
+  if(e.target.id==='tdFocusLo'||e.target.id==='tdFocusHi'){ syncTodayFocus(); return; }
   if(e.target.id==='callSearch'){
     callSearchQuery=e.target.value; scheduleCallSearch();   // updates only the results list, keeps focus
   }
