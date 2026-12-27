@@ -83,6 +83,13 @@
   /* faded = outside the focus-window the time slider picks; brightens on hover */
   .jobcard.faded{opacity:.4;filter:grayscale(.35)}
   .jobcard.faded:hover{opacity:1;filter:none}
+  /* done = the worker filed this job; show it completed with a green check */
+  .jobcard.done{background:#f0fdf4;border-color:#86efac}
+  .jobcard.done .jn{text-decoration:line-through;color:var(--muted)}
+  .donecheck{color:#16a34a;font-weight:800}
+  /* per-worker progress line in the column header */
+  .colhead .progline{font-size:12px;font-weight:700;margin-top:4px}
+  .col:not(.unassigned) .colhead .progline{color:#fff}
   /* ---- day focus slider (two handles, midnight to midnight) ---- */
   .focusbar{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:0 0 12px}
   .focusbar .flabel{font-size:12.5px;font-weight:700;color:var(--muted)}
@@ -413,7 +420,7 @@ async function boot(){
 async function loadDay(){
   const date=$('#date').value;
   $('#board').innerHTML='<div class="msg">Loading the day\u2019s jobs…</div>';
-  const cols='id,job_number,customer_name,phone,address,city,state,area_id,market,service_area,time_slot,assigned_worker_id,dispatched_at,base,size,estimate,adjustment,lat,lng,status,dispatch_locked';
+  const cols='id,job_number,customer_name,phone,address,city,state,area_id,market,service_area,time_slot,assigned_worker_id,dispatched_at,base,size,estimate,adjustment,lat,lng,status,dispatch_locked,filed_at';
   dayJobs=await get(`bookings?select=${cols}&service_date=eq.${date}&status=neq.declined&order=time_slot.asc`);
 
   // baseline + working assignment from the DB
@@ -432,7 +439,32 @@ async function loadDay(){
   activeAreas=new Set(buckets);
   renderFilter(buckets);
   renderBoard();
+  startProgressPoll();   // keep each worker's progress fresh while the day runs
 }
+
+// ---------- live progress refresh (every ~30s) ----------
+// Updates only read-only fields (filed_at/status) on the jobs we already hold, so
+// each worker's "X done · on #Y · Z to go" ticks up as workers file jobs — WITHOUT
+// disturbing the tentative arrangement. Skips a tick while you're dragging or have
+// unsaved changes, so it never clobbers what you're setting up.
+let progressTimer=null;
+function hasUnsaved(){ return Object.keys(assign).some(id=>assign[id]!==baseline[id]); }
+async function refreshProgress(){
+  if(dragId || hasUnsaved()) return;                 // stay out of the way while you work
+  const date=$('#date').value; if(!date) return;
+  const rows=await get(`bookings?select=id,filed_at,status,dispatched_at&service_date=eq.${date}&status=neq.declined`);
+  if(!Array.isArray(rows) || !rows.length) return;
+  if(dragId || hasUnsaved()) return;                 // re-check: you may have started mid-fetch
+  const byId={}; rows.forEach(r=>byId[r.id]=r);
+  let changed=false;
+  dayJobs.forEach(j=>{ const r=byId[j.id]; if(r){
+    if(j.filed_at!==r.filed_at){ j.filed_at=r.filed_at; changed=true; }
+    if(j.status!==r.status){ j.status=r.status; changed=true; }
+    if(j.dispatched_at!==r.dispatched_at){ j.dispatched_at=r.dispatched_at; changed=true; }
+  }});
+  if(changed) renderBoard();
+}
+function startProgressPoll(){ if(progressTimer) clearInterval(progressTimer); progressTimer=setInterval(refreshProgress, 30000); }
 
 // ---------- location filter ----------
 function renderFilter(buckets){
@@ -493,8 +525,9 @@ function jobCard(j,worker,stopNum,legMin){
   const isLocked=lockedJobs.has(j.id);
   // lock toggle only shows on an ASSIGNED job (worker column), not the Unassigned pile
   const lockBtn = worker ? `<button class="lockbtn ${isLocked?'on':''}" data-lock="${esc(j.id)}" title="${isLocked?'Locked to this worker — Auto-assign and Clear won\u2019t move it. Click to unlock.':'Click to lock this job to this worker'}">${isLocked?'🔒 Locked':'Lock'}</button>` : '';
-  return `<div class="jobcard${isLocked?' locked':''}${isFadedJob(j)?' faded':''}" draggable="${isLocked?'false':'true'}" data-job="${esc(j.id)}">
-    <div class="jt">${num}${j.time_slot?esc(fmt12(j.time_slot)):'No time'}${lockBtn}</div>
+  const isDone=!!j.filed_at;
+  return `<div class="jobcard${isLocked?' locked':''}${isFadedJob(j)?' faded':''}${isDone?' done':''}" draggable="${isLocked?'false':'true'}" data-job="${esc(j.id)}">
+    <div class="jt">${isDone?'<span class="donecheck" title="Filed / done">✓</span> ':''}${num}${j.time_slot?esc(fmt12(j.time_slot)):'No time'}${lockBtn}</div>
     <div class="jn">${j.job_number?`#${esc(j.job_number)} `:''}${esc(j.customer_name||'Job')}</div>
     <div class="ja">${esc(addr||bucket)}</div>
     <div><span class="jtag">${esc(bucket)}</span>${price?` <span class="jtag">${esc(price)}</span>`:''}${noGeo?` <span class="jtag warn">no map pin</span>`:''}${early?` <span class="jtag warn">⚠ before ${esc(fmt12(worker.available_from))}</span>`:''}${gap!=null?` <span class="jtag warn">⚠ only ${gap} min gap — not enough time</span>`:''}${j.dispatched_at?` <span class="jtag sent">✈ Sent</span>`:''}</div>
@@ -511,6 +544,25 @@ function limitBadges(w){
   return b.join('');
 }
 
+// Progress line for a worker: "✓ 3 done · on #4 Cohen · 2 to go".
+// Done = filed_at set. Current = earliest unfiled job by time. Based on the
+// worker's WHOLE assignment (ignores the focus/Locations filters).
+function progressLine(wid){
+  const mine=dayJobs.filter(j=>assign[j.id]===wid)
+    .sort((a,b)=>(a.time_slot||'~').localeCompare(b.time_slot||'~'));
+  if(!mine.length) return '';
+  const done=mine.filter(j=>j.filed_at).length;
+  const unfiled=mine.filter(j=>!j.filed_at);
+  if(done===mine.length) return `✓ all ${mine.length} done`;
+  const cur=unfiled[0];
+  const toGo=unfiled.length-1;
+  const curLabel = cur ? `${cur.job_number?'#'+esc(cur.job_number)+' ':''}${esc((cur.customer_name||'job').split(' ')[0])}` : '';
+  const parts=[];
+  parts.push(done>0?`✓ ${done} done`:`not started`);
+  if(cur) parts.push(`on ${curLabel}`);
+  if(toGo>0) parts.push(`${toGo} to go`);
+  return parts.join(' · ');
+}
 function column(worker){
   let jobs=visibleJobs().filter(j=>assign[j.id]===worker.id);
   const ri=routeInfo[worker.id];
@@ -531,6 +583,10 @@ function column(worker){
   const badges=limitBadges(worker);
   const frozen=frozenWorkers.has(worker.id);
   const routeline = sameSet ? `<div class="routeline">🚗 ${ri.totalMin} min · ${ri.totalMi} mi round trip</div>` : '';
+  // Progress: how far this worker is through their route. "Done" = job is filed.
+  // "Current" = earliest unfiled job by time. Uses the full assignment, not just
+  // the visible-filtered list, so the focus slider / Locations filter don't skew it.
+  const progline = progressLine(worker.id);
   return `<div class="col${over?' over':''}${atCap?' atcap':''}${frozen?' frozen':''}" data-col="${esc(worker.id)}">
     <div class="colhead">
       <div class="cn">🧑‍🔧 ${esc(worker.name)}
@@ -538,6 +594,7 @@ function column(worker){
         <button class="lim" data-limits="${esc(worker.id)}" title="Set this worker's limits">⚙</button>
         <button class="x" data-removecol="${esc(worker.id)}" title="Remove column">✕</button></div>
       <div class="cm"><span class="${over?'overtxt':''}">${countTxt}</span>${over?' · over cap!':atCap?' · at cap':''}${frozen?' · 🚫 frozen':''}${worker.home_base?` · ${esc(worker.home_base)}`:''}</div>
+      ${progline?`<div class="progline">${progline}</div>`:''}
       ${badges?`<div class="cbadges">${badges}</div>`:''}
       ${routeline}
     </div>
