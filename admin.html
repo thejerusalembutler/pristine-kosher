@@ -1986,11 +1986,13 @@ function renderCustomerPage(){
       <button class="chip" data-newjobcust="${esc(id)}" style="background:var(--teal);color:#fff;border-color:var(--teal);padding:5px 12px">+ New job</button>
       <button class="chip" data-delcust="${esc(id)}" title="Delete this customer" style="margin-left:auto;border-color:var(--red);color:var(--red);padding:5px 12px">🗑 Delete</button>
     </div>
-    <div style="display:flex;gap:6px;flex-wrap:wrap;border-bottom:1px solid var(--line);padding-bottom:12px;margin-bottom:12px">
+    ${notesSectionHtml('customer_id:'+id, false)}
+    <div style="display:flex;gap:6px;flex-wrap:wrap;border-bottom:1px solid var(--line);padding-bottom:12px;margin:14px 0 12px">
       ${tabBtn('jobs','🧰 Jobs')}${tabBtn('payments','💳 Payments')}${tabBtn('calls','📞 Calls')}${tabBtn('texts','💬 Texts')}
     </div>
     <div id="custTabBody"><span class="muted">Loading…</span></div>
   </div>`;
+  const nw=$('#view .notesWrap'); if(nw) loadNotesInto(nw);   // fill the notes log
   renderCustomerTab();
 }
 async function renderCustomerTab(){
