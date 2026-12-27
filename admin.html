@@ -697,6 +697,17 @@ function renderClockCard(){
   if(clockTick) clearInterval(clockTick);
   clockTick=setInterval(()=>{ const e=$('#clockCard .elapsed'); if(e&&myShift) e.textContent='· '+fmtDur(shiftElapsedMs(myShift.clock_in,null)); else if(clockTick){ clearInterval(clockTick); clockTick=null; } }, 30000);
 }
+// Owner-only: set an admin's hourly rate (upserts their staff_phones row so a
+// person who has only clocked shifts, with no phone prefs, can still be rated).
+let rosterExtra=[];   // [{user_id, staff_email}] seen in admin_shifts but not in staffPhones
+async function saveAdminRate(userId, email, rate){
+  const body={user_id:userId, admin_hourly_rate:rate, updated_at:new Date().toISOString()};
+  if(email) body.email=email;
+  const r=await fetch(`${SUPABASE_URL}/rest/v1/staff_phones?on_conflict=user_id`,
+    {method:'POST',headers:H({'Content-Type':'application/json',Prefer:'resolution=merge-duplicates,return=minimal'}),body:JSON.stringify(body)});
+  if(r.ok) await loadStaffPhones();
+  return r.ok;
+}
 function showEarningsCelebration(row){
   const wrap=$('#clockCelebrate'); if(!wrap) return;
   const box=wrap.querySelector('.box');
@@ -3249,7 +3260,7 @@ async function loadCalls(){
 }
 async function loadStaffPhones(){
   try{
-    const r=await fetch(`${SUPABASE_URL}/rest/v1/staff_phones?select=user_id,email,cell,ring_on,is_admin&order=email.asc`,{headers:H()});
+    const r=await fetch(`${SUPABASE_URL}/rest/v1/staff_phones?select=user_id,email,cell,ring_on,is_admin,admin_hourly_rate&order=email.asc`,{headers:H()});
     staffPhones=r.ok?await r.json():[];
   }catch(e){ staffPhones=[]; }
 }
@@ -3356,18 +3367,29 @@ function renderCalls(){
   // --- admin roster: toggle ANY staff member's phone (admins only) ---
   let adminPanel='';
   if(iAmAdmin()){
-    const rows=staffPhones.map(p=>{
+    // People to list = everyone with a staff_phones row, PLUS anyone who has clocked
+    // a shift but has no row yet (so the owner can still set their rate). rosterExtra
+    // is filled by loadShiftWorkers() (Hours & pay section).
+    const byUid={}; staffPhones.forEach(p=>byUid[p.user_id]=p);
+    (rosterExtra||[]).forEach(x=>{ if(x.user_id && !byUid[x.user_id]) byUid[x.user_id]={user_id:x.user_id,email:x.staff_email||'(no email)',cell:null,ring_on:false,is_admin:false,admin_hourly_rate:null,_noRow:true}; });
+    const people=Object.values(byUid).sort((a,b)=>String(a.email||'').localeCompare(String(b.email||'')));
+    const rows=people.map(p=>{
       const who=esc(p.email||'(no email)');
-      const cell=p.cell?esc(p.cell):'<span class="muted">no cell — browser only</span>';
-      return `<div style="display:flex;align-items:center;gap:12px;padding:10px 0;border-top:1px solid var(--line,#eee)">
-        <div style="flex:1;min-width:0">
+      const cell=p._noRow?'<span class="muted">clocked in — no phone set</span>':(p.cell?esc(p.cell):'<span class="muted">no cell — browser only</span>');
+      const rateVal=(p.admin_hourly_rate!=null)?esc(p.admin_hourly_rate):'';
+      return `<div style="display:flex;align-items:center;gap:12px;padding:10px 0;border-top:1px solid var(--line,#eee);flex-wrap:wrap">
+        <div style="flex:1;min-width:140px">
           <div style="font-weight:600;font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${who}${p.is_admin?' <span class="muted" style="font-size:11px">· admin</span>':''}</div>
           <div class="muted" style="font-size:12px">${cell}</div>
         </div>
-        <label style="display:flex;align-items:center;gap:6px;font-size:13px;font-weight:700;flex:none">
+        <label style="display:flex;align-items:center;gap:5px;font-size:12px;font-weight:700;flex:none">$/hr
+          <input type="number" min="0" max="500" step="0.5" class="adminRate" data-uid="${esc(p.user_id)}" value="${rateVal}" placeholder="—" style="width:72px;padding:5px 7px;border:1.5px solid var(--line);border-radius:7px;font-family:inherit">
+          <button class="msgreply-btn adminRateSave" data-uid="${esc(p.user_id)}" data-email="${esc(p.email||'')}" style="padding:5px 10px;font-size:12px">Save</button>
+        </label>
+        ${p._noRow?'':`<label style="display:flex;align-items:center;gap:6px;font-size:13px;font-weight:700;flex:none">
           <input type="checkbox" class="adminRing" data-uid="${esc(p.user_id)}" ${p.ring_on?'checked':''}>
           ${p.ring_on?'On':'Off'}
-        </label>
+        </label>`}
       </div>`;
     }).join('');
     adminPanel=`<div class="panel" style="padding:14px;margin-bottom:12px">
@@ -4200,6 +4222,18 @@ $('#view').addEventListener('click',async e=>{
   if(t.id==='myCellSave'){ const c=($('#myCell')&&$('#myCell').value||'').trim(); const msg=$('#myPhoneMsg'); if(msg)msg.textContent='Saving…'; const ok=await saveMyPhone(c,undefined); if(msg)msg.textContent=ok?'✓ Saved':'Could not save'; return; }
   if(t.id==='pushEnable'){ enablePushAlerts(); return; }
   if(t.id==='allRingOn'||t.id==='allRingOff'){ const m=$('#adminRingMsg'); if(m)m.textContent='Updating…'; await setAllRing(t.id==='allRingOn'); return; }
+  if(t.classList.contains('adminRateSave')){
+    const uid=t.dataset.uid, email=t.dataset.email||'';
+    const inp=document.querySelector(`.adminRate[data-uid="${uid}"]`);
+    const raw=inp?inp.value.trim():''; const m=$('#adminRingMsg');
+    let rate=null;
+    if(raw!==''){ const n=Number(raw); if(!(n>=0&&n<=500)){ if(m){m.textContent='Rate must be 0–500.';} return; } rate=n; }
+    if(m) m.textContent='Saving rate…'; t.disabled=true;
+    const ok=await saveAdminRate(uid,email,rate); t.disabled=false;
+    if(m) m.textContent=ok?'✓ Rate saved':'Could not save (admin only)';
+    if(ok) renderCalls();   // re-render so the new rate shows
+    return;
+  }
   if(t.dataset.rec!==undefined){ playRecording(t.dataset.rec); return; }
   if(t.dataset.recclose!==undefined){ const b=$('#recPlayer'); if(b) b.innerHTML=''; return; }
   if(t.dataset.recspeed!==undefined){ const au=$('#recAudio'); if(au){ au.playbackRate=parseFloat(t.dataset.recspeed)||1; } document.querySelectorAll('.recspeed').forEach(b=>b.classList.toggle('on',b===t)); return; }
