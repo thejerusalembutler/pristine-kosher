@@ -708,6 +708,14 @@ function svc(b){
   if(b.island){ const q=Number(b.island_count||1)||1; x.push(`${b.island} island${q>1?` ×${q}`:''}`); }
   return `Counters ${b.size||''}${x.length?' + '+x.join(', '):''}`;
 }
+// A customer name that opens their file when clicked. Falls back to plain
+// text when the job has no linked customer_id (nothing to open).
+function custNameLink(j){
+  const nm=esc((j&&j.customer_name)||'');
+  return (j&&j.customer_id)
+    ? `<a data-opencust="${esc(j.customer_id)}" style="cursor:pointer" title="Open ${nm||'customer'}'s file">${nm}</a>`
+    : nm;
+}
 function visibleOpen(){
   return openJobs.filter(j=>showDoneNoWorker||!(j.status==='done'&&!j.assigned_worker_id));
 }
@@ -745,9 +753,7 @@ function renderJobsBoard(){
       : stage==='scheduled'
         ? `<button data-markdone="${esc(j.id)}" title="Mark done and text the customer a review request">Done + review</button><button class="ghost" data-markdone-noreview="${esc(j.id)}" title="Mark done without a review request">Done, no review</button><button class="ghost" data-job-open="${esc(j.id)}">Open</button>`
         : `<button data-job-open="${esc(j.id)}">Review →</button>`;
-    const nameHtml=j.customer_id
-      ? `<a data-opencust="${esc(j.customer_id)}" style="cursor:pointer">${esc(j.customer_name||'')}</a>`
-      : esc(j.customer_name||'');
+    const nameHtml=custNameLink(j);
     return `<div class="jobcard"><div class="jh">${j.job_number?`#${esc(j.job_number)} `:''}${nameHtml}</div>
       <div class="jm">${area?area+' · ':''}${date}</div>${reason}
       <div class="ja">${action}</div></div>`;
@@ -858,7 +864,7 @@ function renderOpen(){
       </div>`
       +(all.length?all.map(j=>`<div class="row" data-job="${esc(j.id)}">
         <div class="when"><small>${esc(dlabel(j.service_date))}${j.time_slot?' · '+esc(tlabel(j.time_slot)):''}</small></div>
-        <div><b>${j.job_number?`#${esc(j.job_number)} `:''}${esc(j.customer_name)}</b><div class="muted" style="font-size:12.5px">${esc(jobArea(j))}${j.assigned_worker_id?' · '+esc(workerName(j.assigned_worker_id)):''}</div></div>
+        <div><b>${j.job_number?`#${esc(j.job_number)} `:''}${custNameLink(j)}</b><div class="muted" style="font-size:12.5px">${esc(jobArea(j))}${j.assigned_worker_id?' · '+esc(workerName(j.assigned_worker_id)):''}</div></div>
         <div>${esc(svc(j))}<div class="muted" style="font-size:12.5px">${j.filed_at?'<span class="pill ok">Filed</span>':'<span class="pill">Open</span>'}</div></div>
         <div style="text-align:right"><b>$${jobTotal(j)}</b><div><a href="#" data-job-open="${esc(j.id)}">Open →</a></div></div></div>`).join('')
         :`<div class="empty">No jobs scheduled in that date range.</div>`);
@@ -894,7 +900,7 @@ function renderOpen(){
         +js.map(j=>{ const b=bucket(j); return `<div class="row" data-job="${esc(j.id)}">
           ${selectMode?`<div style="flex:0 0 auto;display:flex;align-items:center;padding-right:4px"><input type="checkbox" class="jobpick" data-pick="${esc(j.id)}" ${selectedJobs.has(j.id)?'checked':''} style="width:18px;height:18px;cursor:pointer"></div>`:''}
           <div class="when ${b}">${b==='overdue'?'Overdue':b==='today'?'Today':'Upcoming'}<small>${esc(dlabel(j.service_date))}${j.time_slot?' · '+esc(tlabel(j.time_slot)):''}</small></div>
-          <div><b>${j.job_number?`#${esc(j.job_number)} `:''}${esc(j.customer_name)}</b><div class="muted" style="font-size:12.5px">${esc(jobArea(j))}</div></div>
+          <div><b>${j.job_number?`#${esc(j.job_number)} `:''}${custNameLink(j)}</b><div class="muted" style="font-size:12.5px">${esc(jobArea(j))}</div></div>
           <div>${esc(svc(j))}<div class="muted" style="font-size:12.5px">${owedOf(j)>0?`${d0(owedOf(j))} still owed · `:''}<span class="pill ${j.status==='done'?'ok':''}">${esc(j.status==='done'?'Done in Workiz':(j.status||''))}</span></div></div>
           <div><a href="#" data-job-open="${esc(j.id)}">Open →</a>
             <button class="delbtn" data-deljob="${esc(j.id)}" title="Delete this job">Delete</button></div></div>`; }).join('')+`</div>`;
@@ -969,13 +975,13 @@ function renderWorkerDetail(){
 
     <div class="h2">${esc(w.name)}’s jobs on ${esc(dlabel(wDate))}</div><div class="group" id="wDay">`
     +(wData.day.length?wData.day.map(j=>{ const rv=revisions.filter(r=>r.booking_id===j.id);
-      return `<div class="jline" data-wjob="${esc(j.id)}"><div class="t"><b>${j.job_number?`#${esc(j.job_number)} `:''}${esc(j.customer_name)}</b><span class="muted">${esc(tlabel(j.time_slot))}</span>
+      return `<div class="jline" data-wjob="${esc(j.id)}"><div class="t"><b>${j.job_number?`#${esc(j.job_number)} `:''}${custNameLink(j)}</b><span class="muted">${esc(tlabel(j.time_slot))}</span>
         <span class="pill ${j.filed_at?'ok':'warn'}">${j.filed_at?'Filed':'Open'}</span>${j.filed_at?`<b>${usd(j.pay_total)}</b>`:''}
         ${rv.length?`<span class="pill warn">${rv.length} change${rv.length>1?'s':''}</span>`:''}<a href="#" data-job-open="${esc(j.id)}" style="margin-left:auto">Open →</a></div>
         <div class="det">${esc(svc(j))}${j.filed_at?` · paid by: ${esc(PAYN[j.payment_method]||j.payment_method||'—')} · ${esc(payDetail(j))}`:` · ${d0(owedOf(j))} still owed`}</div></div>`; }).join('')
       :`<div class="empty">No jobs assigned on this date.</div>`)+`</div>
     <div class="h2">Recently filed (last 100)</div><div class="group" id="wFiled">`
-    +(wData.filed.length?wData.filed.map(j=>`<div class="jline"><div class="t"><b>${j.job_number?`#${esc(j.job_number)} `:''}${esc(j.customer_name)}</b><span class="muted">${esc(dlabel(j.service_date))}</span><b style="margin-left:auto">${usd(j.pay_total)}</b></div><div class="det">${esc(payDetail(j))}</div></div>`).join(''):`<div class="empty">Nothing filed yet.</div>`)+`</div>
+    +(wData.filed.length?wData.filed.map(j=>`<div class="jline"><div class="t"><b>${j.job_number?`#${esc(j.job_number)} `:''}${custNameLink(j)}</b><span class="muted">${esc(dlabel(j.service_date))}</span><b style="margin-left:auto">${usd(j.pay_total)}</b></div><div class="det">${esc(payDetail(j))}</div></div>`).join(''):`<div class="empty">Nothing filed yet.</div>`)+`</div>
     <div class="h2">Everything ${esc(w.name)} changed on site</div><div class="group" id="wRevs">`
     +(mine.length?mine.map(r=>revRowHtml(r,false)).join(''):`<div class="empty">No changes.</div>`)+`</div>`;
   $('#view').innerHTML=html;
@@ -1060,7 +1066,7 @@ function renderCollect(){
       const how=j.payment_method==='unpaid'?'Worker marked “didn’t pay yet”':`Partly paid (${esc(PAYN[j.payment_method]||j.payment_method||'—')})`;
       return `<div class="collectrow" data-pay-row="${esc(j.id)}">
         <div class="when"><span class="pill" style="background:var(--blue);color:#fff">To collect</span><small style="display:block;color:var(--muted);margin-top:3px">${esc(dlabel(j.service_date))}</small></div>
-        <div><b>${j.job_number?`#${esc(j.job_number)} `:''}${esc(j.customer_name)}</b>
+        <div><b>${j.job_number?`#${esc(j.job_number)} `:''}${custNameLink(j)}</b>
           <div class="muted" style="font-size:12.5px">${esc(jobArea(j))}${w?` · ${esc(w.name)}`:''}</div>
           <div class="muted" style="font-size:12px;margin-top:2px">${how}</div></div>
         <div><span class="owed">${d0(owed)} owed</span>
@@ -1273,7 +1279,7 @@ function renderFiled(){
       const w=workers.find(x=>x.id===j.assigned_worker_id);
       return `<div class="row ${j.fix_request?'':''}" data-job="${esc(j.id)}"${j.fix_request?' style="border-left:3px solid var(--orange)"':''}>
         <div class="when"><small style="color:var(--muted)">Filed ${esc(dlabel((j.filed_at||'').slice(0,10)))}</small><br><small style="color:var(--muted)">Job ${esc(dlabel(j.service_date))}</small></div>
-        <div><b>${j.job_number?`#${esc(j.job_number)} `:''}${esc(j.customer_name)}</b>
+        <div><b>${j.job_number?`#${esc(j.job_number)} `:''}${custNameLink(j)}</b>
           <div class="muted" style="font-size:12.5px">${esc(jobArea(j))}${w?` · ${esc(w.name)}`:''}</div>
           ${j.fix_request?`<div class="muted" style="font-size:12.5px;color:var(--orange);margin-top:3px">⚑ Fix requested: “${esc(j.fix_request)}”</div>`:''}</div>
         <div>${esc(svc(j))}<div class="muted" style="font-size:12.5px">paid by: ${esc(PAYN[j.payment_method]||j.payment_method||'—')}${j.pay_total!=null?` · pay ${usd(j.pay_total)}`:''}</div></div>
@@ -1962,6 +1968,15 @@ async function openCustomer(id){
   if(!id) return;
   currentCustomerId=id; currentCustomerTab='jobs';
   await ensureCustCache();               // so name/phone/etc. are available
+  // The cache is only the first 1,000 customers. If this one isn't in it,
+  // fetch just that customer by id so the page isn't blank.
+  if(custCache && !custCache.find(c=>c.id===id)){
+    try{
+      const r=await fetch(`${SUPABASE_URL}/rest/v1/customers?id=eq.${encodeURIComponent(id)}&select=id,full_name,phone,phone2,email,secondary_email,address,city,state&limit=1`,{headers:H()});
+      const one=r.ok?await r.json().catch(()=>[]):[];
+      if(Array.isArray(one)&&one[0]) custCache.push(one[0]);
+    }catch(_){ /* page will still open, just with fewer details */ }
+  }
   tab='customer';
   document.querySelectorAll('#tabs .tabbtn,#sideNav .navitem').forEach(b=>b.classList.remove('on'));
   renderCustomerPage();
@@ -2199,7 +2214,7 @@ function renderReview(){
     const owed=owedOf(j), w=workers.find(x=>x.id===j.assigned_worker_id);
     return `<div class="collectrow" data-pay-row="${esc(j.id)}">
       <div class="when"><span class="a2tag pay">💰 Collect payment</span><small style="display:block;color:var(--muted);margin-top:4px">${esc(dlabel(j.service_date))}</small></div>
-      <div><b>${j.job_number?`#${esc(j.job_number)} `:''}${esc(j.customer_name)}</b>
+      <div><b>${j.job_number?`#${esc(j.job_number)} `:''}${custNameLink(j)}</b>
         <div class="muted" style="font-size:12.5px">${esc(jobArea(j))}${w?` · ${esc(w.name)}`:''}</div></div>
       <div><span class="owed">${d0(owed)} owed</span>
         <div class="recbox" style="margin-top:6px">
