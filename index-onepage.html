@@ -578,8 +578,8 @@ function isIsrael(){ return (state.market||'').toLowerCase()==='israel'; }
 // Decide the PRICING region from what the customer typed/picked for location.
 // Orlando (vacation villas) and Israel have their own price lists; everything
 // else is standard ('None of these'). Keyword lists are easy to extend.
-const ORLANDO_WORDS=['orlando','encore','reunion','solterra','windsor','championsgate','storey lake','kissimmee','davenport','clermont'];
-const ISRAEL_WORDS=['israel','jerusalem','yerushalayim','tel aviv','bnei brak','beit shemesh','netanya','haifa','ashdod','modiin','modi\u2019in'];
+const ORLANDO_WORDS=['orlando','encore','reunion','solterra','windsor hills','windsor at westside','championsgate','storey lake','kissimmee','davenport','clermont'];
+const ISRAEL_WORDS=['israel','yisrael','yisroel','eretz yisrael','eretz yisroel','jerusalem','yerushalayim','tel aviv','bnei brak','beit shemesh','beitar','modiin','modi\u2019in','netanya','haifa','ashdod','ashkelon','petach tikva','petah tikva','rehovot','rechovot','ramat','givat','tiberias','tzfat','safed','elad','kiryat'];
 function pricingFromLocation(text){
   const t=(text||'').toLowerCase();
   if(!t.trim()) return 'None of these';
@@ -938,7 +938,7 @@ function render(){
     const items=lineItems();
     html = head('Look good?','Here’s your request. A team member confirms your final price and time — nothing is charged now.')
       + `<div class="review">
-          ${(state.market==='Orlando'||state.market==='Israel') ? rrow('Location', state.market, 'market') : ''}
+          ${(state.market==='Orlando'||state.market==='Israel') ? rrow('Pricing', state.market, 'area') : ''}
           ${reviewAreaLine(state)}
           ${items.map(([k,v])=>`<div class="rrow"><span class="k">${k}</span><span class="v">${money(v)}</span></div>`).join('')}
           ${rrow('Day', fmtDate(state.date), 'when')}
