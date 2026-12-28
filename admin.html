@@ -2246,6 +2246,41 @@ async function openCustomer(id){
 function custPhoneDigits(cust){
   return [cust.phone, cust.phone2].map(msgDigits).filter(d=>d && d.length>=10);
 }
+// Pure: resolve a name/phone to an EXISTING customer id. id wins; else match by
+// phone digits against the cache (primary or secondary number); else null.
+function resolveCustomerId(cache, phone, id){
+  if(id) return id;
+  const d=msgDigits(phone);
+  if(!d || d.length<10) return null;
+  const hit=(cache||[]).find(c=>msgDigits(c.phone)===d || msgDigits(c.phone2)===d);
+  return hit ? hit.id : null;
+}
+// Click any name → open that customer. Open by id → match by phone → else
+// create a customer from name+phone and open it. Guards against duplicates
+// (phone match first) and junk (needs a usable name or phone), and against a
+// double-click creating two records (in-flight set keyed by phone digits).
+const _creatingCust=new Set();
+async function openOrCreateCustomer(name, phone, id){
+  const existing=resolveCustomerId(custCache, phone, id);
+  if(existing){ openCustomer(existing); return existing; }
+  const nm=(name||'').trim();
+  const d=msgDigits(phone);
+  if(!nm && !d){ return null; }              // nothing to open or create — do nothing
+  const key=d||('name:'+nm.toLowerCase());
+  if(_creatingCust.has(key)) return null;    // a create for this is already in flight
+  _creatingCust.add(key);
+  try{
+    const rec={ full_name:nm||'(no name)', phone:phone||null, source:'manual', marketing_ok:false };
+    const r=await fetch(`${SUPABASE_URL}/rest/v1/customers`,{method:'POST',headers:H({'Content-Type':'application/json',Prefer:'return=representation'}),body:JSON.stringify(rec)});
+    if(!r.ok){ alert('Could not open this customer — please try again.'); return null; }
+    const arr=await r.json().catch(()=>[]); const created=Array.isArray(arr)?arr[0]:arr;
+    if(!(created&&created.id)){ alert('Could not open this customer — please try again.'); return null; }
+    if(custCache) custCache.unshift({id:created.id,full_name:rec.full_name,phone:phone||'',phone2:'',email:'',city:null,state:null});
+    openCustomer(created.id);
+    return created.id;
+  }catch(_){ alert('Could not open this customer — please try again.'); return null; }
+  finally{ _creatingCust.delete(key); }
+}
 function renderCustomerPage(){
   const id=currentCustomerId;
   const cust=(custCache||[]).find(c=>c.id===id)||{};
