@@ -3148,10 +3148,13 @@ function renderMessages(){
     : `<button class="msgcall-btn" data-savecontact="${esc(sel.key)}" title="Save this number as a customer">＋ Save contact</button>`):'';
   // Prefer the saved customer's name in the header (so Save-contact updates it).
   const headName=(threadCust&&threadCust.full_name)||sel&&sel.name||'';
-  // If this thread is a saved customer, make their name open their full file.
-  const nameHtml=threadCust
-    ? `<a data-opencust="${esc(threadCust.id)}" style="cursor:pointer" title="Open ${esc(headName)}'s file">${esc(headName||sel.phone||sel.key)}</a>`
-    : `${esc(headName||sel.phone||sel.key)}`;
+  // The header name is always clickable: opens the saved customer, or (for an
+  // unsaved texter) finds-or-creates one from the thread's name + phone.
+  const headLabel=esc(headName||sel.phone||sel.key);
+  const headPhone=esc(sel.phone||sel.key||'');
+  const nameHtml = headName
+    ? `<a data-openname="${esc(headName)}" data-openphone="${headPhone}"${threadCust?` data-openid="${esc(threadCust.id)}"`:''} style="cursor:pointer" title="Open ${esc(headName)}'s file">${headLabel}</a>`
+    : headLabel;   // no name yet (only a phone) → plain label; the Save-contact button handles naming
   // Staff-only quick link to this customer's most recent job (opens the editable
   // drawer). Only shown in YOUR admin — the customer never sees it.
   let jobLinkBtn='';
