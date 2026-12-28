@@ -58,7 +58,7 @@ Deno.serve(async (req) => {
     if (iErr) return json({ error: iErr.message }, 400);
 
     // Deliberately no workers insert, and no worker link of any kind.
-    return json({ ok: true, email, invited: true, user_id: invited.user.id });
+    return json({ ok: true, email, invited: true, user_id: invited?.user?.id ?? null });
   } catch (e) {
     return json({ error: String(e) }, 500);
   }

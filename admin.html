@@ -2473,17 +2473,20 @@ async function setApp(id, status){
   const isAdmin=(a.role||'worker')==='admin';
   const msg=$('#appMsg'); if(msg){ msg.textContent=status==='approved'?'Approving…':'Declining…'; msg.style.color='var(--muted)'; }
   try{
+    // ADMIN approval: invite FIRST; only mark approved if the invite succeeds, so a
+    // failed invite leaves the row pending and the owner can just click Approve again.
+    if(status==='approved' && isAdmin){
+      if(!a.email){ if(msg){ msg.textContent='This applicant has no email, so an admin login can’t be created.'; msg.style.color='var(--red)'; } return; }
+      const r=await fetch(`${SUPABASE_URL}/functions/v1/create-admin-login`,{method:'POST',headers:H({'Content-Type':'application/json'}),body:JSON.stringify({email:a.email,name:a.full_name})}).then(x=>x.json()).catch(()=>({error:'network'}));
+      if(!r||r.error){ if(msg){ msg.textContent='Could not invite the admin login ('+((r&&r.error)||'unknown')+'). Nothing was approved — try Approve again.'; msg.style.color='var(--red)'; } return; }
+      const up=await fetch(`${SUPABASE_URL}/rest/v1/applications?id=eq.${id}`,{method:'PATCH',headers:H({'Content-Type':'application/json',Prefer:'return=minimal'}),body:JSON.stringify({status})});
+      if(!up.ok) throw new Error('invited, but saving status failed ('+up.status+')');
+      a.status=status; await loadAll(); closeDrawer(); render(); return;
+    }
     const up=await fetch(`${SUPABASE_URL}/rest/v1/applications?id=eq.${id}`,{method:'PATCH',headers:H({'Content-Type':'application/json',Prefer:'return=minimal'}),body:JSON.stringify({status})});
     if(!up.ok) throw new Error('status '+up.status);
     a.status=status;
-    if(status==='approved' && isAdmin){
-      // ADMIN path: create a STAFF login with NO worker row (is_worker() stays false → admin panel).
-      if(a.email){
-        const r=await fetch(`${SUPABASE_URL}/functions/v1/create-admin-login`,{method:'POST',headers:H({'Content-Type':'application/json'}),body:JSON.stringify({email:a.email,name:a.full_name})}).then(x=>x.json()).catch(()=>({error:'network'}));
-        if(r&&r.error){ if(msg){ msg.textContent='Approved, but inviting the admin login failed: '+r.error; msg.style.color='var(--orange)'; } }
-      }
-      await loadAll();
-    } else if(status==='approved'){
+    if(status==='approved'){
       // WORKER path (unchanged): create a worker + worker login.
       const worker={name:a.full_name,phone:a.phone,email:a.email,home_base:a.address||a.market,hourly_rate:30,has_car:a.has_car,status:'active',application_id:a.id};
       const res=await fetch(`${SUPABASE_URL}/rest/v1/workers`,{method:'POST',headers:H({'Content-Type':'application/json',Prefer:'return=representation'}),body:JSON.stringify(worker)});

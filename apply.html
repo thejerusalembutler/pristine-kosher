@@ -636,6 +636,12 @@ $('#app').addEventListener('submit',e=>{
     if(inp.type==='email' && inp.value && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(inp.value)) bad=true;
     if(bad){ f.classList.add('invalid'); ok=false; firstBad=firstBad||f; }
   });
+  // admin crunch hours must be a sane number (1–24) when the admin section is shown
+  if(admin){
+    const ch=$('#crunchHours'), chField=$('#crunchHoursField');
+    const n=Number(ch.value);
+    if(ch.value.trim()!=='' && !(n>=1 && n<=24)){ chField.classList.add('invalid'); ok=false; firstBad=firstBad||chField; }
+  }
   // required radios — only when their section is visible for this role
   if(!admin){
     if(!document.querySelector('input[name="car"]:checked')){ $('#carErr').style.display='block'; ok=false; firstBad=firstBad||$('#carErr'); }
