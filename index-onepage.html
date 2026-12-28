@@ -501,6 +501,7 @@ function buildBookingRecord(){
     city: state.city || null,
     state: state.state_code || null,
     market: state.market,
+    service_area: state.area || null,   // chosen service area (drives dispatch/best-times); separate from pricing market
     base: state.base,
     size: state.size==='medium' ? 'standard' : state.size,   // the back end (worker page, Workiz) calls the middle size "standard"
     sink_count: state.sinkCount,
@@ -932,6 +933,7 @@ function render(){
     html = head('Look good?','Here’s your request. A team member confirms your final price and time — nothing is charged now.')
       + `<div class="review">
           ${(state.market==='Orlando'||state.market==='Israel') ? rrow('Location', state.market, 'market') : ''}
+          ${reviewAreaLine(state)}
           ${items.map(([k,v])=>`<div class="rrow"><span class="k">${k}</span><span class="v">${money(v)}</span></div>`).join('')}
           ${rrow('Day', fmtDate(state.date), 'when')}
           ${isFlat()
@@ -1262,6 +1264,12 @@ function partOf(m){ if(m<12*60) return 'Morning'; if(m<17*60) return 'Afternoon'
 // Blank area → market:'' → server applies no capacity gate (general times).
 function bestTimesBody(state){
   return { date: state.date, market: state.area||'', lat: state.lat, lng: state.lng };
+}
+// Review-summary line for the chosen service area (links back to the area step).
+// Returns '' when no area was picked, so the review stays clean.
+function reviewAreaLine(state){
+  if(!state.area) return '';
+  return rrow('Area', state.area, 'area');
 }
 async function fetchBestTimes(){
   const wrap = document.querySelector('#bestWrap');
