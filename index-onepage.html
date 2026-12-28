@@ -593,6 +593,7 @@ function resortValue(){ return state.resort==='Other' ? (state.resortOther||'Oth
 /* ---------------- State ---------------- */
 const blank = ()=>({
   market:'None of these',   // default = standard pricing; customer can switch to Orlando/Israel
+  area:'',                  // chosen service area NAME (drives best-times only; separate from pricing market)
   base:null,              // 'counters' | 'sinks'
   size:null,              // small/medium/large  (counters)
   sinkCount:null,         // 1/2/3               (sinks)
@@ -661,6 +662,7 @@ function buildSteps(){
     s.push({id:'market',label:'Location'});
     s.push({id:'service',label:'Your kitchen'});
     s.push({id:'flex',label:'Timing'});
+    s.push({id:'area',label:'Your area'});   // service area → drives the best-times below
     s.push({id:'time',label:'Pick a time'});
   } else {
     // Off-season (May 1 – end of Feb): flat pricing by size only — no location,
