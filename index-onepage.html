@@ -1257,6 +1257,12 @@ function partOf(m){ if(m<12*60) return 'Morning'; if(m<17*60) return 'Afternoon'
 
 /* Fetch AI-recommended times from the server function and render them as buttons.
    Keeps worker data private — only ranked slots come back. */
+// The body posted to best-times. The server matches `market` against the service
+// AREA name, so we send state.area (NOT state.market, which is the pricing region).
+// Blank area → market:'' → server applies no capacity gate (general times).
+function bestTimesBody(state){
+  return { date: state.date, market: state.area||'', lat: state.lat, lng: state.lng };
+}
 async function fetchBestTimes(){
   const wrap = document.querySelector('#bestWrap');
   if(!wrap) return;
@@ -1264,7 +1270,7 @@ async function fetchBestTimes(){
     const res = await fetch(`${SUPABASE_URL}/functions/v1/best-times`, {
       method:'POST',
       headers:{ apikey:SUPABASE_KEY, Authorization:`Bearer ${SUPABASE_KEY}`, 'Content-Type':'application/json' },
-      body: JSON.stringify({ date: state.date, market: state.market, lat: state.lat, lng: state.lng })
+      body: JSON.stringify(bestTimesBody(state))
     });
     const data = await res.json();
     const recs = (data.recommended||[]);
