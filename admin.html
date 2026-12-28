@@ -2432,10 +2432,46 @@ function renderToday(){
 // arrive in Tasks 4–5; these are safe stubs until then.
 function openJob(id){ openJobDrawer(id); }
 let curAppId=null;
+// Turn the saved availability object into a compact month-grouped list of the
+// exact days the applicant picked. Full days show as plain numbers; part days
+// show their hours, e.g. "15 (part 9:00–1:00pm)". Returns '' when nothing picked.
+function availByMonth(availability){
+  if(!availability || typeof availability!=='object') return '';
+  // Keep only picked days (state 'full' or 'part'), sorted by date.
+  const days=Object.keys(availability)
+    .filter(k=>availability[k] && (availability[k].state==='full'||availability[k].state==='part'))
+    .sort();
+  if(!days.length) return '';
+  const h12=t=>{ // "13:00" -> "1:00pm"
+    if(!t) return '';
+    const [H,M]=String(t).split(':').map(Number);
+    const ap=H>=12?'pm':'am'; let h=H%12; if(h===0)h=12;
+    return `${h}:${String(M).padStart(2,'0')}${ap}`;
+  };
+  const months={}; const order=[];
+  days.forEach(k=>{
+    const d=new Date(k+'T00:00');
+    const mk=d.toLocaleDateString(undefined,{month:'short',year:'numeric'});
+    if(!months[mk]){ months[mk]=[]; order.push(mk); }
+    const info=availability[k];
+    months[mk].push(info.state==='part'
+      ? `${d.getDate()} <span style="color:var(--orange)">(part ${esc(h12(info.start))}–${esc(h12(info.end))})</span>`
+      : `${d.getDate()}`);
+  });
+  const rows=order.map(mk=>
+    `<div style="padding:7px 0;border-bottom:1px solid var(--line);font-size:13.5px">
+       <span class="muted" style="display:inline-block;min-width:62px">${esc(mk)}</span>
+       <span>${months[mk].join(' · ')}</span>
+     </div>`).join('');
+  return `<div style="margin:2px 0 4px">${rows}</div>`;
+}
 function openApp(id){
   const a=(applications||[]).find(x=>x.id===id); if(!a){ alert('Application not found.'); return; }
   curAppId=id;
   const avail=[a.full_days?`${a.full_days} full days`:'',a.part_days?`${a.part_days} part days`:'',a.est_hours?`~${a.est_hours} hrs`:''].filter(Boolean).join(' · ')||'—';
+  // The exact days the applicant picked, grouped by month. The calendar saves
+  // availability as { "2027-04-07": {state:'full'|'part', start, end}, ... }.
+  const availDaysHtml=availByMonth(a.availability);
   const resolved=(a.status||'pending')!=='pending';
   const isAdmin=(a.role||'worker')==='admin';   // role defaults to worker for legacy rows
   const rowk=(k,v)=>`<div class="drow" style="display:flex;justify-content:space-between;padding:9px 0;border-bottom:1px solid var(--line);font-size:14px"><span class="muted">${k}</span><span style="font-weight:600;text-align:right">${esc(v)}</span></div>`;
@@ -2454,6 +2490,7 @@ function openApp(id){
       `:`
       <div class="dsec">Availability</div>
       ${rowk('When', avail)}
+      ${availDaysHtml}
       <div class="dsec">Details</div>
       ${rowk('Phone', a.phone||'—')}${rowk('Email', a.email||'—')}${rowk('Address', a.address||'—')}
       ${a.in_israel?rowk('In Israel', 'Yes'):''}${a.in_israel?rowk('Israeli contact', a.israeli_phone||'—'):''}
