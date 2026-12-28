@@ -178,6 +178,17 @@
     <p>Pristine Kosher is one of the largest kosher kitchen kashering companies in North America. During the three weeks leading up to Pesach, our teams help families prepare their kitchens. This is a fast-paced, physically active role that requires professionalism, punctuality, and excellent customer service. You’ll be working inside customers’ homes and are expected to represent Pristine Kosher professionally at all times.</p>
   </div>
 
+  <!-- 0 Role -->
+  <div class="section">
+    <div class="snum"><span class="num">0</span><span class="k">Role</span></div>
+    <h2>What are you applying for?</h2>
+    <div class="radioset" data-radio="applyRole" data-req>
+      <label class="radio"><input type="radio" name="applyRole" value="worker" checked><span>Field worker</span></label>
+      <label class="radio"><input type="radio" name="applyRole" value="admin"><span>Secretary / Admin</span></label>
+    </div>
+    <div class="err" id="applyRoleErr" style="color:var(--orange);font-size:12px;margin-top:5px;display:none">Please pick one.</div>
+  </div>
+
   <!-- 1 Personal -->
   <div class="section">
     <div class="snum"><span class="num">1</span><span class="k">Personal information</span></div>
@@ -187,7 +198,8 @@
       <div class="field" data-req><label>Phone number <span class="req">*</span></label><input id="phone" type="tel" placeholder="(555) 123-4567"><div class="err">Please enter a phone number.</div></div>
       <div class="field" data-req><label>Email <span class="req">*</span></label><input id="email" type="email" placeholder="you@email.com"><div class="err">Please enter a valid email.</div></div>
     </div>
-    <div class="field" data-req><label>Home address <span class="req">*</span></label><input id="address" autocomplete="off"><div class="err">Please enter your address.</div></div>
+    <div class="field" data-req id="addressField"><label>Home address <span class="req">*</span></label><input id="address" autocomplete="off"><div class="err">Please enter your address.</div></div>
+    <div class="worker-only">
     <label style="font-size:13px;font-weight:600;display:block;margin:6px 0 8px">Are you currently in Israel? <span class="req">*</span></label>
     <div class="radioset" data-radio="inIsrael" data-req>
       <label class="radio"><input type="radio" name="inIsrael" value="yes"><span>Yes</span></label>
@@ -195,10 +207,20 @@
     </div>
     <div class="err" id="inIsraelErr" style="color:var(--orange);font-size:12px;margin-top:5px;display:none">Please answer this question.</div>
     <div class="field" id="ilPhoneWrap" data-req style="display:none;margin-top:12px"><label>Israeli phone / WhatsApp number <span class="req">*</span></label><input id="ilPhone" type="tel" placeholder="+972 5X XXX XXXX"><div class="err">Please enter your Israeli contact number.</div></div>
+    </div>
+  </div>
+
+  <!-- Admin-only: experience + crunch commitment -->
+  <div class="section admin-only" style="display:none">
+    <div class="snum"><span class="num">2</span><span class="k">Admin role — the busy season</span></div>
+    <h2>Pesach crunch commitment</h2>
+    <p class="lead warn" id="crunchMsg">Our office gets very busy in roughly the two weeks before Pesach — that's when we truly need you. You're welcome to start earlier, but the crunch is what matters most. There is <b>no work on Erev Pesach</b> (the day before Pesach).</p>
+    <div class="field"><label>Relevant experience (optional)</label><textarea id="experience" rows="3" style="width:100%;box-sizing:border-box;font-family:inherit;padding:10px;border:1.5px solid var(--line);border-radius:10px" placeholder="Office, scheduling, phones, customer service…"></textarea></div>
+    <div class="field" data-req id="crunchHoursField" style="margin-top:12px"><label>Hours per day you can commit during the crunch <span class="req">*</span></label><input id="crunchHours" type="number" min="1" max="24" placeholder="e.g. 6"><div class="err">Please enter how many hours per day you can commit.</div></div>
   </div>
 
   <!-- 2 Work area -->
-  <div class="section">
+  <div class="section worker-only">
     <div class="snum"><span class="num">2</span><span class="k">Work area</span></div>
     <h2>Which area would you like to work in?</h2>
     <div class="field" data-req>
@@ -211,7 +233,7 @@
   </div>
 
   <!-- 3 Transportation -->
-  <div class="section">
+  <div class="section worker-only">
     <div class="snum"><span class="num">3</span><span class="k">Transportation</span></div>
     <h2>Getting to jobs</h2>
     <p class="lead warn">Reliable transportation is required. Pristine Kosher does NOT provide transportation.</p>
@@ -225,7 +247,7 @@
   </div>
 
   <!-- 4 Communication -->
-  <div class="section">
+  <div class="section worker-only">
     <div class="snum"><span class="num">4</span><span class="k">Communication</span></div>
     <h2>How should we reach you?</h2>
     <div class="radioset" data-radio="comm" data-req>
@@ -242,7 +264,7 @@
   </div>
 
   <!-- 5 Background -->
-  <div class="section">
+  <div class="section worker-only">
     <div class="snum"><span class="num">5</span><span class="k">Background</span></div>
     <h2>A little history</h2>
     <div class="field"><label>Which yeshiva do you attend?</label><input id="yeshiva"></div>
@@ -255,7 +277,7 @@
   </div>
 
   <!-- 6 Availability -->
-  <div class="section">
+  <div class="section worker-only">
     <div class="snum"><span class="num">6</span><span class="k">Availability — most important</span></div>
     <h2>When can you work?</h2>
     <div class="calnote">🗓️ <span>Tap each day to set your availability for the three weeks before Pesach 2027. Tap again to cycle: <b>Unavailable → Full day → Part day</b>.</span></div>
@@ -276,7 +298,7 @@
   </div>
 
   <!-- 7 Photo -->
-  <div class="section">
+  <div class="section worker-only">
     <div class="snum"><span class="num">7</span><span class="k">Photo</span></div>
     <h2>Upload a recent photo</h2>
     <p class="lead">Please upload one recent full-body photo of yourself. Accepted: JPG, PNG, HEIC.</p>
@@ -286,7 +308,7 @@
   </div>
 
   <!-- 8 Tax -->
-  <div class="section">
+  <div class="section worker-only">
     <div class="snum"><span class="num">8</span><span class="k">Tax forms</span></div>
     <h2>W-9 required</h2>
     <p class="lead">All workers must complete an IRS Form W-9 before beginning work. This lets Pristine Kosher issue a 1099 tax form at year-end.</p>
@@ -294,7 +316,7 @@
   </div>
 
   <!-- 10 Time tracking -->
-  <div class="section">
+  <div class="section worker-only">
     <div class="snum"><span class="num">9</span><span class="k">Daily time tracking</span></div>
     <h2>Logging your hours</h2>
     <p class="lead">Every worker submits their hours daily. Each day’s log includes: start time, end time, kitchen work hours, driving hours, gas expenses, toll expenses, and optional notes.</p>
@@ -302,7 +324,7 @@
   </div>
 
   <!-- 11 Expectations -->
-  <div class="section">
+  <div class="section worker-only">
     <div class="snum"><span class="num">10</span><span class="k">Worker expectations</span></div>
     <h2>Please acknowledge</h2>
     <div id="expectations"></div>
@@ -402,6 +424,9 @@ document.addEventListener('DOMContentLoaded', attachAddressAutocomplete);
 async function saveApplication(profile){
   const record = {
     status: 'pending',
+    role: profile.role || 'worker',
+    experience: profile.experience || null,
+    crunch_hours_per_day: profile.crunchHours ? Number(profile.crunchHours) : null,
     full_name: profile.personal.fullName,
     phone: profile.personal.phone,
     email: profile.personal.email,
@@ -578,35 +603,54 @@ function updateTotals(){
 buildCal();
 
 /* ---------------- Validation + submit ---------------- */
-function clearErr(){ document.querySelectorAll('.field.invalid').forEach(f=>f.classList.remove('invalid')); $('#carErr').style.display='none'; $('#commErr').style.display='none'; $('#inIsraelErr').style.display='none'; $('#smartphoneErr').style.display='none'; }
+function clearErr(){ document.querySelectorAll('.field.invalid').forEach(f=>f.classList.remove('invalid')); $('#carErr').style.display='none'; $('#commErr').style.display='none'; $('#inIsraelErr').style.display='none'; $('#smartphoneErr').style.display='none'; const ar=$('#applyRoleErr'); if(ar) ar.style.display='none'; }
 // Show/require the Israeli-number field only when "in Israel" is Yes.
 function syncIsrael(){
   const inIsrael=(document.querySelector('input[name="inIsrael"]:checked')||{}).value==='yes';
   $('#ilPhoneWrap').style.display=inIsrael?'':'none';
 }
 document.querySelectorAll('input[name="inIsrael"]').forEach(r=>r.addEventListener('change',syncIsrael));
+// Show the worker or admin question set based on the role choice.
+function applyRole(){ return (document.querySelector('input[name="applyRole"]:checked')||{}).value||'worker'; }
+function syncRole(){
+  const admin=applyRole()==='admin';
+  document.querySelectorAll('.worker-only').forEach(el=>el.style.display=admin?'none':'');
+  document.querySelectorAll('.admin-only').forEach(el=>el.style.display=admin?'':'none');
+  if(!admin) syncIsrael();   // keep the Israeli-phone sub-field correct when back on worker
+}
+document.querySelectorAll('input[name="applyRole"]').forEach(r=>r.addEventListener('change',syncRole));
+syncRole();   // set initial state (worker by default)
+// True when an element sits inside a hidden section (so its "required" doesn't apply).
+const isHidden=el=>!el||el.offsetParent===null;
 $('#app').addEventListener('submit',e=>{
   e.preventDefault(); clearErr();
   let ok=true, firstBad=null;
+  const admin=applyRole()==='admin';
 
-  // required text/select fields (skip any that are hidden, e.g. Israeli phone when not in Israel)
+  // required text/select fields (skip any that are hidden, e.g. Israeli phone when not in Israel,
+  // or any worker/admin-only field that's hidden for the chosen role)
   document.querySelectorAll('.field[data-req]').forEach(f=>{
     if(f.offsetParent===null) return;   // hidden field: not required right now
-    const inp=f.querySelector('input,select');
+    const inp=f.querySelector('input,select,textarea');
     let bad=!inp.value.trim();
     if(inp.type==='email' && inp.value && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(inp.value)) bad=true;
     if(bad){ f.classList.add('invalid'); ok=false; firstBad=firstBad||f; }
   });
-  // required radios
-  if(!document.querySelector('input[name="car"]:checked')){ $('#carErr').style.display='block'; ok=false; firstBad=firstBad||$('#carErr'); }
-  if(!document.querySelector('input[name="comm"]:checked')){ $('#commErr').style.display='block'; ok=false; firstBad=firstBad||$('#commErr'); }
-  if(!document.querySelector('input[name="inIsrael"]:checked')){ $('#inIsraelErr').style.display='block'; ok=false; firstBad=firstBad||$('#inIsraelErr'); }
-  if(!document.querySelector('input[name="smartphone"]:checked')){ $('#smartphoneErr').style.display='block'; ok=false; firstBad=firstBad||$('#smartphoneErr'); }
+  // required radios — only when their section is visible for this role
+  if(!admin){
+    if(!document.querySelector('input[name="car"]:checked')){ $('#carErr').style.display='block'; ok=false; firstBad=firstBad||$('#carErr'); }
+    if(!document.querySelector('input[name="comm"]:checked')){ $('#commErr').style.display='block'; ok=false; firstBad=firstBad||$('#commErr'); }
+    if(!document.querySelector('input[name="inIsrael"]:checked')){ $('#inIsraelErr').style.display='block'; ok=false; firstBad=firstBad||$('#inIsraelErr'); }
+    if(!document.querySelector('input[name="smartphone"]:checked')){ $('#smartphoneErr').style.display='block'; ok=false; firstBad=firstBad||$('#smartphoneErr'); }
+  }
 
-  // required acknowledgments (all data-ack checkboxes must be checked)
+  // required acknowledgments — skip any ack inside a hidden (worker-only) section
   let missingAck=false;
-  document.querySelectorAll('.check[data-ack] input[type="checkbox"]').forEach(c=>{ if(!c.checked){ c.closest('.check').style.borderColor='var(--orange)'; missingAck=true; } else c.closest('.check').style.borderColor=''; });
-  if(missingAck){ ok=false; firstBad=firstBad||document.querySelector('.check[data-ack] input:not(:checked)').closest('.check'); }
+  document.querySelectorAll('.check[data-ack] input[type="checkbox"]').forEach(c=>{
+    if(isHidden(c)) { c.closest('.check').style.borderColor=''; return; }
+    if(!c.checked){ c.closest('.check').style.borderColor='var(--orange)'; missingAck=true; } else c.closest('.check').style.borderColor='';
+  });
+  if(missingAck){ ok=false; const firstMiss=[...document.querySelectorAll('.check[data-ack] input:not(:checked)')].find(c=>!isHidden(c)); firstBad=firstBad||(firstMiss&&firstMiss.closest('.check')); }
 
   if(!ok){ firstBad&&firstBad.scrollIntoView({behavior:'smooth',block:'center'}); return; }
 
@@ -614,6 +658,9 @@ $('#app').addEventListener('submit',e=>{
   const profile = {
     status:'Pending',
     submittedAt:new Date().toISOString(),
+    role: admin?'admin':'worker',
+    experience: admin ? $('#experience').value.trim() : '',
+    crunchHours: admin ? ($('#crunchHours').value.trim()||null) : null,
     personal:{ fullName:$('#fullName').value.trim(), phone:$('#phone').value.trim(), email:$('#email').value.trim(), address:$('#address').value.trim() },
     inIsrael:(document.querySelector('input[name="inIsrael"]:checked')||{}).value||'no',
     israeliPhone:(document.querySelector('input[name="inIsrael"]:checked')||{}).value==='yes' ? $('#ilPhone').value.trim() : '',
@@ -636,7 +683,9 @@ $('#app').addEventListener('submit',e=>{
 
   $('#app').style.display='none';
   $('#successWrap').style.display='block';
-  $('#successMsg').textContent = `Thank you, ${profile.personal.fullName.split(' ')[0]||'there'}. We’ve got your application for ${profile.market} and will review your availability (${profile.availabilitySummary.estHours} estimated hours) for the busiest days before Pesach.`;
+  $('#successMsg').textContent = admin
+    ? `Thank you, ${profile.personal.fullName.split(' ')[0]||'there'}. We’ve got your office/admin application and will be in touch about the busy stretch before Pesach.`
+    : `Thank you, ${profile.personal.fullName.split(' ')[0]||'there'}. We’ve got your application for ${profile.market} and will review your availability (${profile.availabilitySummary.estHours} estimated hours) for the busiest days before Pesach.`;
   $('#dump').textContent = JSON.stringify(profile,null,2);
   window.scrollTo({top:0,behavior:'smooth'});
 });
