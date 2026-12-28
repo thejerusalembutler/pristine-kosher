@@ -587,6 +587,16 @@ function pricingFromLocation(text){
   if(ISRAEL_WORDS.some(w=>t.includes(w))) return 'Israel';
   return 'None of these';
 }
+// One Location pick sets BOTH the service area (for best-times) and the pricing
+// region (Orlando/Israel/standard). If the pricing region changed, clear a now-
+// stale kitchen size (Orlando's sizes differ), same as the old market step did.
+function applyLocationPick(state, pickedName, typedText){
+  const area=(pickedName||typedText||'').trim();
+  state.area=area;
+  const newMarket=pricingFromLocation((pickedName||'')+' '+(typedText||''));
+  if(state.market!==newMarket){ state.market=newMarket; state.size=null; }
+  state.time=null;   // location affects best-times → drop any stale time pick
+}
 /* ---- Season: Pesach per-item pricing runs Mar 1 – Apr 30. Everything else
    (May 1 through end of Feb) uses the flat FLAT_PRICE by size. The chosen
    KASHERING date decides it — not today's date. No date yet → off-season. ---- */
@@ -692,14 +702,8 @@ function buildSteps(){
 let STEPS = buildSteps();
 
 /* ---------------- Content data ---------------- */
-// Location is now a PRICING question only — Workiz sorts the real location from the
-// address automatically. We only ask about the two places with their own price list.
-// value, label, icon
-const MARKETS = [
-  { v:'None of these', label:'Everywhere else', icon:'🏠' },   // value kept as 'None of these' (stored/compared in code + existing bookings); only the label changed
-  { v:'Orlando',       label:'Orlando (vacation villa)', icon:'🌴' },
-  { v:'Israel',        label:'Israel', icon:'✈️' },
-];
+// state.market (the PRICING region: 'None of these' | 'Orlando' | 'Israel') is now
+// derived from the Location page via pricingFromLocation(), not a separate question.
 
 /* ---------------- Service areas (drive best-times only) ----------------
    These come live from the public service-areas function so the picker always
@@ -818,16 +822,7 @@ function render(){
   const s = STEPS[step];
   let html='';
 
-  if(s.id==='market'){
-    html = head('Is your kitchen in one of these places?','Most kitchens get our standard pricing — just choose “Everywhere else.” We only ask because Orlando vacation villas and Israel have their own price list.')
-      + whyStrip()
-      + testimonial()
-      + `<div class="opts" style="margin-top:20px">` + MARKETS.map(m=>
-        `<button class="opt ${state.market===m.v?'sel':''}" data-v="${m.v}">
-          <div class="oicon">${m.icon}</div><div class="otxt"><b>${m.label}</b></div><span class="check">✓</span></button>`).join('') + `</div>`;
-  }
-
-  else if(s.id==='service'){
+  if(s.id==='service'){
     html = head('Let’s price your kitchen in a minute','')
       + `<div class="reassure" style="margin:0 0 20px">💬 <span><b>Don’t have every detail? No problem.</b> Give us your best guess — nothing is locked in. Our team double-checks everything on arrival, and we can always adjust before the work begins.</span></div>`
       + serviceBlocks()
@@ -1389,10 +1384,9 @@ function bindStep(){
     }
     slot.querySelectorAll('.opt[data-market]').forEach(btn=>{
       btn.addEventListener('click',()=>{
-        state.area = btn.dataset.market;            // NOTE: writes state.area, NOT state.market (pricing)
-        state.time = null;                          // area changed → stale best-time no longer valid
+        applyLocationPick(state, btn.dataset.market, '');   // sets area + pricing (+clears stale size/time)
         slot.querySelectorAll('.opt[data-market],.opt[data-market-other]').forEach(o=>o.classList.remove('sel'));
-        btn.classList.add('sel'); paintNav();
+        btn.classList.add('sel'); paintNav(); paintEstimate();
         setTimeout(()=>{ if(!done) go(1); }, 240);
       });
     });
@@ -1400,10 +1394,11 @@ function bindStep(){
     if(otherBtn){
       otherBtn.addEventListener('click',()=>{
         const typed = (areaQuery||'').trim();
-        state.area = typed || 'Other / not sure';   // keep what they typed, else a generic label
-        state.time = null;
+        // "Other": still detect Orlando/Israel from what they typed; area = typed text or a generic label.
+        applyLocationPick(state, '', typed);
+        if(!state.area) state.area = 'Other / not sure';
         slot.querySelectorAll('.opt[data-market],.opt[data-market-other]').forEach(o=>o.classList.remove('sel'));
-        otherBtn.classList.add('sel'); paintNav();
+        otherBtn.classList.add('sel'); paintNav(); paintEstimate();
         setTimeout(()=>{ if(!done) go(1); }, 240);
       });
     }
@@ -1415,14 +1410,11 @@ function bindStep(){
     btn.addEventListener('click',()=>{
       const v = btn.dataset.v;
       if(s.id==='flex' && state.flex!==v) state.time=null; // clear stale time when firmness changes
-      // changing market can change which kitchen sizes exist (Orlando differs) —
-      // clear a now-invalid size so the customer re-picks.
-      if(s.id==='market' && state.market!==v) state.size=null;
       state[s.id] = v;
       slot.querySelectorAll('.opt[data-v]').forEach(o=>o.classList.remove('sel'));
       btn.classList.add('sel');
       paintNav(); paintEstimate();
-      if(['market','flex'].includes(s.id)){
+      if(s.id==='flex'){
         setTimeout(()=>{ if(!done) go(1); }, 240);
       }
     });
@@ -1571,7 +1563,7 @@ function jumpTo(id){ const i=STEPS.findIndex(x=>x.id===id); if(i>-1){ step=i; re
 
 function stepValid(){
   const s=STEPS[step].id;
-  if(s==='market') return !!state.market;
+  if(s==='area') return !!state.area;   // must pick a location (area name or "Other")
   // one-page service step.
   if(s==='service'){
     if(isFlat()) return !!state.size;   // off-season: just a size
