@@ -2437,12 +2437,21 @@ function openApp(id){
   curAppId=id;
   const avail=[a.full_days?`${a.full_days} full days`:'',a.part_days?`${a.part_days} part days`:'',a.est_hours?`~${a.est_hours} hrs`:''].filter(Boolean).join(' · ')||'—';
   const resolved=(a.status||'pending')!=='pending';
+  const isAdmin=(a.role||'worker')==='admin';   // role defaults to worker for legacy rows
   const rowk=(k,v)=>`<div class="drow" style="display:flex;justify-content:space-between;padding:9px 0;border-bottom:1px solid var(--line);font-size:14px"><span class="muted">${k}</span><span style="font-weight:600;text-align:right">${esc(v)}</span></div>`;
   $('#drawer').innerHTML=`
     <div class="dhead"><div class="ravatar">${esc(cap((a.full_name||'?').trim()[0]||'?'))}</div>
-      <div><h2>${esc(a.full_name||'Applicant')}</h2><div class="sub">Applying${a.market?' · '+esc(a.market):''}</div></div>
+      <div><h2>${esc(a.full_name||'Applicant')}</h2><div class="sub">Applying as ${isAdmin?'Admin':'Worker'}${(!isAdmin&&a.market)?' · '+esc(a.market):''}</div></div>
       <button class="x" onclick="closeDrawer()">✕</button></div>
     <div class="dbody">
+      ${isAdmin?`
+      <div class="dsec">Admin application</div>
+      ${rowk('Applying as', 'Secretary / Admin')}
+      ${rowk('Crunch commitment', a.crunch_hours_per_day!=null?`${a.crunch_hours_per_day} hrs/day`:'—')}
+      ${a.experience?rowk('Experience', a.experience):''}
+      <div class="dsec">Details</div>
+      ${rowk('Phone', a.phone||'—')}${rowk('Email', a.email||'—')}${rowk('Address', a.address||'—')}
+      `:`
       <div class="dsec">Availability</div>
       ${rowk('When', avail)}
       <div class="dsec">Details</div>
@@ -2450,20 +2459,32 @@ function openApp(id){
       ${a.in_israel?rowk('In Israel', 'Yes'):''}${a.in_israel?rowk('Israeli contact', a.israeli_phone||'—'):''}
       ${a.has_smartphone!=null?rowk('Smartphone at work', a.has_smartphone?'Yes':'No'):''}
       ${rowk('Has car', a.has_car?'Yes':'No')}${a.is_returning?rowk('Returning', 'Yes'+(a.prior_years?` (${a.prior_years})`:'')):''}${a.yeshiva?rowk('Yeshiva', a.yeshiva):''}
+      `}
       <div class="dmsg" id="appMsg" style="margin-top:12px"></div>
-      ${resolved?`<div style="margin-top:12px;font-weight:700;color:${a.status==='approved'?'var(--green)':'var(--red)'}">${a.status==='approved'?'✓ Approved — added as a worker':'Declined'}</div>`
-        :`<div style="display:flex;gap:10px;margin-top:14px"><button class="dbtn danger" id="appDecline">Decline</button><button class="dbtn" id="appApprove">Approve worker</button></div>`}
+      ${resolved?`<div style="margin-top:12px;font-weight:700;color:${a.status==='approved'?'var(--green)':'var(--red)'}">${a.status==='approved'?(isAdmin?'✓ Approved — admin login invited':'✓ Approved — added as a worker'):'Declined'}</div>`
+        :`<div style="display:flex;gap:10px;margin-top:14px"><button class="dbtn danger" id="appDecline">Decline</button><button class="dbtn" id="appApprove">${isAdmin?'Approve admin':'Approve worker'}</button></div>`}
     </div>`;
   openDrawer();
 }
 async function setApp(id, status){
   const a=(applications||[]).find(x=>x.id===id); if(!a) return;
+  // Re-approval guard: don't create a second worker/login if it's already approved.
+  if(status==='approved' && (a.status||'pending')==='approved'){ closeDrawer(); return; }
+  const isAdmin=(a.role||'worker')==='admin';
   const msg=$('#appMsg'); if(msg){ msg.textContent=status==='approved'?'Approving…':'Declining…'; msg.style.color='var(--muted)'; }
   try{
     const up=await fetch(`${SUPABASE_URL}/rest/v1/applications?id=eq.${id}`,{method:'PATCH',headers:H({'Content-Type':'application/json',Prefer:'return=minimal'}),body:JSON.stringify({status})});
     if(!up.ok) throw new Error('status '+up.status);
     a.status=status;
-    if(status==='approved'){
+    if(status==='approved' && isAdmin){
+      // ADMIN path: create a STAFF login with NO worker row (is_worker() stays false → admin panel).
+      if(a.email){
+        const r=await fetch(`${SUPABASE_URL}/functions/v1/create-admin-login`,{method:'POST',headers:H({'Content-Type':'application/json'}),body:JSON.stringify({email:a.email,name:a.full_name})}).then(x=>x.json()).catch(()=>({error:'network'}));
+        if(r&&r.error){ if(msg){ msg.textContent='Approved, but inviting the admin login failed: '+r.error; msg.style.color='var(--orange)'; } }
+      }
+      await loadAll();
+    } else if(status==='approved'){
+      // WORKER path (unchanged): create a worker + worker login.
       const worker={name:a.full_name,phone:a.phone,email:a.email,home_base:a.address||a.market,hourly_rate:30,has_car:a.has_car,status:'active',application_id:a.id};
       const res=await fetch(`${SUPABASE_URL}/rest/v1/workers`,{method:'POST',headers:H({'Content-Type':'application/json',Prefer:'return=representation'}),body:JSON.stringify(worker)});
       if(res.ok){ const [created]=await res.json();
