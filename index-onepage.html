@@ -575,6 +575,18 @@ const ISRAEL_PRICE = {
 const FLAT_PRICE = { small:275, medium:300, large:350 };
 function isOrlando(){ return (state.market||'').toLowerCase()==='orlando'; }
 function isIsrael(){ return (state.market||'').toLowerCase()==='israel'; }
+// Decide the PRICING region from what the customer typed/picked for location.
+// Orlando (vacation villas) and Israel have their own price lists; everything
+// else is standard ('None of these'). Keyword lists are easy to extend.
+const ORLANDO_WORDS=['orlando','encore','reunion','solterra','windsor','championsgate','storey lake','kissimmee','davenport','clermont'];
+const ISRAEL_WORDS=['israel','jerusalem','yerushalayim','tel aviv','bnei brak','beit shemesh','netanya','haifa','ashdod','modiin','modi\u2019in'];
+function pricingFromLocation(text){
+  const t=(text||'').toLowerCase();
+  if(!t.trim()) return 'None of these';
+  if(ORLANDO_WORDS.some(w=>t.includes(w))) return 'Orlando';
+  if(ISRAEL_WORDS.some(w=>t.includes(w))) return 'Israel';
+  return 'None of these';
+}
 /* ---- Season: Pesach per-item pricing runs Mar 1 – Apr 30. Everything else
    (May 1 through end of Feb) uses the flat FLAT_PRICE by size. The chosen
    KASHERING date decides it — not today's date. No date yet → off-season. ---- */
