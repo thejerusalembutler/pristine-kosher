@@ -972,10 +972,14 @@ function svc(b){
 // A customer name that opens their file when clicked. Falls back to plain
 // text when the job has no linked customer_id (nothing to open).
 function custNameLink(j){
-  const nm=esc((j&&j.customer_name)||'');
-  return (j&&j.customer_id)
-    ? `<a data-opencust="${esc(j.customer_id)}" style="cursor:pointer" title="Open ${nm||'customer'}'s file">${nm}</a>`
-    : nm;
+  const rawName=(j&&j.customer_name)||'';
+  const nm=esc(rawName);
+  if(!rawName) return '';   // no name → nothing to link
+  // Always clickable. Carries name + phone + (optional) customer_id so the
+  // click can open an existing customer or create one on the fly.
+  const ph=esc((j&&j.phone)||'');
+  const idAttr=(j&&j.customer_id)?` data-openid="${esc(j.customer_id)}"`:'';
+  return `<a data-openname="${nm}" data-openphone="${ph}"${idAttr} style="cursor:pointer" title="Open ${nm||'customer'}'s file">${nm}</a>`;
 }
 function visibleOpen(){
   return openJobs.filter(j=>showDoneNoWorker||!(j.status==='done'&&!j.assigned_worker_id));
@@ -4502,6 +4506,7 @@ $('#view').addEventListener('click',async e=>{
   else if(t.id==='selCancel'){ toggleSelectMode(false); }
   else if(t.id==='selDelete'){ deleteSelectedJobs(t); }
   else if(t.dataset.opencust){ e.preventDefault(); openCustomer(t.dataset.opencust); }
+  else if(t.dataset.openname!==undefined){ e.preventDefault(); openOrCreateCustomer(t.dataset.openname, t.dataset.openphone||'', t.dataset.openid||''); }
   else if(t.dataset.custback!==undefined){ e.preventDefault(); currentCustomerId=null; goTab('customers'); }
   else if(t.dataset.custtab){ currentCustomerTab=t.dataset.custtab; renderCustomerPage(); }
   else if(t.dataset.delcust){ e.preventDefault(); deleteCustomer(t.dataset.delcust); }
