@@ -660,10 +660,9 @@ function buildSteps(){
   const s = [{id:'when',label:'Preferred day'}];
   if(isPesach()){
     // Pesach (Mar 1 – Apr 30): full per-item flow, with location + time picking.
-    s.push({id:'market',label:'Location'});
+    s.push({id:'area',label:'Location'});    // one smart Location page: picks the service area AND sets pricing (Orlando/Israel/standard)
     s.push({id:'service',label:'Your kitchen'});
     s.push({id:'flex',label:'Timing'});
-    s.push({id:'area',label:'Your area'});   // service area → drives the best-times below
     s.push({id:'time',label:'Pick a time'});
   } else {
     // Off-season (May 1 – end of Feb): flat pricing by size only — no location,
