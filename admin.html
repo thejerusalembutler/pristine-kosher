@@ -3455,6 +3455,7 @@ function drawCallSearch(){
     </button>`;
   }).join('');
 }
+let allShiftsLoaded=false;   // flips true on first owner load of the Calls tab
 function renderCalls(){
   const ready=isVerifiedVoiceReady();
   const mine=myPhone();
@@ -3487,7 +3488,7 @@ function renderCalls(){
   if(iAmAdmin()){
     // People to list = everyone with a staff_phones row, PLUS anyone who has clocked
     // a shift but has no row yet (so the owner can still set their rate). rosterExtra
-    // is filled by loadShiftWorkers() (Hours & pay section).
+    // is filled by loadAllShifts() (Hours & pay section).
     const byUid={}; staffPhones.forEach(p=>byUid[p.user_id]=p);
     (rosterExtra||[]).forEach(x=>{ if(x.user_id && !byUid[x.user_id]) byUid[x.user_id]={user_id:x.user_id,email:x.staff_email||'(no email)',cell:null,ring_on:false,is_admin:false,admin_hourly_rate:null,_noRow:true}; });
     const people=Object.values(byUid).sort((a,b)=>String(a.email||'').localeCompare(String(b.email||'')));
@@ -3596,7 +3597,6 @@ function renderCalls(){
     else renderHoursPay();
   }
 }
-let allShiftsLoaded=false;   // flips true on first owner load of the Calls tab
 // "Ring my cell first, then connect the customer" — originates via the server.
 // --- Call + Message buttons (shared for customers & workers) ---
 // Renders a 📞 Call + 💬 Message pair for a phone number. Call uses the same
