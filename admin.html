@@ -3428,6 +3428,19 @@ async function pollMessages(){
 }
 function startMsgPoll(){ if(msgPollTimer) return; msgPollTimer=setInterval(pollMessages, 10000); }
 function stopMsgPoll(){ if(msgPollTimer){ clearInterval(msgPollTimer); msgPollTimer=null; } }
+// Instant inbox: the Realtime module (bottom of the page) calls this the moment a
+// text row is inserted — from ANY tab, so the 💬 badge bumps right away. It always
+// reloads the data and refreshes the badge; it only re-renders the open thread when
+// you're on Messages AND not mid-reply (so a live reload never wipes what you type).
+window.onNewMessage=async function(){
+  try{
+    await loadMessages();
+    try{ renderBadges(); }catch(_){}
+    const ta=$('#msgReplyText');
+    const midReply = ta && (ta.value.trim() || document.activeElement===ta);
+    if(tab==='messages' && !midReply) renderMessages();
+  }catch(_){ /* best-effort; the 10s poll is the safety net */ }
+};
 // A persistent small call bar so staff can answer/hangup from any tab.
 function renderVoiceBar(){
   let bar=$('#voicebar');
@@ -4954,7 +4967,7 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 const SB_URL='https://qkgdobpazyoxesyiznus.supabase.co';
 const SB_KEY='sb_publishable_cjaMPpEPhe-HxUd616SSRg_ShraAso2';
 
-let sb=null, channel=null, meName='', myKey=null, others={};   // others: ref -> {name,key}
+let sb=null, channel=null, msgChannel=null, meName='', myKey=null, others={};   // others: ref -> {name,key}
 
 function shortName(email){ return String(email||'').split('@')[0] || 'office'; }
 
@@ -4990,6 +5003,15 @@ async function start(){
   channel.subscribe(async (status)=>{
     if(status==='SUBSCRIBED'){ await channel.track({ name: meName, key: myKey }); }
   });
+
+  // Live inbox: the instant a text row is inserted in `messages`, nudge the main
+  // app to refresh. Own channel so it's independent of presence. Best-effort —
+  // the 10s poll still runs as a safety net if Realtime ever drops.
+  msgChannel=sb.channel('messages-live');
+  msgChannel.on('postgres_changes',
+    { event:'INSERT', schema:'public', table:'messages' },
+    ()=>{ try{ if(typeof window.onNewMessage==='function') window.onNewMessage(); }catch(_){} });
+  msgChannel.subscribe();
 }
 
 // Public API the main (non-module) app calls.
