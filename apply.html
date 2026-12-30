@@ -210,13 +210,11 @@
     </div>
   </div>
 
-  <!-- Admin-only: experience + crunch commitment -->
+  <!-- Admin-only: experience -->
   <div class="section admin-only" style="display:none">
-    <div class="snum"><span class="num">2</span><span class="k">Admin role — the busy season</span></div>
-    <h2>Pesach crunch commitment</h2>
-    <p class="lead warn" id="crunchMsg">Our office gets very busy in roughly the two weeks before Pesach — that's when we truly need you. You're welcome to start earlier, but the crunch is what matters most. There is <b>no work on Erev Pesach</b> (the day before Pesach).</p>
+    <div class="snum"><span class="num">2</span><span class="k">Admin role</span></div>
+    <h2>Relevant experience</h2>
     <div class="field"><label>Relevant experience (optional)</label><textarea id="experience" rows="3" style="width:100%;box-sizing:border-box;font-family:inherit;padding:10px;border:1.5px solid var(--line);border-radius:10px" placeholder="Office, scheduling, phones, customer service…"></textarea></div>
-    <div class="field" data-req id="crunchHoursField" style="margin-top:12px"><label>Hours per day you can commit during the crunch <span class="req">*</span></label><input id="crunchHours" type="number" min="1" max="24" placeholder="e.g. 6"><div class="err">Please enter how many hours per day you can commit.</div></div>
   </div>
 
   <!-- 2 Work area -->
@@ -426,7 +424,6 @@ async function saveApplication(profile){
     status: 'pending',
     role: profile.role || 'worker',
     experience: profile.experience || null,
-    crunch_hours_per_day: profile.crunchHours ? Number(profile.crunchHours) : null,
     full_name: profile.personal.fullName,
     phone: profile.personal.phone,
     email: profile.personal.email,
@@ -636,12 +633,6 @@ $('#app').addEventListener('submit',e=>{
     if(inp.type==='email' && inp.value && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(inp.value)) bad=true;
     if(bad){ f.classList.add('invalid'); ok=false; firstBad=firstBad||f; }
   });
-  // admin crunch hours must be a sane number (1–24) when the admin section is shown
-  if(admin){
-    const ch=$('#crunchHours'), chField=$('#crunchHoursField');
-    const n=Number(ch.value);
-    if(ch.value.trim()!=='' && !(n>=1 && n<=24)){ chField.classList.add('invalid'); ok=false; firstBad=firstBad||chField; }
-  }
   // required radios — only when their section is visible for this role
   if(!admin){
     if(!document.querySelector('input[name="car"]:checked')){ $('#carErr').style.display='block'; ok=false; firstBad=firstBad||$('#carErr'); }
@@ -666,7 +657,6 @@ $('#app').addEventListener('submit',e=>{
     submittedAt:new Date().toISOString(),
     role: admin?'admin':'worker',
     experience: admin ? $('#experience').value.trim() : '',
-    crunchHours: admin ? ($('#crunchHours').value.trim()||null) : null,
     personal:{ fullName:$('#fullName').value.trim(), phone:$('#phone').value.trim(), email:$('#email').value.trim(), address:$('#address').value.trim() },
     inIsrael:(document.querySelector('input[name="inIsrael"]:checked')||{}).value||'no',
     israeliPhone:(document.querySelector('input[name="inIsrael"]:checked')||{}).value==='yes' ? $('#ilPhone').value.trim() : '',

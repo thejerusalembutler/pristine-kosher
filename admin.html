@@ -622,18 +622,6 @@ async function saveSetting(key, value){
   if(r.ok && appSettings) appSettings[key]=value;
   return r.ok;
 }
-// From the Pesach start date + crunch length, the crunch window and Erev Pesach.
-function crunchInfo(){
-  const pesach=appSettings&&appSettings.pesach_date; if(!pesach) return null;
-  const days=Number(appSettings.crunch_days_before||14)||14;
-  const p=new Date(pesach+'T00:00:00'); if(isNaN(p)) return null;
-  const erev=new Date(p); erev.setDate(erev.getDate()-1);          // Erev Pesach = day before (no work)
-  const start=new Date(p); start.setDate(start.getDate()-days);    // crunch starts ~days before
-  const end=new Date(erev); end.setDate(end.getDate()-1);          // crunch ends day BEFORE Erev Pesach
-  const fmt=d=>d.toLocaleDateString(undefined,{weekday:'short',month:'short',day:'numeric'});
-  return { pesach:p, erev, start, end, days, label:`${fmt(start)} – ${fmt(end)}`, erevLabel:fmt(erev) };
-}
-
 /* ===== Admin time clock ===== */
 // Pure math (unit-tested in scratchpad/clock_calc.test.mjs before inlining).
 function shiftElapsedMs(clockIn, clockOut, now){
@@ -2522,7 +2510,6 @@ function openApp(id){
       ${isAdmin?`
       <div class="dsec">Admin application</div>
       ${rowk('Applying as', 'Secretary / Admin')}
-      ${rowk('Crunch commitment', a.crunch_hours_per_day!=null?`${a.crunch_hours_per_day} hrs/day`:'—')}
       ${a.experience?rowk('Experience', a.experience):''}
       <div class="dsec">Details</div>
       ${rowk('Phone', a.phone||'—')}${rowk('Email', a.email||'—')}${rowk('Address', a.address||'—')}
@@ -4132,22 +4119,7 @@ function renderAreas(){
       <button class="msgreply-btn capBtn" data-caparea="${esc(a.id)}" data-capname="${esc(a.name)}" style="padding:7px 12px">⚙ Capacity</button>
       <div class="capEditor" id="capEditor-${esc(a.id)}" style="display:none;flex-basis:100%;margin-top:10px"></div>
     </div>`).join(''):'<div class="muted" style="padding:10px 0">No areas yet — assign a city below to create your first.</div>';
-  // Pesach date + crunch window panel (drives the admin-applicant commitment).
-  const ci=crunchInfo();
-  const pesachVal=(appSettings&&appSettings.pesach_date)||'';
-  const crunchDays=(appSettings&&appSettings.crunch_days_before)||'14';
-  const pesachPanel=`
-    <div class="panel" style="padding:14px;margin-bottom:12px">
-      <div class="h2" style="margin-top:0">Pesach & crunch window <span class="muted" style="font-size:12px;font-weight:400">— sets the busy stretch secretaries commit to</span></div>
-      <div style="display:flex;gap:14px;align-items:center;flex-wrap:wrap">
-        <label style="font-size:13px;font-weight:600">First day of Pesach <input type="date" id="pesachDate" value="${esc(pesachVal)}" style="padding:7px 10px;border:1.5px solid var(--line);border-radius:8px;font-family:inherit"></label>
-        <label style="font-size:13px;font-weight:600">Crunch starts (days before) <input type="number" id="crunchDays" min="1" max="60" value="${esc(crunchDays)}" style="width:64px;padding:7px 10px;border:1.5px solid var(--line);border-radius:8px;font-family:inherit"></label>
-        <button id="savePesach" class="msgreply-btn" style="padding:7px 14px">Save</button>
-        <span id="pesachMsg" class="muted" style="font-size:12px"></span>
-      </div>
-      <div class="muted" style="font-size:13px;margin-top:10px">${ci?`Crunch window: <b>${esc(ci.label)}</b> · No work on Erev Pesach (<b>${esc(ci.erevLabel)}</b>)`:'Set the first day of Pesach to define the crunch window and Erev Pesach (no work).'}</div>
-    </div>`;
-  $('#view').innerHTML=pesachPanel+`
+  $('#view').innerHTML=`
     <div class="panel" style="padding:14px;margin-bottom:12px">
       <div class="h2" style="margin-top:0">Cities to assign <span class="muted" style="font-size:12px;font-weight:400">— assign a city once; every job from it sorts automatically after</span></div>
       ${cityRows}
@@ -4401,17 +4373,6 @@ $('#view').addEventListener('click',async e=>{
   if(t.id==='addCustomer'){ openAddCustomer(); return; }
   // --- Areas tab ---
   if(t.id==='addAreaBtn'){ const nm=($('#newAreaName')&&$('#newAreaName').value||'').trim(); if(nm){ t.disabled=true; await createArea(nm); t.disabled=false; renderAreas(); } return; }
-  if(t.id==='savePesach'){
-    e.preventDefault(); t.disabled=true;
-    const pd=($('#pesachDate')&&$('#pesachDate').value||'').trim();
-    const cd=($('#crunchDays')&&$('#crunchDays').value||'').trim();
-    const msg=$('#pesachMsg'); if(msg) msg.textContent='Saving…';
-    const ok1=await saveSetting('pesach_date', pd);
-    const ok2=(cd!=='')?await saveSetting('crunch_days_before', cd):true;
-    t.disabled=false;
-    if(ok1&&ok2){ renderAreas(); } else if(msg){ msg.textContent='Could not save — try again.'; }
-    return;
-  }
   if(t.dataset.caparea!==undefined && t.classList.contains('capBtn')){ e.preventDefault(); toggleCapEditor(t.dataset.caparea, t.dataset.capname||'this area'); return; }
   if(t.dataset.caparea!==undefined && t.classList.contains('capSave')){ e.preventDefault(); saveCapacity(t.dataset.caparea); return; }
   if(t.classList.contains('areaAssign')){
