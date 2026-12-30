@@ -1057,7 +1057,11 @@ async function markJobDone(id, sendReview){
     ? 'The customer gets a Google review request about 30 minutes later.'
     : 'No review request will be sent.';
   if(!confirm(`Mark the job for ${who} as done?\n\n${reviewLine}\nIf money is still owed or a worker flagged a change, it moves to "To Review"; otherwise it files under the customer.`)) return;
-  const payload={ completed:true, completed_at:new Date().toISOString(), status:'done' };
+  const _now=new Date().toISOString();
+  // filed_at is what moves the job into the Filed / "To Review" list (where money is
+  // collected). Office "mark done" must set it, or the job leaves Scheduled but never
+  // lands in To Review — it falls into a gap and the collect box can't see it.
+  const payload={ completed:true, completed_at:_now, filed_at:_now, status:'done' };
   if(!sendReview) payload.review_sent_at=new Date().toISOString();   // block the review cron
   try{
     const r=await fetch(`${SUPABASE_URL}/rest/v1/bookings?id=eq.${id}`,{method:'PATCH',headers:H({'Content-Type':'application/json',Prefer:'return=minimal'}),body:JSON.stringify(payload)});
@@ -2840,7 +2844,11 @@ async function jeMarkDone(btn, sendReview){
   if(!confirm(`Mark the job for ${who} as done?\n\n${reviewLine}`)) return;
   const label=btn?btn.textContent:'';
   if(btn){ btn.disabled=true; btn.textContent='Marking done…'; }
-  const payload={ completed:true, completed_at:new Date().toISOString(), status:'done' };
+  const _now=new Date().toISOString();
+  // filed_at is what moves the job into the Filed / "To Review" list (where money is
+  // collected). Office "mark done" must set it, or the job leaves Scheduled but never
+  // lands in To Review — it falls into a gap and the collect box can't see it.
+  const payload={ completed:true, completed_at:_now, filed_at:_now, status:'done' };
   if(!sendReview) payload.review_sent_at=new Date().toISOString();   // block the review cron
   const ok=await jePatch(payload, $('#jeDoneMsg'));
   if(!ok){ if(btn){ btn.disabled=false; btn.textContent=label; } return; }
