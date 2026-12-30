@@ -2756,6 +2756,8 @@ function renderJobDrawer(){
         <button class="dbtn ghost" id="jeRecGo" style="width:auto;padding:7px 14px">Record payment</button>
         <span class="dmsg muted" id="jeRecMsg" style="margin:0"></span>
       </div>
+      ${(je.stripe_customer_id&&je.stripe_payment_method&&owedOf(je)>0)?`<button class="dbtn" id="jeChargeCard" style="background:var(--teal);color:#fff;border-color:var(--teal)">💳 Charge card${je.card_last4?` …${esc(je.card_last4)}`:''} for ${d0(owedOf(je))}</button>
+      <div class="dmsg muted" id="jeChargeMsg"></div>`:''}
       <button class="dbtn ghost" id="jeInvoice">✉️ Email invoice</button>
       <div class="dmsg muted" id="jeInvoiceMsg"></div>
       <div id="jePayList" style="margin-top:8px"></div>
@@ -4679,6 +4681,7 @@ $('#drawer').addEventListener('click',async e=>{
   else if(t.classList.contains('noteAdd')){ const w=t.closest('.notesWrap'); if(w) addNoteFrom(w); }
   else if(t.dataset.noteid){ deleteNote(t.dataset.noteid, t.closest('.notesWrap')); }
   else if(t.id==='jeRecGo'){ jeRecordPayment(t); }
+  else if(t.id==='jeChargeCard'){ jeChargeCard(t); }
   else if(t.id==='jeInvoice'){ jeEmailInvoice(t); }
   else if(t.dataset.jeRefund){ jeRefund(t); }
 });
@@ -4697,6 +4700,30 @@ async function jeRecordPayment(btn){
   await logPaymentAndReceipt({booking:live, amount:amt, method, msgEl:msg});
   $('#jeRecAmt').value=''; btn.disabled=false;
   jeLoadPayments(); refreshListsSilently();
+}
+
+// Really charge the saved card for the remaining balance, from the job drawer.
+// Calls the backend charge_balance action (logs the payment + emails the receipt).
+// Confirms first so the amount + card are always seen before any charge happens.
+async function jeChargeCard(btn){
+  const msg=$('#jeChargeMsg');
+  const live=jeFindJob(je.id)||je;
+  const amt=owedOf(live);
+  if(!(amt>0)){ if(msg){ msg.textContent='Nothing owed.'; } return; }
+  const card=live.card_last4?`card ending ${live.card_last4}`:'the saved card';
+  if(!confirm(`Charge ${d0(amt)} to ${card} now?\n\nThis really charges ${live.customer_name||'the customer'} and emails them a receipt.`)) return;
+  btn.disabled=true; if(msg){ msg.textContent='Charging…'; msg.style.color='var(--muted)'; }
+  let res;
+  try{
+    res=await fetch(`${SUPABASE_URL}/functions/v1/stripe-pay`,{method:'POST',headers:H({'Content-Type':'application/json'}),
+      body:JSON.stringify({action:'charge_balance', booking_id:je.id, amount:amt})}).then(r=>r.json());
+  }catch(_){ btn.disabled=false; if(msg){ msg.textContent='Could not reach the server — try again.'; msg.style.color='var(--orange)'; } return; }
+  if(!res||!res.ok){ btn.disabled=false; if(msg){ msg.textContent='Charge failed'+(res&&res.error?': '+res.error:'.'); msg.style.color='var(--orange)'; } return; }
+  // Reflect the real charge locally so owed drops and the button hides on re-render.
+  live.balance_charged=(+live.balance_charged||0)+amt; if(je!==live) je.balance_charged=live.balance_charged;
+  if(msg){ msg.textContent='Charged ✓ — receipt emailed'; msg.style.color='var(--green)'; }
+  jeLoadPayments(); refreshListsSilently();
+  setTimeout(()=>{ if(je&&je.id===live.id) renderJobDrawer(); }, 900);  // refresh drawer (button hides once paid)
 }
 
 // Email a branded invoice for this job.
