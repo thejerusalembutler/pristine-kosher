@@ -861,7 +861,7 @@ async function get(path){
 }
 async function loadAll(){
   loadFailed=false;
-  const cols='id,job_number,customer_name,phone,email,secondary_email,address,city,state,area_id,market,service_area,base,size,sink_count,island,island_count,addons,work_scope,service_date,time_slot,status,assigned_worker_id,estimate,adjustment,discount_type,discount_value,deposit_paid,balance_charged,cash_collected,offline_paid,customer_id,deposit_payment_intent,workiz_job_id';
+  const cols='id,job_number,customer_name,phone,email,secondary_email,address,city,state,area_id,market,service_area,base,size,sink_count,island,island_count,addons,work_scope,service_date,time_slot,status,assigned_worker_id,estimate,adjustment,discount_type,discount_value,deposit_paid,balance_charged,cash_collected,offline_paid,customer_id,deposit_payment_intent,workiz_job_id,stripe_customer_id,stripe_payment_method,card_last4';
   const [w,o,r,f,ap,mk,wm,sa,acr,ld,ru,rcodes]=await Promise.all([
     get('workers?select=id,name,phone,email,user_id,home_base,hourly_rate,drive_rate,status&order=name.asc'),
     get(`bookings?select=${cols}&filed_at=is.null&status=neq.declined&order=service_date.asc`),
@@ -1328,7 +1328,11 @@ function renderCollect(){
             <input type="number" data-rec-amount min="0" step="1" value="${owed}" aria-label="Amount">
             <button class="btn" data-rec-go="${esc(j.id)}">Record payment</button>
             <span class="recmsg muted" style="font-size:12px"></span>
-          </div></div>
+          </div>
+          ${(j.stripe_customer_id&&j.stripe_payment_method)?`<div style="margin-top:8px">
+            <button class="btn" data-charge-card="${esc(j.id)}" style="background:var(--teal);color:#fff;border-color:var(--teal)">💳 Charge card${j.card_last4?` …${esc(j.card_last4)}`:''} for ${d0(owed)}</button>
+            <span class="chgmsg muted" style="font-size:12px;margin-left:6px"></span>
+          </div>`:''}</div>
         <div><a href="#" data-job-open="${esc(j.id)}">Open →</a></div>
       </div>`;
     }).join(''):(loadFailed?'':`<div class="empty">✓ Nothing to collect. Every filed job is paid.</div>`))
@@ -1352,6 +1356,29 @@ async function recordCollect(id, btn){
   await logPaymentAndReceipt({booking:j, amount:amt, method, msgEl:msg});
   if(owedOf(j)<=0) collectJobs=collectJobs.filter(x=>x.id!==id);   // fully collected → leave the list
   renderBadges(); render();
+}
+// Really charge the saved card for the remaining balance (one-click Stripe charge).
+// Uses the backend's charge_balance action, which logs the payment AND emails the
+// receipt on success. Confirms first so the amount + card are always seen before charging.
+async function chargeCardBalance(id, btn){
+  const j=collectJobs.find(x=>x.id===id); if(!j) return;
+  const amt=owedOf(j);
+  const row=btn.closest('[data-pay-row]'), msg=row?row.querySelector('.chgmsg'):null;
+  if(!(amt>0)){ if(msg){ msg.textContent='Nothing owed.'; } return; }
+  const card=j.card_last4?`card ending ${j.card_last4}`:'the saved card';
+  if(!confirm(`Charge ${d0(amt)} to ${card} now?\n\nThis really charges ${j.customer_name||'the customer'} and emails them a receipt.`)) return;
+  btn.disabled=true; if(msg){ msg.textContent='Charging…'; msg.style.color='var(--muted)'; }
+  let res;
+  try{
+    res=await fetch(`${SUPABASE_URL}/functions/v1/stripe-pay`,{method:'POST',headers:H({'Content-Type':'application/json'}),
+      body:JSON.stringify({action:'charge_balance', booking_id:id, amount:amt})}).then(r=>r.json());
+  }catch(_){ btn.disabled=false; if(msg){ msg.textContent='Could not reach the server — try again.'; msg.style.color='var(--orange)'; } return; }
+  if(!res||!res.ok){ btn.disabled=false; if(msg){ msg.textContent='Charge failed'+(res&&res.error?': '+res.error:'.'); msg.style.color='var(--orange)'; } return; }
+  // Reflect the real charge locally so owed drops to 0 and the row leaves the list.
+  j.balance_charged=(+j.balance_charged||0)+amt;
+  if(msg){ msg.textContent='Charged ✓ — receipt emailed'; msg.style.color='var(--green)'; }
+  if(owedOf(j)<=0) collectJobs=collectJobs.filter(x=>x.id!==id);
+  renderBadges(); setTimeout(()=>render(), 900);   // brief pause so you see the ✓
 }
 
 // Insert a payments row (manual methods are never Stripe) and fire the receipt.
@@ -4469,6 +4496,7 @@ $('#view').addEventListener('click',async e=>{
   else if(t.dataset.rf){ revFilter=t.dataset.rf; render(); }
   else if(t.dataset.reviewed){ markReviewed(t.dataset.reviewed); }
   else if(t.dataset.recGo){ recordCollect(t.dataset.recGo, t); }
+  else if(t.dataset.chargeCard){ chargeCardBalance(t.dataset.chargeCard, t); }
   else if(t.dataset.resendPay!==undefined){ resendReceipt(t); }
   else if(t.dataset.newjobcust){ e.preventDefault(); e.stopPropagation(); openJobForCustomer(t.dataset.newjobcust); }
   else if(t.classList.contains('noteAdd')){ e.preventDefault(); e.stopPropagation(); const w=t.closest('.notesWrap'); if(w) addNoteFrom(w); }
