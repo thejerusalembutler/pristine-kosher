@@ -295,6 +295,15 @@
   .a2tag{display:inline-block;font-size:11px;font-weight:800;padding:2px 9px;border-radius:99px;white-space:nowrap}
   .a2tag.pay{background:#E7F0FF;color:#2563EB} .a2tag.rev{background:#FFF1E0;color:#B5650A}
   @media(prefers-color-scheme:dark){ .a2tag.pay{background:#16233f;color:#7aa6f5} .a2tag.rev{background:#3a2a12;color:#f0b366} }
+  /* Worker roster cards on phones: stack so name/phone/market, Call+Message buttons,
+     and the login badge each get their own line instead of overlapping. */
+  @media (max-width:600px){
+    .a2row[data-worker]{flex-wrap:wrap;align-items:flex-start}
+    .a2row[data-worker] .main{flex:1 1 calc(100% - 48px)}
+    .a2row[data-worker] .s{white-space:normal}
+    .a2row[data-worker] .r{flex:1 1 100%;margin-left:48px;flex-wrap:wrap;gap:8px;white-space:normal;margin-top:4px}
+    .a2row[data-worker] .contact-actions{flex-wrap:wrap}
+  }
   /* --- drawer (job/worker editor) --- */
   .ravatar{width:38px;height:38px;border-radius:10px;background:var(--teal-soft);color:var(--teal-dark);display:grid;place-items:center;font-weight:800;font-size:13px;flex:none}
   .scrim{position:fixed;inset:0;background:rgba(10,10,10,.5);display:none;z-index:50}
