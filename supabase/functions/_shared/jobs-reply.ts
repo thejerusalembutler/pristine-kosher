@@ -1,16 +1,16 @@
-// Decide the reply to an inbound worker text, and format a verified worker's
-// schedule. Pure logic (no I/O): the edge function does the signature check, the
-// DB lookups and the actual send; this module decides WHAT to say and enforces
-// the fail-closed rules so they are unit-testable.
+// Decide the reply to an inbound worker text, and format a worker's schedule.
+// Pure logic (no I/O): the edge function does the signature check, the DB lookups
+// and the actual send; this module decides WHAT to say and enforces the
+// fail-closed rules so they are unit-testable.
 //
-// Fail-closed order (customer details are only ever returned to a verified,
-// unambiguous, known worker):
+// Fail-closed order (customer details are only ever returned to an unambiguous,
+// known worker):
 //   1. not a JOBS/TODAY keyword      -> {kind:"ignore"} (edge still logs it)
 //   2. unknown number (0 matches)    -> {kind:"unknown"}        no job data
 //   3. ambiguous number (>1 match)   -> {kind:"ambiguous"}      no job data
-//   4. worker not verified-for-send  -> {kind:"unverified"}     no job data
+//   4. no number on file             -> {kind:"unverified"}     no job data
 //   5. rate-limited                  -> {kind:"rate_limited"}   no re-query
-//   6. verified & ok                 -> {kind:"schedule", text} today's jobs only
+//   6. ok                            -> {kind:"schedule", text} today's jobs only
 
 import { scheduleKeyword } from "./sms-util.ts";
 import { verifiedSendNumber, WorkerVerifyFields } from "./verify-gate.ts";
@@ -55,8 +55,8 @@ export function decideReply(i: ReplyInputs): ReplyDecision {
   return { kind: "schedule", text: formatSchedule(i.jobs, i.fmtTime, i.itemsFor) };
 }
 
-// The schedule body for a verified worker. Today's jobs only (the edge queries by
-// the NY-local date). Includes time, customer, address, and the to-do/work_scope.
+// The schedule body for a worker. Today's jobs only (the edge queries by the
+// NY-local date). Includes time, customer, address, and the to-do/work_scope.
 export function formatSchedule(
   jobs: ScheduleJob[],
   fmtTime: (t: string | null) => string,

@@ -8,11 +8,8 @@
 // gated three ways and does nothing until ALL are satisfied:
 //   1. JOBS_REPLY_ENABLED flag is true (default FALSE — the feature is off), AND
 //   2. the Twilio request signature validates (fail-closed), AND
-//   3. the sender's number is a single known worker who is VERIFIED-for-sending
-//      (phone control proven). Unknown / ambiguous / unverified => NO job data.
-// Because phone verification isn't live yet, the gate denies everyone, so even
-// flipping the flag reveals nothing until verification ships. Customer details
-// are never returned to an unproven number.
+//   3. the sender's number is a single known worker with an on-file number.
+// Customer details are never returned unless the feature flag is enabled.
 
 import { createClient } from "jsr:@supabase/supabase-js@2";
 import { scheduleKeyword, twiml, chunkMessage, localDateYMD, e164 } from "../_shared/sms-util.ts";
@@ -23,9 +20,9 @@ import { decideReply, ScheduleJob } from "../_shared/jobs-reply.ts";
 const sb = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
 const TWILIO_TOKEN = Deno.env.get("TWILIO_AUTH_TOKEN") || "";
 const FN_BASE = Deno.env.get("PUBLIC_FN_BASE") || "";
-// Feature flag — OFF until phone verification + rate limits are proven on real
-// PostgreSQL (see docs/superpowers specs). While false, the JOBS/TODAY branch is
-// never entered; inbound handling is exactly the original log + empty reply.
+// Feature flag — OFF until rate limits are proven on real PostgreSQL (see
+// docs/superpowers specs). While false, the JOBS/TODAY branch is never entered;
+// inbound handling is exactly the original log + empty reply.
 const JOBS_REPLY_ENABLED = false;
 const EMPTY_TWIML = '<?xml version="1.0" encoding="UTF-8"?><Response></Response>';
 
@@ -103,7 +100,7 @@ Deno.serve(async (req) => {
       .select("id,phone,phone_verified_at,phone_verified_e164");
     const matched = (ws || []).filter((w: any) => w.phone && e164(w.phone) === fromE);
 
-    // Only a verified, single, known worker gets data.
+    // Only a single, known worker with a number gets data.
     const verified = matched.length === 1 ? verifiedSendNumber(matched[0]) : null;
     let jobs: ScheduleJob[] = [];
     if (verified) {

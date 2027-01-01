@@ -97,7 +97,9 @@
   .toolbar{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:14px}
   select,input[type=date],input[type=number]{font-family:inherit;font-size:14px;padding:9px 12px;border:1.5px solid var(--line);border-radius:10px;background:var(--card);color:inherit}
   .stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px;margin-bottom:14px}
-  .stat{background:var(--ink);color:#fff;border-radius:12px;padding:13px 15px}
+  /* Fixed dark background in BOTH themes: --ink flips to near-white in dark mode,
+     which made the white text/labels vanish. A constant charcoal keeps contrast. */
+  .stat{background:#17211F;color:#fff;border-radius:12px;padding:13px 15px}
   .stat .l{font-size:11.5px;color:#9aa7a4;letter-spacing:.06em;text-transform:uppercase}
   .stat .v{font-size:22px;font-weight:800}
   .rates{display:flex;gap:12px;align-items:flex-end;flex-wrap:wrap}
@@ -3843,7 +3845,8 @@ async function loadMoney(){
   }catch(e){ moneyPayments=[]; }
   try{
     // Only filed jobs carry a real pay_total; filter server-side to keep it small.
-    const b=await fetch(`${SUPABASE_URL}/rest/v1/bookings?select=assigned_worker_id,pay_total,filed_at,completed_at&filed_at=not.is.null&limit=10000`,{headers:H()});
+    // cash_collected + payment_method feed the "cash workers are holding" summary.
+    const b=await fetch(`${SUPABASE_URL}/rest/v1/bookings?select=assigned_worker_id,pay_total,filed_at,completed_at,cash_collected,payment_method&filed_at=not.is.null&limit=10000`,{headers:H()});
     moneyFiled=b.ok?await b.json():[];
   }catch(e){ moneyFiled=[]; }
 }
@@ -3879,6 +3882,24 @@ function renderMoney(){
     return `<tr><td>${nm}</td><td style="text-align:center">${w.jobs}</td><td style="text-align:right"><b>${usd(w.earned)}</b></td></tr>`;
   }).join('')||'<tr><td colspan="3" class="muted" style="padding:14px">No filed jobs in this period.</td></tr>';
   const totalPay=Object.values(perWorker).reduce((s,w)=>s+w.earned,0);
+  // --- cash workers are holding (physical cash/check only; Zelle & card aren't in
+  //     the worker's pocket). NOT windowed: cash on hand is a running balance, so we
+  //     sum across ALL filed jobs regardless of the month/30-day toggle. Mirrors the
+  //     worker portal's "cash on hand" rule. ---
+  const cashByWorker={};
+  (moneyFiled||[]).forEach(j=>{
+    const amt=Number(j.cash_collected||0);
+    if(!(amt>0)) return;
+    if(j.payment_method==='zelle'||j.payment_method==='card') return;  // not cash in hand
+    const id=j.assigned_worker_id||'none';
+    cashByWorker[id]=(cashByWorker[id]||0)+amt;
+  });
+  const cashIds=Object.keys(cashByWorker).sort((a,b)=>cashByWorker[b]-cashByWorker[a]);
+  const totalCash=cashIds.reduce((s,id)=>s+cashByWorker[id],0);
+  const cashRows=cashIds.length?cashIds.map(id=>{
+    const nm=id==='none'?'<span class="muted">No worker assigned</span>':esc(workerName(id));
+    return `<tr><td>${nm}</td><td style="text-align:right"><b style="color:var(--orange)">${usd(cashByWorker[id])}</b></td></tr>`;
+  }).join(''):'<tr><td colspan="2" class="muted" style="padding:14px">No cash is being held — every collected payment was Zelle, card, or already turned in.</td></tr>';
   // --- window toggle ---
   const winBtn=(v,label)=>`<button class="tabbtn ${moneyWin===v?'on':''}" data-moneywin="${v}" style="flex:none;min-width:auto;padding:8px 14px;border-radius:999px">${label}</button>`;
   const toggle=`<div style="display:flex;gap:8px;margin-bottom:12px;flex-wrap:wrap">${winBtn('month','This month')}${winBtn('30','Last 30 days')}${winBtn('all','All time')}</div>`;
@@ -3891,11 +3912,23 @@ function renderMoney(){
       <div class="muted" style="font-size:12px;text-transform:uppercase;letter-spacing:.5px">Paid to workers</div>
       <div style="font-size:28px;font-weight:800;margin-top:4px">${usd(totalPay)}</div>
     </div>
+    <div class="panel" style="flex:1;min-width:160px;padding:16px">
+      <div class="muted" style="font-size:12px;text-transform:uppercase;letter-spacing:.5px">Cash workers hold</div>
+      <div style="font-size:28px;font-weight:800;margin-top:4px;color:var(--orange)">${usd(totalCash)}</div>
+    </div>
   </div>`;
   $('#view').innerHTML=toggle+tiles+`
     <div class="panel" style="padding:14px;margin-bottom:12px">
       <div class="h2" style="margin-top:0">By payment method</div>
       ${methodRows}
+    </div>
+    <div class="panel" style="padding:0;margin-bottom:12px">
+      <div class="h2" style="margin:14px 14px 4px">Cash workers are holding <span class="muted" style="font-size:12px;font-weight:400">(physical cash/check collected, all time)</span></div>
+      <div class="muted" style="font-size:12px;margin:0 14px 10px">What each worker collected in cash and still needs to hand in. Zelle and card payments aren’t counted — that money never sat in their pocket.</div>
+      <div style="overflow-x:auto"><table class="callstbl">
+        <thead><tr><th>Worker</th><th style="text-align:right">Cash held</th></tr></thead>
+        <tbody>${cashRows}${cashIds.length?`<tr style="border-top:2px solid var(--line)"><td><b>Total to collect from workers</b></td><td style="text-align:right"><b style="color:var(--orange)">${usd(totalCash)}</b></td></tr>`:''}</tbody>
+      </table></div>
     </div>
     <div class="panel" style="padding:0">
       <div class="h2" style="margin:14px">Each worker earned <span class="muted" style="font-size:12px;font-weight:400">(filed jobs)</span></div>

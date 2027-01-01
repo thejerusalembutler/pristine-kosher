@@ -160,26 +160,20 @@ Deno.serve(async (req) => {
     // Dispatch a worker their day's schedule
     if (b.action === "assigned") {
       // b: { worker_id, booking_id } — tell a worker they've been assigned ONE job.
-      // This SMS contains CUSTOMER details (name, address), so it is gated on a
-      // phone number the worker has PROVEN control of. A stored number is NOT proof.
-      // verifiedSendNumber returns a safe E.164 only when phone_verified_at is set
-      // AND the stored proof number still matches the worker's current phone; else null.
-      // Until phone-control verification ships, this returns null and NO SMS is sent
-      // (fail closed): the assignment itself still saves; only the text is withheld.
+      // Phone verification is turned off: the assignment SMS goes to the worker's
+      // on-file number. verifiedSendNumber now returns that number (or null only
+      // when the worker has NO number at all).
       const { data: w } = await sb.from("workers")
         .select("name,phone,phone_verified_at,phone_verified_e164")
         .eq("id", b.worker_id).single();
       if (!w) return json({ error: "worker not found" }, 404);
-      // GO-LIVE: assignment SMS is enabled for all workers. The ONLY gate that
-      // remains is phone-control verification below — an unverified worker is
-      // silently skipped so we never text an unconfirmed number.
       const verifiedTo = verifiedSendNumber(w);
       if (!verifiedTo) {
         return json({
           ok: false,
           sent: false,
-          reason: "worker_number_unverified",
-          error: "No verified phone for this worker; assignment SMS withheld (customer details require a verified number).",
+          reason: "worker_no_phone",
+          error: "This worker has no phone number on file; add one to send the assignment text.",
         });
       }
       const { data: j } = await sb.from("bookings")
