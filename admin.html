@@ -372,8 +372,10 @@
   .dbtn.danger{background:var(--card);color:var(--red);border:1.5px solid var(--red)}
   /* ---- message center ---- */
   .msgcenter{overflow:hidden}
-  .msgcols{display:flex;min-height:460px;max-height:70vh}
-  .msglist{width:270px;flex:0 0 270px;border-right:1px solid var(--line);overflow-y:auto;background:var(--card)}
+  /* Desktop: let the message center fill almost the whole window so you can see many
+     conversations and a long thread at once (taller + a wider conversation list). */
+  .msgcols{display:flex;height:calc(100vh - 150px);min-height:520px}
+  .msglist{width:340px;flex:0 0 340px;border-right:1px solid var(--line);overflow-y:auto;background:var(--card)}
   .msgconv{display:block;width:100%;text-align:left;border:none;border-bottom:1px solid var(--line);background:none;padding:11px 14px;cursor:pointer;font-family:inherit}
   .msgconv:hover{background:var(--teal-soft)}
   .msgconv.on{background:var(--teal-soft);box-shadow:inset 3px 0 0 var(--teal)}
@@ -1347,8 +1349,45 @@ function loginBadge(w){
   if(st&&st.state==='active'){ const d=st.last_sign_in?new Date(st.last_sign_in).toLocaleDateString('en-US',{month:'short',day:'numeric'}):''; return `<span class="a2tag pay" style="background:#E3F4F2;color:var(--teal-dark)">✓ Login active${d?` · ${d}`:''}</span>`; }
   return `<span class="a2tag rev">⏳ Invited — not signed in</span>`;
 }
+// Admin management panel (admins only): invite a new admin + turn admin access
+// on/off for each office-staff login. Lives on the Workers tab. Staff come from
+// staff_phones; a person only has a row there after they sign in once.
+function adminMgmtPanel(){
+  if(!iAmAdmin()) return '';
+  const people=(staffPhones||[]).slice().sort((a,b)=>String(a.email||'').localeCompare(String(b.email||'')));
+  const rows=people.map(p=>{
+    const who=esc(p.email||'(no email)');
+    const toggle = p.user_id===staffUserId
+      ? '<span class="muted" style="font-size:12.5px;flex:none" title="You can\u2019t change your own admin access">admin (you)</span>'
+      : `<label style="display:flex;align-items:center;gap:7px;font-size:13.5px;font-weight:700;flex:none" title="Full access: Money page, staff management">
+          <input type="checkbox" class="adminGrant" data-uid="${esc(p.user_id)}" data-email="${esc(p.email||'')}" ${p.is_admin?'checked':''}>
+          Admin
+        </label>`;
+    return `<div style="display:flex;align-items:center;gap:12px;padding:11px 0;border-top:1px solid var(--line)">
+      <div style="flex:1;min-width:0;font-weight:600;font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${who}${p.is_admin?' <span class="a2tag" style="background:var(--teal-soft);color:var(--teal-dark)">admin</span>':''}</div>
+      ${toggle}
+    </div>`;
+  }).join('');
+  return `<div class="panel">
+    <h3 style="margin:0 0 2px;font-size:16px">Admins &amp; office access</h3>
+    <div class="sub" style="font-size:12.5px;color:var(--muted);margin-bottom:10px">Invite an office admin, or turn admin access on/off for staff. Admins can see the Money page and manage staff.</div>
+    <div style="margin:0 0 12px;padding:12px;border:1px dashed var(--line);border-radius:10px">
+      <div style="font-weight:700;font-size:13.5px;margin-bottom:8px">➕ Invite a new admin</div>
+      <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+        <input id="newAdminName" class="msgreply-input" style="max-width:170px" placeholder="Name (optional)">
+        <input id="newAdminEmail" class="msgreply-input" style="max-width:220px" placeholder="Their email" inputmode="email">
+        <button id="newAdminInvite" class="msgreply-btn" style="padding:9px 14px">Send invite</button>
+        <span id="newAdminMsg" class="muted" style="font-size:12px"></span>
+      </div>
+      <div class="muted" style="font-size:11.5px;margin-top:6px">They get an email to set a password. Once they've signed in, turn on their <b>Admin</b> switch below to give them full access.</div>
+    </div>
+    ${rows||'<div class="muted" style="font-size:13px">No office staff yet.</div>'}
+    <span id="adminRingMsg" class="muted" style="font-size:12px;display:block;margin-top:8px"></span>
+  </div>`;
+}
 function renderWorkers(){
   if(selWorker){ renderWorkerDetail(); return; }
+  const adminHtml=adminMgmtPanel();
   const pendingApps=(applications||[]).filter(a=>(a.status||'pending')==='pending');
   const appHtml=pendingApps.length?`<div class="panel"><h3 style="margin:0 0 8px;font-size:16px">New applications ${`<span class="a2cnt">${pendingApps.length}</span>`}</h3>`
     +pendingApps.map(a=>`<div class="a2row" data-app="${esc(a.id)}"><div class="main"><div class="t">${esc(a.full_name||'Applicant')}</div><div class="s">${esc(a.phone||'')} ${esc(a.email||'')}</div></div><div class="r">Review →</div></div>`).join('')+`</div>`:'';
@@ -1362,7 +1401,7 @@ function renderWorkers(){
           <div class="s">${esc(w.phone||'no phone')}${mkts?` · ${esc(mkts)}`:''}</div></div>
         <div class="r" style="display:flex;align-items:center;gap:8px">${w.phone?contactButtons(w.phone, w.name):''}${loginBadge(w)}</div></div>`;
     }).join(''):`<div class="empty">No workers yet.</div>`)+`</div>`;
-  $('#view').innerHTML=appHtml+rosterHtml;
+  $('#view').innerHTML=adminHtml+appHtml+rosterHtml;
 }
 
 async function toggleWorkerMarket(workerId, marketId){
@@ -3776,12 +3815,7 @@ function renderCalls(){
           <input type="checkbox" class="adminRing" data-uid="${esc(p.user_id)}" ${p.ring_on?'checked':''}>
           ${p.ring_on?'On':'Off'}
         </label>
-        ${p.user_id===staffUserId
-          ? '<span class="muted" style="font-size:12px;flex:none" title="You can\u2019t change your own admin access">admin (you)</span>'
-          : `<label style="display:flex;align-items:center;gap:6px;font-size:13px;font-weight:700;flex:none" title="Full access: Money page, staff management">
-          <input type="checkbox" class="adminGrant" data-uid="${esc(p.user_id)}" data-email="${esc(p.email||'')}" ${p.is_admin?'checked':''}>
-          admin
-        </label>`}`}
+        ${p.is_admin?'<span class="muted" style="font-size:12px;flex:none" title="Manage admins on the Workers tab">admin</span>':''}`}
       </div>`;
     }).join('');
     adminPanel=`<div class="panel" style="padding:14px;margin-bottom:12px">
@@ -3792,17 +3826,7 @@ function renderCalls(){
           <button id="allRingOff" class="msgreply-btn" style="padding:7px 12px;font-size:13px;background:var(--line,#e6e6e6);color:var(--ink,#222)">All off</button>
         </div>
       </div>
-      <div class="muted" style="font-size:12px;margin-top:4px">Turn each person's phone on or off, or grant admin. They can also control their own phone.</div>
-      <div style="margin:12px 0;padding:12px;border:1px dashed var(--line);border-radius:10px">
-        <div style="font-weight:700;font-size:13.5px;margin-bottom:8px">➕ Invite a new admin</div>
-        <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
-          <input id="newAdminName" class="msgreply-input" style="max-width:170px" placeholder="Name (optional)">
-          <input id="newAdminEmail" class="msgreply-input" style="max-width:220px" placeholder="Their email" inputmode="email">
-          <button id="newAdminInvite" class="msgreply-btn" style="padding:9px 14px">Send invite</button>
-          <span id="newAdminMsg" class="muted" style="font-size:12px"></span>
-        </div>
-        <div class="muted" style="font-size:11.5px;margin-top:6px">They get an email to set a password. Once they've signed in, turn on their <b>admin</b> switch below to give them full access.</div>
-      </div>
+      <div class="muted" style="font-size:12px;margin-top:4px">Turn each person's phone on or off. They can also control their own phone. <span style="color:var(--teal-dark)">To add or remove an admin, go to the <b>Workers</b> tab.</span></div>
       ${rows||'<div class="muted" style="font-size:13px;margin-top:10px">No staff phones yet.</div>'}
       <span id="adminRingMsg" class="muted" style="font-size:12px"></span>
     </div>
@@ -4565,6 +4589,7 @@ async function goTab(name){
   if(!name) return;
   tab=name;
   if(tab==='workers'&&selWorker&&!wData) await loadWorkerData();
+  if(tab==='workers'&&!(staffPhones||[]).length){ try{ await loadStaffPhones(); }catch(_){} }   // so the Admins panel can render
   if(tab==='messages'&&!msgLoaded){ await loadMessages(); await ensureCustCache(); }
   if(tab==='home'){ if(!msgLoaded){ await loadMessages(); await ensureCustCache(); } if(!calls||!calls.length){ try{ await loadCalls(); }catch(_){} } }
   if(tab==='calls'){ await loadCalls(); voiceInit(); }
@@ -4834,7 +4859,10 @@ $('#view').addEventListener('change',async e=>{
     if(m){ m.textContent='Updating admin…'; m.style.color='var(--muted)'; }
     const ok=await setStaffAdmin(uid, makeAdmin);
     if(m){ m.textContent=ok?`✓ Admin ${makeAdmin?'granted':'removed'}`:'Could not update (admin only)'; m.style.color=ok?'var(--green)':'var(--red)'; }
-    if(!ok) box.checked=!makeAdmin;   // revert the box if the save failed
+    if(!ok){ box.checked=!makeAdmin; return; }   // revert the box if the save failed
+    // If MY own access just changed, show/hide the Money nav accordingly.
+    { const show=iAmAdmin()?'':'none'; const mt=$('#moneyTab'); if(mt) mt.style.display=show; const mn=$('#moneyNav'); if(mn) mn.style.display=show; }
+    if(tab==='workers') renderWorkers(); else if(tab==='calls') renderCalls();   // refresh the admin tag
     return;
   }
   if(e.target.classList&&e.target.classList.contains('jobpick')){ togglePick(e.target.dataset.pick, e.target.checked); return; }

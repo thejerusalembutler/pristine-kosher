@@ -10,11 +10,28 @@
 // Required: TWILIO_FROM_NUMBER (caller ID shown to the customer). Optional:
 // TWILIO_AUTH_TOKEN (signature check), PUBLIC_FN_BASE (this functions base URL,
 // for the recording status callback).
+import { createClient } from "jsr:@supabase/supabase-js@2";
 import { requireTwilioSignature, twilioWebhookUrl } from "../_shared/sms-util.ts";
 
 const FROM = Deno.env.get("TWILIO_FROM_NUMBER") || "";
 const AUTH_TOKEN = Deno.env.get("TWILIO_AUTH_TOKEN") || "";
 const FN_BASE = Deno.env.get("PUBLIC_FN_BASE") || ""; // e.g. https://<ref>.supabase.co/functions/v1
+const sb = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
+
+// Log the outbound call the moment it's placed, so the dialed number is saved even
+// before the recording callback fires. Upsert by call_sid so the later recording
+// callback (voice-status) merges onto THIS row instead of creating a blank one.
+async function logOutbound(callSid: string, to: string, from: string) {
+  if (!callSid) return;
+  const row: Record<string, unknown> = { call_sid: callSid, direction: "out", status: "outbound" };
+  if (to) row.to_number = to;
+  if (from) row.from_number = from;
+  try {
+    const { data: existing } = await sb.from("calls").select("id").eq("call_sid", callSid).maybeSingle();
+    if (existing) await sb.from("calls").update(row).eq("call_sid", callSid);
+    else await sb.from("calls").insert(row);
+  } catch (_) { /* best effort — never break the call */ }
+}
 
 const RECORDING_NOTICE =
   "This call is being recorded for quality and training. " +
@@ -74,6 +91,8 @@ Deno.serve(async (req) => {
   //  - customer (the called party): <Number url="..."> runs TwiML on THEIR leg
   //    at answer, before the two legs bridge, so they hear it too.
   const noticeUrl = ` url="${esc(FN_BASE)}/voice-notice"`;
+  // Save the dialed number now (best-effort), keyed by this call's SID.
+  await logOutbound(String(form.get("CallSid") || ""), to, FROM);
   return xml(
     `<Response>` +
       `<Say>${esc(RECORDING_NOTICE)}</Say>` +
