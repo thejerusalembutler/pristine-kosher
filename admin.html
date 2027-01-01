@@ -3554,6 +3554,26 @@ async function setStaffRing(userId, ringOn){
   if(tab==='calls') renderCalls();
   return r.ok;
 }
+// Admin-only: grant or remove ANOTHER staff member's admin powers (is_admin).
+// RLS only lets a caller whose own row has is_admin=true change this. You cannot
+// remove your OWN admin here (guarded in the UI) so you can't lock yourself out.
+async function setStaffAdmin(userId, makeAdmin){
+  const r=await fetch(`${SUPABASE_URL}/rest/v1/staff_phones?user_id=eq.${encodeURIComponent(userId)}`,{method:'PATCH',
+    headers:H({'Content-Type':'application/json',Prefer:'return=representation'}),
+    body:JSON.stringify({is_admin:!!makeAdmin, updated_at:new Date().toISOString()})});
+  await loadStaffPhones();
+  return r.ok;
+}
+// Admin-only: invite a brand-new admin by email. Creates their office login and
+// emails them a link to set a password (via the create-admin-login function).
+// They become a FULL admin after they sign in once and you flip their admin
+// toggle in the staff list (their row doesn't exist until first sign-in).
+async function inviteNewAdmin(email, name){
+  const r=await fetch(`${SUPABASE_URL}/functions/v1/create-admin-login`,{method:'POST',
+    headers:H({'Content-Type':'application/json'}),
+    body:JSON.stringify({email:(email||'').trim(), name:(name||'').trim()||null})}).then(x=>x.json()).catch(()=>({error:'network'}));
+  return r;
+}
 async function setAllRing(ringOn){
   // Flip every staff member at once (admin only). Done in parallel; one reload after.
   await Promise.all(staffPhones.map(p=>fetch(`${SUPABASE_URL}/rest/v1/staff_phones?user_id=eq.${encodeURIComponent(p.user_id)}`,{method:'PATCH',
@@ -3658,7 +3678,7 @@ function renderCalls(){
       const rateVal=(p.admin_hourly_rate!=null)?esc(p.admin_hourly_rate):'';
       return `<div style="display:flex;align-items:center;gap:12px;padding:10px 0;border-top:1px solid var(--line,#eee);flex-wrap:wrap">
         <div style="flex:1;min-width:140px">
-          <div style="font-weight:600;font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${who}${p.is_admin?' <span class="muted" style="font-size:11px">· admin</span>':''}</div>
+          <div style="font-weight:600;font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${who}</div>
           <div class="muted" style="font-size:12px">${cell}</div>
         </div>
         <label style="display:flex;align-items:center;gap:5px;font-size:12px;font-weight:700;flex:none">$/hr
@@ -3668,7 +3688,13 @@ function renderCalls(){
         ${p._noRow?'':`<label style="display:flex;align-items:center;gap:6px;font-size:13px;font-weight:700;flex:none">
           <input type="checkbox" class="adminRing" data-uid="${esc(p.user_id)}" ${p.ring_on?'checked':''}>
           ${p.ring_on?'On':'Off'}
-        </label>`}
+        </label>
+        ${p.user_id===staffUserId
+          ? '<span class="muted" style="font-size:12px;flex:none" title="You can\u2019t change your own admin access">admin (you)</span>'
+          : `<label style="display:flex;align-items:center;gap:6px;font-size:13px;font-weight:700;flex:none" title="Full access: Money page, staff management">
+          <input type="checkbox" class="adminGrant" data-uid="${esc(p.user_id)}" data-email="${esc(p.email||'')}" ${p.is_admin?'checked':''}>
+          admin
+        </label>`}`}
       </div>`;
     }).join('');
     adminPanel=`<div class="panel" style="padding:14px;margin-bottom:12px">
@@ -3679,7 +3705,17 @@ function renderCalls(){
           <button id="allRingOff" class="msgreply-btn" style="padding:7px 12px;font-size:13px;background:var(--line,#e6e6e6);color:var(--ink,#222)">All off</button>
         </div>
       </div>
-      <div class="muted" style="font-size:12px;margin-top:4px">Turn each person's phone on or off. They can also control their own.</div>
+      <div class="muted" style="font-size:12px;margin-top:4px">Turn each person's phone on or off, or grant admin. They can also control their own phone.</div>
+      <div style="margin:12px 0;padding:12px;border:1px dashed var(--line);border-radius:10px">
+        <div style="font-weight:700;font-size:13.5px;margin-bottom:8px">➕ Invite a new admin</div>
+        <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+          <input id="newAdminName" class="msgreply-input" style="max-width:170px" placeholder="Name (optional)">
+          <input id="newAdminEmail" class="msgreply-input" style="max-width:220px" placeholder="Their email" inputmode="email">
+          <button id="newAdminInvite" class="msgreply-btn" style="padding:9px 14px">Send invite</button>
+          <span id="newAdminMsg" class="muted" style="font-size:12px"></span>
+        </div>
+        <div class="muted" style="font-size:11.5px;margin-top:6px">They get an email to set a password. Once they've signed in, turn on their <b>admin</b> switch below to give them full access.</div>
+      </div>
       ${rows||'<div class="muted" style="font-size:13px;margin-top:10px">No staff phones yet.</div>'}
       <span id="adminRingMsg" class="muted" style="font-size:12px"></span>
     </div>
@@ -4514,6 +4550,17 @@ $('#view').addEventListener('click',async e=>{
   if(t.id==='myCellSave'){ const c=($('#myCell')&&$('#myCell').value||'').trim(); const msg=$('#myPhoneMsg'); if(msg)msg.textContent='Saving…'; const ok=await saveMyPhone(c,undefined); if(msg)msg.textContent=ok?'✓ Saved':'Could not save'; return; }
   if(t.id==='pushEnable'){ enablePushAlerts(); return; }
   if(t.id==='allRingOn'||t.id==='allRingOff'){ const m=$('#adminRingMsg'); if(m)m.textContent='Updating…'; await setAllRing(t.id==='allRingOn'); return; }
+  if(t.id==='newAdminInvite'){
+    const email=($('#newAdminEmail')&&$('#newAdminEmail').value||'').trim();
+    const name=($('#newAdminName')&&$('#newAdminName').value||'').trim();
+    const m=$('#newAdminMsg');
+    if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)){ if(m){ m.textContent='Enter a valid email.'; m.style.color='var(--orange)'; } return; }
+    t.disabled=true; if(m){ m.textContent='Sending invite…'; m.style.color='var(--muted)'; }
+    const r=await inviteNewAdmin(email,name); t.disabled=false;
+    if(r&&r.ok){ if(m){ m.textContent='✓ Invite sent to '+email; m.style.color='var(--green)'; } if($('#newAdminEmail'))$('#newAdminEmail').value=''; if($('#newAdminName'))$('#newAdminName').value=''; }
+    else { if(m){ m.textContent='Could not send: '+((r&&r.error)||'unknown'); m.style.color='var(--red)'; } }
+    return;
+  }
   if(t.classList.contains('adminRateSave')){
     const uid=t.dataset.uid, email=t.dataset.email||'';
     const inp=document.querySelector(`.adminRate[data-uid="${uid}"]`);
@@ -4671,6 +4718,16 @@ $('#view').addEventListener('change',async e=>{
   if(e.target.classList&&e.target.classList.contains('areaPickJob')){ const row=e.target.closest('.a2row'); const nw=row&&row.querySelector('.areaNewJob'); if(nw) nw.style.display=(e.target.value==='__new')?'':'none'; return; }
   if(e.target.id==='myRingOn'){ const cell=($('#myCell')&&$('#myCell').value||'').trim(); await saveMyPhone(cell, e.target.checked); return; }
   if(e.target.classList&&e.target.classList.contains('adminRing')){ const m=$('#adminRingMsg'); if(m)m.textContent='Updating…'; const ok=await setStaffRing(e.target.dataset.uid, e.target.checked); if(m)m.textContent=ok?'✓ Updated':'Could not update (admin only)'; return; }
+  if(e.target.classList&&e.target.classList.contains('adminGrant')){
+    const box=e.target, uid=box.dataset.uid, email=box.dataset.email||'that person', makeAdmin=box.checked, m=$('#adminRingMsg');
+    const verb=makeAdmin?'give':'remove';
+    if(!confirm(`${makeAdmin?'Give':'Remove'} admin access ${makeAdmin?'to':'from'} ${email}?\n\nAdmins can see the Money page and manage staff.`)){ box.checked=!makeAdmin; return; }
+    if(m){ m.textContent='Updating admin…'; m.style.color='var(--muted)'; }
+    const ok=await setStaffAdmin(uid, makeAdmin);
+    if(m){ m.textContent=ok?`✓ Admin ${makeAdmin?'granted':'removed'}`:'Could not update (admin only)'; m.style.color=ok?'var(--green)':'var(--red)'; }
+    if(!ok) box.checked=!makeAdmin;   // revert the box if the save failed
+    return;
+  }
   if(e.target.classList&&e.target.classList.contains('jobpick')){ togglePick(e.target.dataset.pick, e.target.checked); return; }
   if(e.target.id==='selAll'){ selectAllVisible(e.target.checked); return; }
   if(e.target.id==='showDone'){ showDoneNoWorker=e.target.checked; renderBadges(); render(); }
