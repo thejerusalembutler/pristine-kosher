@@ -33,7 +33,8 @@
   body{background:var(--mist);color:var(--ink);font-family:'Poppins',-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;-webkit-font-smoothing:antialiased;line-height:1.5}
   a{color:var(--teal-dark);font-weight:600;text-decoration:none} a:hover{text-decoration:underline}
 
-  .top{display:flex;align-items:center;gap:12px;padding:14px 22px;background:var(--ink);color:#fff;flex-wrap:wrap}
+  /* Fixed charcoal (not var(--ink), which turns near-white in dark mode and hid the white text). */
+  .top{display:flex;align-items:center;gap:12px;padding:14px 22px;background:#0A0A0A;color:#fff;flex-wrap:wrap}
   .top .mark{width:38px;height:auto}
   .top .name{font-weight:800;letter-spacing:.12em;font-size:13px} .top .name span{color:var(--teal)}
   .top .crumb{font-size:13px;color:#9aa7a4;border-left:1px solid #2a3432;padding-left:12px}
@@ -106,12 +107,12 @@
   .rates label{font-size:12px;color:var(--muted);display:flex;flex-direction:column;gap:4px}
   .rates input{width:110px}
   /* Time-clock card in the top bar */
-  .clockcard{display:flex;align-items:center;gap:10px;background:#fff;border:1.5px solid var(--line);border-radius:999px;padding:5px 7px 5px 13px;font-size:13px;font-weight:600;white-space:nowrap}
+  .clockcard{display:flex;align-items:center;gap:10px;background:#fff;color:#0A0A0A;border:1.5px solid var(--line);border-radius:999px;padding:5px 7px 5px 13px;font-size:13px;font-weight:600;white-space:nowrap}
   .clockcard .dot{font-size:12px}
   .clockcard.on{border-color:#1f9d55;background:#f0fbf4}
   .clockcard.warn{border-color:var(--orange,#e08a00);background:#fff8ec}
   .clockcard button{font-family:inherit;font-size:12.5px;font-weight:700;padding:6px 13px;border:none;border-radius:999px;background:var(--teal);color:#fff;cursor:pointer}
-  .clockcard .elapsed{color:var(--muted);font-weight:600}
+  .clockcard .elapsed{color:#5C6663;font-weight:600}
   /* Clock-out earnings celebration */
   .clockcelebrate{position:fixed;inset:0;z-index:9999;display:flex;align-items:center;justify-content:center;background:rgba(10,30,25,.45)}
   .clockcelebrate .box{background:#fff;border-radius:18px;padding:30px 34px;max-width:360px;text-align:center;box-shadow:0 20px 60px rgba(0,0,0,.3);font-size:17px;line-height:1.5;animation:popin .25s ease}
@@ -211,15 +212,56 @@
   #sideNav .navlink{display:flex;align-items:center;gap:10px;font-size:13.5px;color:var(--muted);text-decoration:none;padding:9px 12px;border-radius:9px}
   #sideNav .navlink:hover{background:var(--mist);color:var(--teal-dark)}
   #sideMain{flex:1 1 auto;min-width:0;padding:0 18px}
+  .navhelp{display:none}            /* Help lives in the desktop "?" bubble; shown only inside the phone More sheet */
+  #moreScrim{display:none}
+  /* Bottom tab bar + "More" sheet: phones only (hidden on desktop). */
+  #tabBar{display:none}
   @media(max-width:860px){
     #adminShell{display:block}
-    #sideNav{position:static;width:auto;height:auto;flex:none;display:flex;flex-wrap:wrap;gap:4px;border-right:none;border-bottom:1px solid var(--line)}
-    #sideNav .navitem{width:auto;flex:1 0 auto;justify-content:center}
-    #sideNav .navsec,#sideNav .navlink{display:none}
     #sideMain{padding:0}
+    /* The left sidebar becomes a slide-up "More" sheet, opened by the bar's More button. */
+    #sideNav{position:fixed;left:0;right:0;bottom:0;top:auto;z-index:70;width:auto;height:auto;max-height:80vh;flex:none;
+      display:block;overflow-y:auto;background:var(--card);border:none;border-top:1px solid var(--line);
+      border-radius:18px 18px 0 0;box-shadow:0 -12px 40px rgba(0,0,0,.25);
+      padding:8px 12px calc(16px + env(safe-area-inset-bottom)) 12px;
+      transform:translateY(110%);transition:transform .28s cubic-bezier(.16,1,.3,1);visibility:hidden}
+    #sideNav.open{transform:none;visibility:visible}
+    #sideNav .navitem{width:100%;justify-content:flex-start;font-size:16px;padding:13px 14px}
+    #sideNav .navsec{display:block}
+    #sideNav .navlink{display:flex;font-size:15px;padding:12px 14px}
+    .navhelp{display:flex}
+    #moreScrim{position:fixed;inset:0;background:rgba(10,10,10,.5);z-index:69;opacity:0;transition:opacity .2s}
+    #moreScrim.open{display:block;opacity:1}
+    /* Grab-handle at the top of the sheet. */
+    #sideNav::before{content:"";display:block;width:40px;height:4px;border-radius:99px;background:var(--line);margin:2px auto 8px}
+    /* Compact one-row header: drop the page links + crumb, shrink the clock to an icon. */
+    .top{padding:11px 14px;gap:9px}
+    .top .navlinks{display:none}
+    .top .crumb{display:none}
+    .clockcard .cl-lbl{display:none}
+    .clockcard{padding:5px 7px;gap:6px}
+    /* Bottom tab bar. */
+    #tabBar{display:flex;position:fixed;left:0;right:0;bottom:0;z-index:62;background:var(--card);
+      border-top:1px solid var(--line);box-shadow:0 -4px 16px rgba(0,0,0,.08);
+      padding-bottom:env(safe-area-inset-bottom)}
+    #tabBar .tbi{flex:1;display:flex;flex-direction:column;align-items:center;gap:2px;
+      background:none;border:none;font-family:inherit;cursor:pointer;color:var(--muted);
+      padding:7px 2px 6px;position:relative;font-weight:600}
+    #tabBar .tbi .ico{font-size:21px;line-height:1}
+    #tabBar .tbi .lbl{font-size:10.5px}
+    #tabBar .tbi.on{color:var(--teal)}
+    #tabBar .tbi .badge{position:absolute;top:3px;left:calc(50% + 6px);margin:0;min-width:16px;font-size:10px}
+    #tabBar .tbi .badge.zero{display:none}
+    /* Give scrollable content room so the bar never covers the last row. */
+    .page{padding-bottom:calc(74px + env(safe-area-inset-bottom))}
+    /* Float the "+" above the bar; the voicebar too. Hide the desktop "?" (Help is in More). */
+    #plusFab{bottom:calc(84px + env(safe-area-inset-bottom));width:48px;height:48px;font-size:25px;z-index:60}
+    #plusMenu{bottom:calc(142px + env(safe-area-inset-bottom));z-index:61}
+    #helpFab{display:none}
+    .voicebar{bottom:calc(82px + env(safe-area-inset-bottom))}
   }
   /* --- Persistent "+" button --- */
-  #plusFab{position:fixed;bottom:76px;right:18px;z-index:60;width:52px;height:52px;border-radius:50%;border:none;background:var(--ink);color:var(--paper);font-size:28px;font-weight:600;line-height:1;cursor:pointer;box-shadow:0 6px 20px rgba(0,0,0,.25)}
+  #plusFab{position:fixed;bottom:76px;right:18px;z-index:60;width:52px;height:52px;border-radius:50%;border:none;background:var(--teal);color:#fff;font-size:28px;font-weight:600;line-height:1;cursor:pointer;box-shadow:0 6px 20px rgba(0,0,0,.25)}
   #plusFab:hover{background:var(--teal-dark);color:#fff}
   #plusMenu{position:fixed;bottom:134px;right:18px;z-index:61;background:var(--paper);border:1px solid var(--line);border-radius:12px;box-shadow:0 14px 40px rgba(0,0,0,.25);padding:6px;display:none;min-width:180px}
   #plusMenu.open{display:block}
@@ -371,7 +413,30 @@
   .msgnew-btn:hover{filter:brightness(.97)}
   .msgcall-btn{margin-left:10px;border:1px solid var(--teal);background:var(--card);color:var(--teal-dark);border-radius:999px;padding:4px 12px;font-size:12.5px;font-weight:700;cursor:pointer}
   .msgcall-btn:hover{background:var(--teal-soft)}
-  @media(max-width:640px){ .msglist{width:120px;flex-basis:120px} .msgbubble{max-width:85%} }
+  /* Phones: one pane at a time (iMessage style). The list fills the screen; tapping a
+     conversation shows the thread full-width with a ← Back button; FABs stay clear. */
+  .msgback{display:none}
+  @media(max-width:700px){
+    .msgcols{display:block;min-height:0;max-height:none}
+    .msglist{width:auto;flex-basis:auto;border-right:none;max-height:none}
+    .msgthread{min-height:60vh}
+    .msgbubble{max-width:85%}
+    /* Per-row pin/follow-up/unread actions: always visible on touch (no hover). */
+    .msgconv-actions{display:flex}
+    .msgconv-act{padding:5px 2px}
+    /* Roomier conversation rows and names (no more "Sh…"). */
+    .msgconv{padding:13px 14px}
+    .msgconv-name{font-size:15px}
+    .msgconv-prev{font-size:13px}
+    .msgback{display:inline-flex;align-items:center;gap:4px;border:none;background:none;
+      color:var(--teal-dark);font-family:inherit;font-weight:700;font-size:15px;cursor:pointer;
+      padding:2px 8px 2px 0;margin-right:4px}
+    .msgthread-head{display:flex;align-items:center;flex-wrap:wrap;gap:6px;position:sticky;top:0;background:var(--card);z-index:2}
+    /* Keep the reply box reachable above the bottom bar. */
+    .msgreply{position:sticky;bottom:0}
+    /* On the thread screen, hide the "+" so it can't cover Send. */
+    body.msg-thread #plusFab,body.msg-thread #plusMenu{display:none}
+  }
   /* ---- calls ---- */
   .callstbl{width:100%;border-collapse:collapse;font-size:13.5px}
   .callstbl th{text-align:left;padding:8px 12px;border-bottom:1px solid var(--line);color:var(--muted);font-weight:700;font-size:12px}
@@ -474,7 +539,10 @@
         <a class="navlink" href="dispatch.html"><span class="ico">🗂️</span>Dispatch</a>
         <a class="navlink" href="route.html"><span class="ico">🚗</span>Routes</a>
         <a class="navlink" href="worker.html"><span class="ico">📱</span>Worker page</a>
+        <button class="navitem navhelp" id="navHelp" type="button"><span class="ico">❓</span>Help</button>
       </nav>
+      <!-- Phones only: dark backdrop behind the "More" sheet (tap it to close). -->
+      <div id="moreScrim"></div>
       <div id="sideMain">
     <!-- Legacy top tabs kept (hidden) so badge updates + existing handlers still work. -->
     <div class="a2bar" style="display:none">
@@ -499,6 +567,14 @@
     <div id="view"></div>
       </div><!-- /#sideMain -->
     </div><!-- /#adminShell -->
+    <!-- Phones only: app-style bottom tab bar. "More" slides up the full section list. -->
+    <nav id="tabBar" aria-label="Main sections">
+      <button class="tbi" data-tab="home" type="button"><span class="ico">🏠</span><span class="lbl">Home</span></button>
+      <button class="tbi" data-tab="open" type="button"><span class="ico">🧰</span><span class="lbl">Jobs</span><span class="badge zero" id="tOpen">0</span></button>
+      <button class="tbi" data-tab="messages" type="button"><span class="ico">💬</span><span class="lbl">Messages</span><span class="badge zero" id="tMsgs">0</span></button>
+      <button class="tbi" data-tab="calls" type="button"><span class="ico">📞</span><span class="lbl">Calls</span></button>
+      <button class="tbi" id="tbMore" type="button"><span class="ico">☰</span><span class="lbl">More</span><span class="badge zero" id="tMore">0</span></button>
+    </nav>
   </div>
 </div>
 <!-- Persistent "+" on every page: add a job or customer from anywhere. -->
@@ -679,7 +755,7 @@ function renderClockCard(){
   const el=$('#clockCard'); if(!el) return;
   el.className='clockcard';
   if(!myShift){
-    el.innerHTML=`<span class="dot">⚪</span><span>Not clocked in</span><button id="clockInBtn">Clock In</button>`;
+    el.innerHTML=`<span class="dot">⚪</span><span class="cl-lbl">Not clocked in</span><button id="clockInBtn">Clock In</button>`;
     el.style.display='';
     if(clockTick){ clearInterval(clockTick); clockTick=null; }
     return;
@@ -688,9 +764,9 @@ function renderClockCard(){
   const stale=etDay(started)!==etDay(Date.now());     // open since an earlier day
   const dur=fmtDur(shiftElapsedMs(started,null));
   if(stale){ el.classList.add('warn');
-    el.innerHTML=`<span class="dot">⚠</span><span>Still clocked in since ${esc(fmtDayClock(started))}</span><span class="elapsed">· ${esc(dur)}</span><button id="clockOutBtn">Clock Out</button>`;
+    el.innerHTML=`<span class="dot">⚠</span><span class="cl-lbl">Still clocked in since ${esc(fmtDayClock(started))}</span><span class="elapsed">· ${esc(dur)}</span><button id="clockOutBtn">Clock Out</button>`;
   } else { el.classList.add('on');
-    el.innerHTML=`<span class="dot">🟢</span><span>On the clock since ${esc(fmtClock(started))}</span><span class="elapsed">· ${esc(dur)}</span><button id="clockOutBtn">Clock Out</button>`;
+    el.innerHTML=`<span class="dot">🟢</span><span class="cl-lbl">On the clock since ${esc(fmtClock(started))}</span><span class="elapsed">· ${esc(dur)}</span><button id="clockOutBtn">Clock Out</button>`;
   }
   el.style.display='';
   if(clockTick) clearInterval(clockTick);
@@ -941,6 +1017,9 @@ function renderBadges(){
   // Messages badge = conversations with at least one unread inbound (best-effort).
   let nUnread=0; try{ nUnread=homeUnread().length; }catch(_){}
   setb('#sMsgs',nUnread);
+  // Phone bottom bar mirrors: Jobs, Messages, and a "More" roll-up (everything behind More).
+  setb('#tOpen',overdue); setb('#tMsgs',nUnread);
+  setb('#tMore',(nPay+n)+nArea+nLeads+nRefs);
 }
 // Keep the top-bar worker dropdown's options and selection in step with the loaded workers.
 function syncLens(){
@@ -3091,7 +3170,10 @@ function renderMessages(){
       return nm.includes(sq) || numMatch;
     });
   }
-  if(msgSel===null && allConvs.length) msgSel=allConvs[0].key;  // auto-select only; does NOT mark read
+  // On wide screens, auto-open the first conversation (two-pane). On phones we keep
+  // msgSel=null so the full-width LIST shows first, iMessage-style — tapping a row opens it.
+  const phoneMsg = window.matchMedia && window.matchMedia('(max-width:700px)').matches;
+  if(msgSel===null && allConvs.length && !phoneMsg) msgSel=allConvs[0].key;  // auto-select only; does NOT mark read
   // Tell other staff which conversation I now have open (live presence badge).
   if(tab==='messages' && window.PKPresence){ window.PKPresence.setConversation(msgSel); }
   let sel=allConvs.find(c=>c.key===msgSel)||null;
@@ -3194,8 +3276,8 @@ function renderMessages(){
   const headName=(threadCust&&threadCust.full_name)||sel&&sel.name||'';
   // The header name is always clickable: opens the saved customer, or (for an
   // unsaved texter) finds-or-creates one from the thread's name + phone.
-  const headLabel=esc(headName||sel.phone||sel.key);
-  const headPhone=esc(sel.phone||sel.key||'');
+  const headLabel=esc(headName||(sel&&(sel.phone||sel.key))||'');
+  const headPhone=esc((sel&&(sel.phone||sel.key))||'');
   const nameHtml = headName
     ? `<a data-openname="${esc(headName)}" data-openphone="${headPhone}"${threadCust?` data-openid="${esc(threadCust.id)}"`:''} style="cursor:pointer" title="Open ${esc(headName)}'s file">${headLabel}</a>`
     : headLabel;   // no name yet (only a phone) → plain label; the Save-contact button handles naming
@@ -3208,7 +3290,7 @@ function renderMessages(){
       .sort((a,b)=>(''+(b.service_date||'')).localeCompare(''+(a.service_date||'')));
     if(theirJobs.length) jobLinkBtn=`<button class="msgcall-btn" data-job-open="${esc(theirJobs[0].id)}" title="Open this customer's job">🧰 Open job</button>`;
   }
-  const header=sel?`<div class="msgthread-head"><b>${nameHtml}</b>${headName?`<span class="muted"> · ${esc(sel.phone||sel.key||'')}</span>`:''}${smartBtn}${jobLinkBtn}${!replyDisabled?`<button class="msgcall-btn" data-msgbooking="${esc(sel.key)}" title="Text the booking link">🔗 Send booking link</button>`:''}${sel&&isVerifiedVoiceReady()?`<button class="msgcall-btn" data-msgcall="${esc(sel.phone||sel.key)}" title="Call this number">📞 Call</button>`:''}</div>`:'';
+  const header=sel?`<div class="msgthread-head"><button class="msgback" data-msgback="1" aria-label="Back to messages">‹ Messages</button><b>${nameHtml}</b>${headName?`<span class="muted"> · ${esc(sel.phone||sel.key||'')}</span>`:''}${smartBtn}${jobLinkBtn}${!replyDisabled?`<button class="msgcall-btn" data-msgbooking="${esc(sel.key)}" title="Text the booking link">🔗 Send booking link</button>`:''}${sel&&isVerifiedVoiceReady()?`<button class="msgcall-btn" data-msgcall="${esc(sel.phone||sel.key)}" title="Call this number">📞 Call</button>`:''}</div>`:'';
 
   const replyBox=sel?`<div class="msgreply">
       ${optedOut?`<div class="msgreply-note">🚫 This customer opted out of texts (replied STOP). Sending is disabled. They can text START to opt back in.</div>`:''}
@@ -3222,15 +3304,20 @@ function renderMessages(){
   // Live banner: another secretary is also viewing the OPEN conversation.
   const hereNow=sel?(window.PKPresence?window.PKPresence.othersOn(sel.key):[]):[];
   const viewingBanner=hereNow.length?`<div style="padding:7px 16px;background:#fff7ed;border-bottom:1px solid var(--line);font-size:13px;font-weight:700;color:#9a3412">👁 ${esc(hereNow.join(', '))} ${hereNow.length>1?'are':'is'} also viewing this conversation</div>`:'';
-  $('#view').innerHTML=`<div class="panel msgcenter" style="padding:0">
-    <div class="msgcols">
-      <div class="msglist">${listHtml}${custMatchHtml}</div>
-      <div class="msgthread">
+  // On phones we render one pane at a time: the list until a conversation is picked,
+  // then the thread (with a Back button). body.msg-thread hides the "+" over Send.
+  const showThreadOnly = phoneMsg && !!sel;
+  document.body.classList.toggle('msg-thread', showThreadOnly);
+  const listPane = `<div class="msglist">${listHtml}${custMatchHtml}</div>`;
+  const threadPane = `<div class="msgthread">
         ${header}
         ${viewingBanner}
         <div class="msgthread-scroll" id="msgThreadScroll">${threadHtml}</div>
         ${replyBox}
-      </div>
+      </div>`;
+  $('#view').innerHTML=`<div class="panel msgcenter" style="padding:0">
+    <div class="msgcols">
+      ${phoneMsg ? (sel ? threadPane : listPane) : listPane+threadPane}
     </div>
   </div>`;
   // scroll newest into view
@@ -4456,12 +4543,19 @@ function renderHome(){
 // Simple embedded calendar view = the existing full calendar page, framed.
 function renderCalendarView(){
   $('#view').innerHTML=`<div style="border:1px solid var(--line);border-radius:12px;overflow:hidden;background:var(--card)">
-    <iframe src="calendar.html" style="width:100%;height:78vh;border:none" title="Calendar"></iframe>
+    <iframe src="calendar.html?embed=1" style="width:100%;height:78vh;border:none" title="Calendar"></iframe>
   </div>`;
 }
-function render(){
-  // Highlight the active item in BOTH the (legacy, hidden) top tabs and the sidebar.
+// Highlight the active section in the legacy tabs, the sidebar, AND the phone tab bar.
+// The bar's 5 buttons cover Home/Jobs/Messages/Calls; any other section lights "More".
+function syncActiveTab(){
   document.querySelectorAll('#tabs .tabbtn,#sideNav .navitem').forEach(b=>b.classList.toggle('on',b.dataset.tab===tab));
+  const barTabs=['home','open','messages','calls'];
+  document.querySelectorAll('#tabBar .tbi[data-tab]').forEach(b=>b.classList.toggle('on',b.dataset.tab===tab));
+  const more=document.getElementById('tbMore'); if(more) more.classList.toggle('on', !barTabs.includes(tab));
+}
+function render(){
+  syncActiveTab();
   if(tab==='home') renderHome(); else if(tab==='calendarview') renderCalendarView(); else if(tab==='today') renderToday(); else if(tab==='open') renderOpen(); else if(tab==='review') renderReview(); else if(tab==='workers') renderWorkers(); else if(tab==='customers') renderCustomers(); else if(tab==='customer') renderCustomerPage(); else if(tab==='messages') renderMessages(); else if(tab==='calls') renderCalls(); else if(tab==='money') renderMoney(); else if(tab==='areas') renderAreas(); else if(tab==='leads') renderLeads(); else if(tab==='referrals') renderReferrals(); else renderToday();
   if(loadFailed) $('#view').insertAdjacentHTML('afterbegin',`<div id="loadWarn" class="panel" style="border-color:var(--red);color:var(--red)"><b>Some information could not be loaded.</b> What you see may be incomplete — please reload the page. If it keeps happening, sign out and back in.${loadDiag.length?`<div style="margin-top:10px;font-family:monospace;font-size:12px;white-space:pre-wrap">DIAG:\n${loadDiag.map(x=>esc(x)).join('\n')}</div>`:''}</div>`);
 }
@@ -4480,21 +4574,35 @@ async function goTab(name){
   if(tab==='messages'||tab==='home') startMsgPoll(); else stopMsgPoll();
   // Leaving Messages clears my "viewing this" presence for other staff.
   if(tab!=='messages' && window.PKPresence){ window.PKPresence.setConversation(null); }
+  if(tab!=='messages') document.body.classList.remove('msg-thread');   // phones: drop the thread-only state
+  closeMoreSheet();                                                    // phones: any nav closes the "More" sheet
   render();
 }
+// --- Phone "More" slide-up sheet (the sidebar, shown on demand) ---
+function openMoreSheet(){ const n=$('#sideNav'), s=$('#moreScrim'); if(n){n.classList.add('open');} if(s){s.classList.add('open');} }
+function closeMoreSheet(){ const n=$('#sideNav'), s=$('#moreScrim'); if(n){n.classList.remove('open');} if(s){s.classList.remove('open');} }
 $('#tabs').addEventListener('click',async e=>{
   const create=e.target.closest('#createBooking'); if(create){ openCreateBooking(); return; }
   const b=e.target.closest('.tabbtn'); if(!b) return; await goTab(b.dataset.tab);
 });
 // Sidebar navigation (same behavior as tabs, via goTab).
 document.addEventListener('click',async e=>{
+  // Help item (phone More sheet) opens the same help panel as the "?" bubble.
+  if(e.target.closest('#navHelp')){ e.preventDefault(); closeMoreSheet(); openHelp(); return; }
   const n=e.target.closest('#sideNav .navitem'); if(!n) return; e.preventDefault(); await goTab(n.dataset.tab);
 });
+// Phone bottom tab bar: 4 direct sections + a "More" button that opens the sheet.
+$('#tabBar').addEventListener('click',async e=>{
+  if(e.target.closest('#tbMore')){ e.preventDefault(); openMoreSheet(); return; }
+  const b=e.target.closest('.tbi[data-tab]'); if(!b) return; await goTab(b.dataset.tab);
+});
+// Tap the dimmed backdrop to dismiss the More sheet.
+$('#moreScrim').addEventListener('click', closeMoreSheet);
 function openCreateBooking(){ tab='customers'; document.querySelectorAll('#tabs .tabbtn,#sideNav .navitem').forEach(b=>b.classList.toggle('on',b.dataset.tab===tab)); pb=pbBlank(); renderPhoneBooking(); }
 $('#view').addEventListener('click',async e=>{
   // Include the in-row inbox controls (spans) so a click on Pin / Mark-unread
   // resolves to the control, not the parent conversation button.
-  const t=e.target.closest('button,a,[data-msgpin],[data-msgfollowup],[data-msgunread],[data-job],[data-openconv]'); if(!t) return;
+  const t=e.target.closest('button,a,[data-msgback],[data-msgpin],[data-msgfollowup],[data-msgunread],[data-job],[data-openconv]'); if(!t) return;
   // --- Home + Board + sidebar-shortcut clicks ---
   if(t.dataset.gotab!==undefined){ e.preventDefault(); if(t.dataset.stage!==undefined){ jobsView='board'; } await goTab(t.dataset.gotab); return; }
   if(t.dataset.jobsview!==undefined){ jobsView=t.dataset.jobsview==='list'?'list':'board'; renderOpen(); return; }
@@ -4529,6 +4637,7 @@ $('#view').addEventListener('click',async e=>{
   if(t.dataset.moneywin!==undefined){ moneyWin=t.dataset.moneywin; renderMoney(); return; }
   // Per-conversation controls sit INSIDE the conversation button; handle them first
   // and stop, so the click doesn't also select/open the conversation.
+  if(t.dataset.msgback!==undefined){ e.preventDefault(); msgSel=null; msgNewThread=null; renderMessages(); return; }   // phones: back to the conversation list
   if(t.dataset.msgpin!==undefined){ e.preventDefault(); e.stopPropagation(); togglePin(t.dataset.msgpin); return; }
   if(t.dataset.msgfollowup!==undefined){ e.preventDefault(); e.stopPropagation(); toggleFollowup(t.dataset.msgfollowup); return; }
   if(t.dataset.msgunread!==undefined){ e.preventDefault(); e.stopPropagation(); markConversationUnread(t.dataset.msgunread); return; }

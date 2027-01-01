@@ -134,7 +134,12 @@
     .monthgrid{overflow-x:auto;grid-template-columns:repeat(7,minmax(116px,1fr));min-width:840px}
     .mcell{min-height:128px}
   }
+  /* When embedded inside the Admin app (calendar.html?embed=1), hide this page's own
+     header so the Admin header isn't duplicated; trim the top padding too. */
+  html.embed .top{display:none}
+  html.embed .page{padding-top:10px}
 </style>
+<script>if(location.search.indexOf('embed=1')>-1)document.documentElement.className+=' embed';</script>
 <script src="auth-gate.js"></script>
 </head>
 <body>
