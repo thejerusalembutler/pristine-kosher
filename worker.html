@@ -208,6 +208,7 @@ const SUPABASE_URL='https://qkgdobpazyoxesyiznus.supabase.co';
 const SUPABASE_KEY='sb_publishable_cjaMPpEPhe-HxUd616SSRg_ShraAso2';
 const AUTH=`${SUPABASE_URL}/auth/v1`;
 const WTOKEN='pk_worker_token';
+const WREFRESH='pk_worker_refresh';
 // requests carry the logged-in worker's token so the database returns only their jobs
 function wtoken(){ return localStorage.getItem(WTOKEN); }
 function H(){ return {apikey:SUPABASE_KEY, Authorization:`Bearer ${wtoken()||SUPABASE_KEY}`}; }
@@ -374,7 +375,9 @@ async function identifyMe(){
   if(!rows.length) return false;
   me=rows[0];
   $('#whoami').textContent=me.name;
-  renderVerify();
+  // Phone verification turned off: the office's on-file number is used for job
+  // texts directly, so workers no longer need to verify. (renderVerify left in
+  // place but not called; the #verifybox stays empty and CSS hides it.)
   return true;
 }
 // Re-read THIS worker's row (authoritative verify status). Returns:
@@ -918,8 +921,32 @@ async function workerLogin(email, password){
     body:JSON.stringify({email,password})
   });
   const d=await res.json();
-  if(res.ok && d.access_token){ localStorage.setItem(WTOKEN,d.access_token); return true; }
+  if(res.ok && d.access_token){
+    localStorage.setItem(WTOKEN,d.access_token);
+    if(d.refresh_token) localStorage.setItem(WREFRESH,d.refresh_token);
+    return true;
+  }
   throw new Error(d.error_description||d.msg||'Wrong email or password.');
+}
+// Renew the worker's session from the stored refresh token, so they stay logged
+// in for weeks instead of being signed out after ~1 hour. Returns true on success.
+async function workerRefresh(){
+  const rt=localStorage.getItem(WREFRESH);
+  if(!rt) return false;
+  try{
+    const res=await fetch(`${AUTH}/token?grant_type=refresh_token`,{
+      method:'POST', headers:{apikey:SUPABASE_KEY,'Content-Type':'application/json'},
+      body:JSON.stringify({refresh_token:rt})
+    });
+    const d=await res.json();
+    if(res.ok && d.access_token){
+      localStorage.setItem(WTOKEN,d.access_token);
+      if(d.refresh_token) localStorage.setItem(WREFRESH,d.refresh_token);
+      return true;
+    }
+  }catch(e){}
+  localStorage.removeItem(WREFRESH);
+  return false;
 }
 async function startWorker(){
   const ok=await identifyMe();
@@ -940,10 +967,16 @@ $('#wBtn').addEventListener('click', async ()=>{
   catch(ex){ $('#wErr').textContent=ex.message; }
 });
 $('#wPass').addEventListener('keydown',e=>{ if(e.key==='Enter') $('#wBtn').click(); });
-$('#logout').addEventListener('click',()=>{ localStorage.removeItem(WTOKEN); location.reload(); });
+$('#logout').addEventListener('click',()=>{ localStorage.removeItem(WTOKEN); localStorage.removeItem(WREFRESH); location.reload(); });
 
-// On load: if already signed in as a worker, skip the gate.
-(async ()=>{ if(wtoken()) await startWorker(); })();
+// On load: if already signed in as a worker, skip the gate. If the saved token
+// has expired, try to renew it from the refresh token before showing the login.
+(async ()=>{
+  if(!wtoken() && !localStorage.getItem(WREFRESH)) return;     // never logged in
+  let ok = wtoken() ? await identifyMe() : false;              // current token still good?
+  if(!ok){ if(await workerRefresh()) ok = await identifyMe(); } // else renew + retry
+  if(ok){ $('#wLogin').style.display='none'; loadJobs(); }
+})();
 </script>
 <script>
   // Register the service worker so this page is an installable app.

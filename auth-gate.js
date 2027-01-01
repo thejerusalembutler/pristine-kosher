@@ -8,15 +8,42 @@
   const SUPABASE_KEY = 'sb_publishable_cjaMPpEPhe-HxUd616SSRg_ShraAso2';
   const AUTH = `${SUPABASE_URL}/auth/v1`;
   const TOKEN_KEY = 'pk_staff_token';
+  const REFRESH_KEY = 'pk_staff_refresh';   // lets us renew the session so staff stay signed in ~30 days
 
   function token(){ return localStorage.getItem(TOKEN_KEY); }
 
+  // Exchange the stored refresh token for a fresh access token. Supabase keeps a
+  // session renewable for weeks as long as it's refreshed, so this is what keeps
+  // staff logged in across days instead of being kicked out after ~1 hour.
+  async function refresh(){
+    const rt = localStorage.getItem(REFRESH_KEY);
+    if(!rt) return false;
+    try{
+      const res = await fetch(`${AUTH}/token?grant_type=refresh_token`, {
+        method:'POST',
+        headers:{ apikey:SUPABASE_KEY, 'Content-Type':'application/json' },
+        body: JSON.stringify({ refresh_token: rt })
+      });
+      const data = await res.json();
+      if(res.ok && data.access_token){
+        localStorage.setItem(TOKEN_KEY, data.access_token);
+        if(data.refresh_token) localStorage.setItem(REFRESH_KEY, data.refresh_token);
+        return true;
+      }
+    }catch(e){}
+    // refresh failed (token used/expired) — clear so the gate shows a fresh login
+    localStorage.removeItem(REFRESH_KEY);
+    return false;
+  }
+
   async function validSession(){
     const t = token();
-    if(!t) return false;
+    if(!t) return refresh();   // no access token, but maybe a refresh token can revive the session
     try{
       const res = await fetch(`${AUTH}/user`, { headers:{ apikey:SUPABASE_KEY, Authorization:`Bearer ${t}` } });
-      return res.ok;
+      if(res.ok) return true;
+      // access token expired/invalid — try to renew silently before giving up
+      return await refresh();
     }catch(e){ return false; }
   }
 
@@ -27,11 +54,15 @@
       body: JSON.stringify({ email, password })
     });
     const data = await res.json();
-    if(res.ok && data.access_token){ localStorage.setItem(TOKEN_KEY, data.access_token); return true; }
+    if(res.ok && data.access_token){
+      localStorage.setItem(TOKEN_KEY, data.access_token);
+      if(data.refresh_token) localStorage.setItem(REFRESH_KEY, data.refresh_token);
+      return true;
+    }
     throw new Error(data.error_description || data.msg || 'Wrong email or password.');
   }
 
-  function logout(){ localStorage.removeItem(TOKEN_KEY); location.reload(); }
+  function logout(){ localStorage.removeItem(TOKEN_KEY); localStorage.removeItem(REFRESH_KEY); location.reload(); }
 
   function showGate(onReady){
     const gate = document.createElement('div');
